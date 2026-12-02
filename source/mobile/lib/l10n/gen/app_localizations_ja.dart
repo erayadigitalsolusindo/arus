@@ -179,7 +179,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get posTotal => '合計';
 
   @override
-  String get posConfirm => '確認';
+  String get posConfirm => '支払う';
+
+  @override
+  String get posViewCart => 'カートを見る';
 
   @override
   String get posPay => '支払い';

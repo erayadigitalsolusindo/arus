@@ -421,8 +421,14 @@ abstract class AppLocalizations {
   /// No description provided for @posConfirm.
   ///
   /// In id, this message translates to:
-  /// **'Konfirmasi'**
+  /// **'Bayar'**
   String get posConfirm;
+
+  /// No description provided for @posViewCart.
+  ///
+  /// In id, this message translates to:
+  /// **'Lihat Keranjang'**
+  String get posViewCart;
 
   /// No description provided for @posPay.
   ///

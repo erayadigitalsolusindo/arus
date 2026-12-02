@@ -183,7 +183,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get posTotal => 'Total';
 
   @override
-  String get posConfirm => 'Konfirmasi';
+  String get posConfirm => 'Bayar';
+
+  @override
+  String get posViewCart => 'Lihat Keranjang';
 
   @override
   String get posPay => 'Bayar';

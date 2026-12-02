@@ -105,8 +105,9 @@ List<ReceiptLine> receiptLines(
 
   final store = rc.store;
   final st = store.style;
-  final left = st.align == 'left';
   final logo = Logo.parse(store.logo);
+  // Logo selalu tengah, jadi teks di bawahnya ikut tengah; rata kiri hanya berlaku tanpa logo.
+  final left = st.align == 'left' && logo == null;
   final rule = st.ruleChar;
 
   // Tiap blok disusun terpisah; garis pemisah hanya disisipkan antar blok yang terisi (kecuali setelah logo).

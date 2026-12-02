@@ -183,7 +183,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get posTotal => 'Total';
 
   @override
-  String get posConfirm => 'Confirm';
+  String get posConfirm => 'Pay';
+
+  @override
+  String get posViewCart => 'View cart';
 
   @override
   String get posPay => 'Pay';

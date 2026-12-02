@@ -55,6 +55,7 @@ dependencies:
   in_app_update: ^5.0.0
   google_sign_in: ^7.2.0
   flutter_tts: ^4.2.3
+  flutter_staggered_grid_view: ^0.7.0
   flutter_web_auth_2: ^6.0.0
   url_launcher: ^6.3.3
   share_plus: ^13.3.1

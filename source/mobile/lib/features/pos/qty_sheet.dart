@@ -132,62 +132,67 @@ class _QtySheetState extends State<_QtySheet> {
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  _RoundBtn(
-                    icon: Icons.remove,
-                    onTap: qty > Decimal.one
-                        ? () => _set(qty - Decimal.one)
-                        : null,
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _c,
-                      focusNode: _focus,
-                      autofocus: true,
-                      textAlign: TextAlign.center,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                      ],
-                      textInputAction: TextInputAction.done,
-                      onChanged: (_) => setState(() {}),
-                      onSubmitted: (_) => _submit(),
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: pal.primary,
-                      ),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        filled: true,
-                        fillColor: pal.primarySoft,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _RoundBtn(
+                      icon: Icons.remove,
+                      onTap: qty > Decimal.one
+                          ? () => _set(qty - Decimal.one)
+                          : null,
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _c,
+                        focusNode: _focus,
+                        autofocus: true,
+                        textAlign: TextAlign.center,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
                         ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                        ],
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (_) => _submit(),
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          color: pal.primary,
                         ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(
-                            color: pal.primary,
-                            width: 1.5,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: true,
+                          fillColor: pal.primarySoft,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide.none,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(
+                              color: pal.primary,
+                              width: 1.5,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  _RoundBtn(
-                    icon: Icons.add,
-                    onTap: () => _set(qty + Decimal.one),
-                  ),
-                ],
+                    _RoundBtn(
+                      icon: Icons.add,
+                      onTap: () => _set(qty + Decimal.one),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 12),
               FilledButton(
@@ -235,8 +240,7 @@ class _RoundBtn extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: SizedBox(
-          width: 36,
-          height: 36,
+          width: 44,
           child: Icon(
             icon,
             size: 20,

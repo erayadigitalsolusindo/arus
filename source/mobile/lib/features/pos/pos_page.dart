@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -827,17 +828,17 @@ class _ProductPaneState extends ConsumerState<ProductPane> {
                       style: TextStyle(color: pal.textTertiary),
                     ),
                   )
-                : GridView.builder(
+                // Gaya kanban/masonry: tinggi kartu mengikuti panjang nama, tanpa dipotong.
+                : MasonryGridView.builder(
                     controller: _scroll,
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                     gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                        const SliverSimpleGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 190,
-                          mainAxisExtent: 196,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
                         ),
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
                     itemCount: _items.length,
                     itemBuilder: (_, i) => _ProductCard(item: _items[i]),
                   ),
@@ -971,9 +972,8 @@ class _ProductCardState extends ConsumerState<_ProductCard>
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(9),
-                  child: SizedBox(
-                    height: 84,
-                    width: double.infinity,
+                  child: AspectRatio(
+                    aspectRatio: 1,
                     child: ItemThumb(
                       itemId: item.id,
                       imageId: item.mainImageId,
@@ -982,20 +982,12 @@ class _ProductCardState extends ConsumerState<_ProductCard>
                   ),
                 ),
                 const SizedBox(height: 8),
-                Expanded(
-                  // Nama maksimal 2 baris, selebihnya "...".
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Text(
-                      item.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        height: 1.25,
-                      ),
-                    ),
+                Text(
+                  item.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    height: 1.25,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1210,7 +1202,7 @@ class _CartBar extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                l.posTotal,
+                                l.posViewCart,
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: pal.textTertiary,
