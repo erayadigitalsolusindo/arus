@@ -2406,6 +2406,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get notifEmpty => '通知はまだありません。';
 
   @override
+  String get notifClear => 'すべて消去';
+
+  @override
+  String get notifMarkRead => '既読にする';
+
+  @override
+  String get notifDelete => '削除';
+
+  @override
   String get outboxSendNow => '今すぐ送信';
 
   @override

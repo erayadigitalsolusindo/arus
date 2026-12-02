@@ -4450,6 +4450,24 @@ abstract class AppLocalizations {
   /// **'Belum ada notifikasi.'**
   String get notifEmpty;
 
+  /// No description provided for @notifClear.
+  ///
+  /// In id, this message translates to:
+  /// **'Bersihkan'**
+  String get notifClear;
+
+  /// No description provided for @notifMarkRead.
+  ///
+  /// In id, this message translates to:
+  /// **'Tandai sudah dibaca'**
+  String get notifMarkRead;
+
+  /// No description provided for @notifDelete.
+  ///
+  /// In id, this message translates to:
+  /// **'Hapus'**
+  String get notifDelete;
+
   /// No description provided for @outboxSendNow.
   ///
   /// In id, this message translates to:

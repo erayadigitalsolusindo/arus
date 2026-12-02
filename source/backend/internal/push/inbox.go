@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -63,6 +64,57 @@ func (s *Service) MarkRead(ctx context.Context, tenant, user uuid.UUID) error {
 		_, err := tx.Exec(ctx, `DELETE FROM push_inbox WHERE tenant_id = $1 AND user_id = $2 AND created_at < now() - interval '90 days'`, tenant, user)
 		return err
 	})
+}
+
+// MarkOneRead menandai satu notifikasi terbaca; id milik pengguna lain/tak ada = no-op.
+func (s *Service) MarkOneRead(ctx context.Context, tenant, user, id uuid.UUID) error {
+	return db.WithTenant(ctx, s.pool, tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE push_inbox SET read_at = now() WHERE tenant_id = $1 AND user_id = $2 AND id = $3 AND read_at IS NULL`, tenant, user, id)
+		return err
+	})
+}
+
+// Delete menghapus satu notifikasi (id != nil) atau seluruh notifikasi pengguna (id == nil).
+func (s *Service) Delete(ctx context.Context, tenant, user uuid.UUID, id *uuid.UUID) error {
+	return db.WithTenant(ctx, s.pool, tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM push_inbox WHERE tenant_id = $1 AND user_id = $2 AND ($3::uuid IS NULL OR id = $3)`, tenant, user, id)
+		return err
+	})
+}
+
+func (h *Handler) markOneRead(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "VALIDATION", "ID notifikasi tidak valid.")
+		return
+	}
+	a, _ := authz.ActorFrom(r.Context())
+	if err := h.svc.MarkOneRead(r.Context(), a.TenantID, a.UserID, id); err != nil {
+		h.log.Error("push: tandai satu terbaca gagal", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL", "Terjadi kesalahan pada server.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// deleteInbox: DELETE /push/inbox (bersihkan semua) atau /push/inbox/{id} (satu).
+func (h *Handler) deleteInbox(w http.ResponseWriter, r *http.Request) {
+	var id *uuid.UUID
+	if p := chi.URLParam(r, "id"); p != "" {
+		v, err := uuid.Parse(p)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, "VALIDATION", "ID notifikasi tidak valid.")
+			return
+		}
+		id = &v
+	}
+	a, _ := authz.ActorFrom(r.Context())
+	if err := h.svc.Delete(r.Context(), a.TenantID, a.UserID, id); err != nil {
+		h.log.Error("push: hapus notifikasi gagal", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL", "Terjadi kesalahan pada server.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) inbox(w http.ResponseWriter, r *http.Request) {

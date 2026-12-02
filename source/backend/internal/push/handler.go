@@ -34,6 +34,9 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
 		r.Get("/", h.inbox)
 		r.Post("/read", h.markRead)
+		r.Delete("/", h.deleteInbox)
+		r.Post("/{id}/read", h.markOneRead)
+		r.Delete("/{id}", h.deleteInbox)
 	})
 }
 

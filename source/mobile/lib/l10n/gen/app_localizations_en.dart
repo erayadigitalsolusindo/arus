@@ -2469,6 +2469,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifEmpty => 'No notifications yet.';
 
   @override
+  String get notifClear => 'Clear all';
+
+  @override
+  String get notifMarkRead => 'Mark as read';
+
+  @override
+  String get notifDelete => 'Delete';
+
+  @override
   String get outboxSendNow => 'Send now';
 
   @override

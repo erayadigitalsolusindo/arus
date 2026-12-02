@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -9,13 +10,14 @@ import '../theme/app_theme.dart';
 /// Notifikasi dari Platform Admin (kotak masuk di server per pengguna): yang terlewat tetap terbaca di sini.
 class InboxItem {
   InboxItem(Map<String, dynamic> j)
-    : severity = j['severity'] as String? ?? 'info',
+    : id = j['id'] as String? ?? '',
+      severity = j['severity'] as String? ?? 'info',
       title = j['title'] as String? ?? '',
       body = j['body'] as String? ?? '',
       createdAt = DateTime.tryParse(j['created_at'] as String? ?? '')
           ?.toLocal(),
       unread = j['read_at'] == null;
-  final String severity, title, body;
+  final String id, severity, title, body;
   final DateTime? createdAt;
   final bool unread;
 }
@@ -70,14 +72,6 @@ class InboxButton extends ConsumerWidget {
 }
 
 Future<void> showInboxSheet(BuildContext context, WidgetRef ref) async {
-  final api = ref.read(apiClientProvider);
-  // Yang belum dibaca tetap ditandai selama sheet terbuka; server baru menandai terbaca, lencana disegarkan saat ditutup.
-  if (ref.read(inboxUnreadProvider) > 0) {
-    try {
-      await api.dio.post<void>('/push/inbox/read');
-    } catch (_) {}
-  }
-  if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -86,15 +80,50 @@ Future<void> showInboxSheet(BuildContext context, WidgetRef ref) async {
   ref.invalidate(inboxProvider);
 }
 
-class _InboxSheet extends ConsumerWidget {
+/// Aksi kotak masuk: POST `/push/inbox/{id}/read`, DELETE `/push/inbox[/{id}]`; gagal = diam, daftar tetap disegarkan.
+Future<void> _inboxAction(WidgetRef ref, String method, String path) async {
+  try {
+    await ref
+        .read(apiClientProvider)
+        .dio
+        .request<void>(path, options: Options(method: method));
+  } catch (_) {}
+  ref.invalidate(inboxProvider);
+}
+
+Widget _swipeBg(Alignment a) => Container(
+  color: const Color(0xFFB42318),
+  alignment: a,
+  padding: const EdgeInsets.symmetric(horizontal: 20),
+  child: const Icon(Icons.delete, color: Colors.white),
+);
+
+class _InboxSheet extends ConsumerStatefulWidget {
   const _InboxSheet();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_InboxSheet> createState() => _InboxSheetState();
+}
+
+class _InboxSheetState extends ConsumerState<_InboxSheet> {
+  // Dihapus secara optimis: Dismissible harus langsung lepas dari pohon, tanpa menunggu server.
+  final _gone = <String>{};
+
+  void _delete(InboxItem it) {
+    setState(() => _gone.add(it.id));
+    _inboxAction(ref, 'DELETE', '/push/inbox/${it.id}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final pal = context.pal;
-    final items =
-        ref.watch(inboxProvider).asData?.value.items ?? const <InboxItem>[];
+    final items = [
+      for (final e
+          in ref.watch(inboxProvider).asData?.value.items ??
+              const <InboxItem>[])
+        if (!_gone.contains(e.id)) e,
+    ];
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -106,9 +135,24 @@ class _InboxSheet extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                l.notifTitle,
-                style: Theme.of(context).textTheme.titleMedium,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l.notifTitle,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  if (items.isNotEmpty)
+                    TextButton.icon(
+                      icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                      label: Text(l.notifClear),
+                      onPressed: () {
+                        setState(() => _gone.addAll(items.map((e) => e.id)));
+                        _inboxAction(ref, 'DELETE', '/push/inbox');
+                      },
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               if (items.isEmpty)
@@ -137,7 +181,7 @@ class _InboxSheet extends ConsumerWidget {
                         ),
                         _ => (const Color(0xFF175CD3), Icons.info),
                       };
-                      return ListTile(
+                      final tile = ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(ic, color: c),
                         title: Text(
@@ -159,6 +203,50 @@ class _InboxSheet extends ConsumerWidget {
                         trailing: it.unread
                             ? Icon(Icons.circle, size: 10, color: c)
                             : null,
+                      );
+                      return Dismissible(
+                        key: ValueKey(it.id),
+                        onDismissed: (_) => _delete(it),
+                        background: _swipeBg(Alignment.centerLeft),
+                        secondaryBackground: _swipeBg(Alignment.centerRight),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            tile,
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Wrap(
+                                spacing: 8,
+                                children: [
+                                  if (it.unread)
+                                    OutlinedButton.icon(
+                                      icon: const Icon(Icons.done, size: 16),
+                                      label: Text(l.notifMarkRead),
+                                      onPressed: () => _inboxAction(
+                                        ref,
+                                        'POST',
+                                        '/push/inbox/${it.id}/read',
+                                      ),
+                                    ),
+                                  OutlinedButton.icon(
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      size: 16,
+                                    ),
+                                    label: Text(l.notifDelete),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFFB42318),
+                                      side: const BorderSide(
+                                        color: Color(0xFFB42318),
+                                      ),
+                                    ),
+                                    onPressed: () => _delete(it),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       );
                     },
                   ),

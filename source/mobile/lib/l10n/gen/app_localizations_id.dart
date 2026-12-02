@@ -2470,6 +2470,15 @@ class AppLocalizationsId extends AppLocalizations {
   String get notifEmpty => 'Belum ada notifikasi.';
 
   @override
+  String get notifClear => 'Bersihkan';
+
+  @override
+  String get notifMarkRead => 'Tandai sudah dibaca';
+
+  @override
+  String get notifDelete => 'Hapus';
+
+  @override
   String get outboxSendNow => 'Kirim sekarang';
 
   @override
