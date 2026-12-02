@@ -1421,6 +1421,8 @@
   "opnameDone": "{n}件を調整しました",
   "@opnameDone": {"placeholders": {"n": {"type": "int"}}},
   "outboxTitle": "同期待ちの取引",
+  "notifTitle": "通知",
+  "notifEmpty": "通知はまだありません。",
   "outboxSendNow": "今すぐ送信",
   "outboxRetry": "再送信",
   "outboxDelete": "削除",

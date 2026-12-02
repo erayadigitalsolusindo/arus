@@ -2463,6 +2463,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get outboxTitle => 'Transactions waiting to sync';
 
   @override
+  String get notifTitle => 'Notifications';
+
+  @override
+  String get notifEmpty => 'No notifications yet.';
+
+  @override
   String get outboxSendNow => 'Send now';
 
   @override

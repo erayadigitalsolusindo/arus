@@ -1404,6 +1404,8 @@
   "opnameDone": "{n} barang disesuaikan",
   "@opnameDone": {"placeholders": {"n": {"type": "int"}}},
   "outboxTitle": "Transaksi menunggu sinkron",
+  "notifTitle": "Notifikasi",
+  "notifEmpty": "Belum ada notifikasi.",
   "outboxSendNow": "Kirim sekarang",
   "outboxRetry": "Coba kirim ulang",
   "outboxDelete": "Hapus",

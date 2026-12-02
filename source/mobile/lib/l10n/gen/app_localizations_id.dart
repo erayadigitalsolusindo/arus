@@ -2464,6 +2464,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get outboxTitle => 'Transaksi menunggu sinkron';
 
   @override
+  String get notifTitle => 'Notifikasi';
+
+  @override
+  String get notifEmpty => 'Belum ada notifikasi.';
+
+  @override
   String get outboxSendNow => 'Kirim sekarang';
 
   @override

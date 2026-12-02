@@ -30,6 +30,11 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Put("/", h.register)
 		r.Delete("/", h.unregister)
 	})
+	r.Route("/push/inbox", func(r chi.Router) {
+		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
+		r.Get("/", h.inbox)
+		r.Post("/read", h.markRead)
+	})
 }
 
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {

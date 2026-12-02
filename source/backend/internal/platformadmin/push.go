@@ -78,6 +78,10 @@ func (h *Handler) PushSend(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, r, "ambil penerima push gagal", err)
 		return
 	}
+	if _, err := h.svc.Pool.Exec(r.Context(), `SELECT platform_push_inbox_add($1, $2, $3, $4, $5, $6)`, a.ID, req.TenantIDs, req.UserIDs, req.Severity, req.Title, req.Body); err != nil {
+		h.internal(w, r, "isi kotak masuk push gagal", err)
+		return
+	}
 	sent, failed := h.Push.Deliver(r.Context(), targets, push.Message{
 		Title: req.Title, Body: req.Body, Channel: ch,
 		Data: map[string]string{"type": "platform_notice", "severity": req.Severity},

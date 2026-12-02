@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../session/session_controller.dart';
+import 'inbox.dart';
 import 'push_notice.dart';
 import 'push_registrar.dart';
 
@@ -32,7 +33,9 @@ class _PushSyncState extends ConsumerState<PushSync>
     );
     if (PushRegistrar.instance.available) {
       _msgSub = FirebaseMessaging.onMessage.listen((m) {
-        if (mounted) showPushNotice(ScaffoldMessenger.of(context), m);
+        if (!mounted) return;
+        ref.invalidate(inboxProvider);
+        showPushNotice(ScaffoldMessenger.of(context), m);
       });
     }
   }
@@ -50,6 +53,7 @@ class _PushSyncState extends ConsumerState<PushSync>
   }
 
   void _sync() {
+    ref.invalidate(inboxProvider);
     final s = ref.read(sessionProvider);
     if (s is! SessionSignedIn) return;
     PushRegistrar.instance.sync(

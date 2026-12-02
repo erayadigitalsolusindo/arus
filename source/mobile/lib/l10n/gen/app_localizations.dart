@@ -4438,6 +4438,18 @@ abstract class AppLocalizations {
   /// **'Transaksi menunggu sinkron'**
   String get outboxTitle;
 
+  /// No description provided for @notifTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Notifikasi'**
+  String get notifTitle;
+
+  /// No description provided for @notifEmpty.
+  ///
+  /// In id, this message translates to:
+  /// **'Belum ada notifikasi.'**
+  String get notifEmpty;
+
   /// No description provided for @outboxSendNow.
   ///
   /// In id, this message translates to:

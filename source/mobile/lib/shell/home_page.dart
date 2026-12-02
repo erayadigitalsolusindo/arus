@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/outlet/outlet_switcher.dart';
+import '../core/push/inbox.dart';
 import '../core/session/outlet_location.dart';
 import '../core/session/session_controller.dart';
 import '../core/theme/app_theme.dart';
@@ -240,11 +241,21 @@ class _Banner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            greeting,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  greeting,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const InboxButton(),
+            ],
           ),
           const SizedBox(height: 12),
           Material(

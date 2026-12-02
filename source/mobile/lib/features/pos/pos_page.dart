@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import '../../core/api/api_error.dart';
 import '../../core/money/money.dart';
 import '../../core/update/app_update.dart';
+import '../../core/push/inbox.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -383,7 +384,11 @@ class _PosPageState extends ConsumerState<PosPage> with WidgetsBindingObserver {
       appBar: AppBar(
         leading: IconButton(
           tooltip: l.posPanelToggle,
-          icon: Icon(wide && _panelOpen ? Icons.menu_open : Icons.menu),
+          icon: Badge(
+            isLabelVisible: ref.watch(inboxUnreadProvider) > 0,
+            smallSize: 9,
+            child: Icon(wide && _panelOpen ? Icons.menu_open : Icons.menu),
+          ),
           onPressed: () => _togglePanel(wide),
         ),
         titleSpacing: 0,
@@ -554,6 +559,16 @@ class OutletPanel extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 16),
+        _PanelAction(
+          icon: Icons.notifications_outlined,
+          label: l.notifTitle,
+          count: ref.watch(inboxUnreadProvider),
+          onTap: () {
+            onClose();
+            showInboxSheet(context, ref);
+          },
+        ),
+        const SizedBox(height: 4),
         _PanelAction(
           icon: Icons.pending_actions_outlined,
           label: l.pendingListTooltip,

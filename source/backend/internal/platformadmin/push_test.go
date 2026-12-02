@@ -27,6 +27,7 @@ func TestPushTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
+		_, _ = e.admin.Exec(ctx, `DELETE FROM push_inbox WHERE tenant_id = $1`, f.ID)
 		_, _ = e.admin.Exec(ctx, `DELETE FROM push_tokens WHERE tenant_id = $1`, f.ID)
 		_, _ = e.admin.Exec(ctx, `DELETE FROM users WHERE tenant_id = $1`, f.ID)
 		_, _ = e.admin.Exec(ctx, `DELETE FROM roles WHERE tenant_id = $1`, f.ID)
@@ -56,6 +57,11 @@ func TestPushTargets(t *testing.T) {
 		if n, err := count(a.ID, c.tenants, c.users); err != nil || n != c.want {
 			t.Fatalf("%s: n=%d err=%v", name, n, err)
 		}
+	}
+	// kotak masuk: satu baris per pengguna penerima
+	var n int
+	if err := e.app.QueryRow(ctx, `SELECT platform_push_inbox_add($1, $2, NULL, 'info', 'Judul', 'Isi')`, a.ID, []uuid.UUID{f.ID}).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("inbox n=%d err=%v", n, err)
 	}
 	if _, err := count(uuid.New(), nil, nil); err == nil {
 		t.Fatal("bukan admin harus ditolak")

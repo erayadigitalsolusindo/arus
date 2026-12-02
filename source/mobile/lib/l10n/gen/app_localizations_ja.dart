@@ -2400,6 +2400,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get outboxTitle => '同期待ちの取引';
 
   @override
+  String get notifTitle => '通知';
+
+  @override
+  String get notifEmpty => '通知はまだありません。';
+
+  @override
   String get outboxSendNow => '今すぐ送信';
 
   @override

@@ -1299,6 +1299,8 @@
   "opnameDone": "{n} items adjusted",
   "@opnameDone": {"placeholders": {"n": {"type": "int"}}},
   "outboxTitle": "Transactions waiting to sync",
+  "notifTitle": "Notifications",
+  "notifEmpty": "No notifications yet.",
   "outboxSendNow": "Send now",
   "outboxRetry": "Retry sending",
   "outboxDelete": "Delete",
