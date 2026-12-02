@@ -4,7 +4,6 @@ import '../../core/settings/settings_button.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
-
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -34,7 +33,6 @@ import 'outbox_button.dart';
 import 'pos_controller.dart';
 import 'pos_models.dart';
 import 'pos_repository.dart';
-import 'add_item_sheet.dart';
 import 'sales_today_page.dart';
 import 'salesperson_picker.dart';
 import 'shortcuts_strip.dart';
@@ -741,18 +739,6 @@ class _ProductPaneState extends ConsumerState<ProductPane> {
     if (mounted) _focus.requestFocus();
   }
 
-  /// Tambah barang sederhana; "Simpan & jual" langsung memasukkannya ke keranjang. Katalog dimuat ulang setelahnya.
-  Future<void> _addItem() async {
-    final l = AppLocalizations.of(context);
-    final r = await showAddItemSheet(context, name: _search.text.trim());
-    if (r == null || !mounted) return;
-    ref.read(catalogVersionProvider.notifier).bump();
-    if (r.sellNow) ref.read(cartProvider.notifier).add(r.item);
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(l.itemSaved(r.item.name))));
-  }
-
   Widget _searchField(AppLocalizations l, AppPalette pal) => TextField(
     controller: _search,
     focusNode: _focus,
@@ -791,18 +777,6 @@ class _ProductPaneState extends ConsumerState<ProductPane> {
           child: Row(
             children: [
               Expanded(child: _searchField(l, pal)),
-              if (ref.watch(
-                sessionProvider.select(
-                  (s) =>
-                      s is SessionSignedIn &&
-                      s.profile.permissions.can('items', 'create'),
-                ),
-              ))
-                IconButton(
-                  tooltip: l.itemAddTooltip,
-                  icon: const Icon(Icons.add_box_outlined),
-                  onPressed: _addItem,
-                ),
               if (!ref.watch(cartProvider.select((c) => c.isEmpty)))
                 IconButton(
                   tooltip: l.posClearCart,

@@ -98,7 +98,7 @@ func (s *EraPayReconciler) Tick(ctx context.Context) (checked int) {
 			continue
 		}
 		start := s.now()
-		if err := s.process(ctx, t); err != nil {
+		if _, err := s.process(ctx, t); err != nil {
 			s.log.Warn("rekonsiliasi EraPay gagal", "tenant", t.tenant, "sale", t.saleID, "charge", t.chargeID, "err", err)
 			continue
 		}
@@ -115,8 +115,10 @@ func (s *EraPayReconciler) actor(t erapayTarget) authz.Actor {
 
 // process memutuskan nasib satu charge yang perlu dicek: sudah lunas → penanda dihapus; gagal/batal/kedaluwarsa → nota
 // di-VOID otomatis (stok kembali). Status belum-akhir → tidak melakukan apa-apa.
-func (s *EraPayReconciler) process(ctx context.Context, t erapayTarget) error {
-	return db.WithTenant(ctx, s.pool, t.tenant, func(tx pgx.Tx) error {
+// Hasil: EraPayPaid / EraPayVoided / EraPayStillPending.
+func (s *EraPayReconciler) process(ctx context.Context, t erapayTarget) (outcome string, err error) {
+	outcome = EraPayStillPending
+	err = db.WithTenant(ctx, s.pool, t.tenant, func(tx pgx.Tx) error {
 		q := gen.New(tx)
 		status, err := s.svc.payVerifier.PollChargeTx(ctx, tx, t.tenant, t.paymentID)
 		if err != nil {
@@ -124,6 +126,7 @@ func (s *EraPayReconciler) process(ctx context.Context, t erapayTarget) error {
 		}
 		switch status {
 		case "succeeded":
+			outcome = EraPayPaid
 			n, err := q.SalesClearEraPayPending(ctx, gen.SalesClearEraPayPendingParams{TenantID: t.tenant, ID: t.saleID})
 			if err != nil {
 				return err
@@ -136,11 +139,45 @@ func (s *EraPayReconciler) process(ctx context.Context, t erapayTarget) error {
 				Details: map[string]any{"doc_no": t.docNo, "charge_id": t.chargeID.String(), "amount": t.amount.StringFixed(2)},
 			})
 		case "failed", "expired", "cancelled":
+			outcome = EraPayVoided
 			return s.voidUnpaid(ctx, tx, q, t)
 		default: // pending / unknown: masih menunggu keputusan dari penyedia
 			return nil
 		}
 	})
+	return outcome, err
+}
+
+const (
+	EraPayPaid         = "paid"
+	EraPayVoided       = "voided"
+	EraPayStillPending = "pending"
+	EraPaySettled      = "settled" // nota tidak (lagi) berflag perlu-dicek: tidak ada yang diperiksa
+)
+
+// CheckEraPay = cek status EraPay satu nota yang disimpan paksa, sekarang juga (tombol "Cek Status" di laporan),
+// dengan keputusan yang sama seperti penjadwal: lunas → penanda dihapus, gagal → nota di-VOID.
+func (s *Service) CheckEraPay(ctx context.Context, a authz.Actor, saleID uuid.UUID) (string, error) {
+	if s.payVerifier == nil {
+		return EraPaySettled, nil
+	}
+	t := erapayTarget{tenant: a.TenantID, outlet: a.OutletID, saleID: saleID}
+	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT c.id, c.erapay_payment_id, s.doc_no, c.amount
+			FROM erapay_charges c JOIN sales s ON s.tenant_id = c.tenant_id AND s.id = c.sale_id
+			WHERE c.tenant_id = $1 AND c.sale_id = $2 AND s.outlet_id = $3 AND s.erapay_pending
+			  AND s.status = 'completed' AND s.superseded_by IS NULL
+			  AND c.erapay_payment_id IS NOT NULL AND c.status IN ('pending', 'unknown')
+			ORDER BY c.created_at LIMIT 1`, a.TenantID, saleID, a.OutletID).
+			Scan(&t.chargeID, &t.paymentID, &t.docNo, &t.amount)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return EraPaySettled, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return (&EraPayReconciler{svc: s, pool: s.pool}).process(ctx, t)
 }
 
 // voidUnpaid membatalkan nota yang ternyata tidak lunas di EraPay; stok dikembalikan persis seperti batal manual

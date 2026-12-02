@@ -9,12 +9,14 @@ import { errorMessage } from '#lib/i18n/errors.ts';
 import { sales, type Receipt } from '#lib/sales/api.ts';
 import { toCents } from '#lib/pos/money.ts';
 import { escposReceipt, toBase64 } from '#lib/pos/escpos.ts';
+import { renderTemplate } from '#lib/pos/receiptTemplate.ts';
+import { logoDataUrl, logoForPaper, normalizeStyle, parseLogo, ruleChar, type Logo, type ReceiptBlock } from '#lib/pos/receiptStyle.ts';
 
 export type Paper = 58 | 80;
 export type PrintMethod = 'auto' | 'agent' | 'browser';
 export type ReceiptSettings = { auto: boolean; paper: Paper; method: PrintMethod; cut: boolean; agentUrl: string };
 /** title = nama toko (ESC/POS: rata tengah + ukuran ganda bila muat). */
-export type ReceiptLine = { text: string; bold?: boolean; big?: boolean; title?: boolean };
+export type ReceiptLine = { text: string; bold?: boolean; big?: boolean; title?: boolean; /** judul rata kiri (bukan tengah) */ left?: boolean; /** gambar logo 1-bit (text kosong) */ logo?: Logo };
 
 export const DEFAULT_AGENT_URL = 'http://127.0.0.1:9100';
 
@@ -91,85 +93,167 @@ export function lr(left: string, right: string, w: number): string {
   return l + ' '.repeat(w - l.length - right.length) + right;
 }
 
-/** Susun struk menjadi baris teks. `copy` > 0 = cetak ulang ke-n (ditandai di struk). */
+/** Variabel untuk template bertag (lib/pos/receiptTemplate.ts). Nilai kosong = tidak berlaku (baris {opt} dibuang). */
+function receiptVars(rc: Receipt, copy: number) {
+  const { store, sale } = rc;
+  const pos = (s: string) => (toCents(s) > 0n ? money(s) : '');
+  const saved = sale.lines.reduce((s, l) => s + toCents(l.discount), 0n) + toCents(sale.discount);
+  const vars: Record<string, string> = {
+    'store.name': store.tenant_name,
+    'store.outlet': store.outlet_name && store.outlet_name !== store.tenant_name ? store.outlet_name : '',
+    'store.code': store.outlet_code, 'store.address': store.address, 'store.phone': store.phone, 'store.header': store.header, 'store.footer': store.footer,
+    doc_no: sale.doc_no, date: rc.local_time, cashier: sale.cashier, member: sale.member?.name ?? '', salesperson: sale.salesperson?.name ?? '', note: sale.note,
+    status: sale.status === 'void' ? t('pos.receipt.void') : sale.status === 'superseded' ? t('pos.receipt.superseded') : '',
+    copy: copy > 0 ? t('pos.receipt.copy', { n: copy }) : '',
+    subtotal: money(sale.subtotal), discount: pos(sale.discount), tax_store: pos(sale.tax_store), tax_gov: pos(sale.tax_gov), other_cost: pos(sale.other_cost),
+    surcharge: pos(sale.surcharge), total: money(sale.total), paid: money(sale.paid), change: money(sale.change), receivable: pos(sale.receivable),
+    saved: saved > 0n ? amt(saved) : '', points_earned: sale.member && sale.points_earned > 0 ? String(sale.points_earned) : ''
+  };
+  const items = sale.lines.map((l) => ({
+    'item.name': l.name, 'item.sku': l.sku, 'item.qty': qty(l.qty), 'item.unit': l.unit, 'item.price': money(l.unit_price), 'item.total': money(l.line_total),
+    'item.discount': toCents(l.discount) > 0n ? `-${money(l.discount)}` : ''
+  }));
+  const payments = sale.payments.map((p) => {
+    const base = toCents(p.amount) + (p.fee_bearer === 'customer' ? toCents(p.fee) : 0n);
+    const code = toCents(p.unique_code ?? '0');
+    return { 'pay.method': p.method_name, 'pay.amount': amt(base), 'pay.ref': p.ref_no, 'pay.code': code > 0n ? amt(code) : '', 'pay.total': amt(base + code) };
+  });
+  return { vars, rows: { items, payments } };
+}
+
+/** Susun struk menjadi baris teks sesuai desain outlet (store.style/logo). `copy` > 0 = cetak ulang ke-n (ditandai di struk). */
 export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[] {
   const w = COLS[paper];
   const { store, sale } = rc;
+  const st = normalizeStyle(store.style);
+  const left = st.align === 'left';
+  const logo = store.logo ? parseLogo(store.logo) : null;
+  const rule = ruleChar(st.rule);
+  type Opts = Omit<ReceiptLine, 'text'>;
+
+  // Tiap blok disusun terpisah; garis pemisah hanya disisipkan antar blok yang terisi (kecuali setelah logo).
+  const build = (fill: (push: (text: string, o?: Opts) => void, place: (text: string, o?: Opts) => void) => void): ReceiptLine[] => {
+    const out: ReceiptLine[] = [];
+    const push = (text: string, o: Opts = {}) => void out.push({ text, ...o });
+    const place = (text: string, o: Opts = {}) => wrap(text, w).forEach((l) => push(left ? l : center(l, w), o));
+    fill(push, place);
+    return out;
+  };
+
+  const blocks: Record<ReceiptBlock, () => ReceiptLine[]> = {
+    logo: () => (logo ? [{ text: '', logo: logoForPaper(logo, paper, st.logo_pct) }] : []),
+
+    store: () =>
+      build((_, place) => {
+        place(store.tenant_name, { bold: true, title: st.title_size === 2, left });
+        if (store.outlet_name && store.outlet_name !== store.tenant_name) place(store.outlet_name);
+        if (store.address) place(store.address);
+        if (store.phone) place(store.phone);
+        if (store.header) place(store.header);
+      }),
+
+    info: () =>
+      build((push, place) => {
+        push(lr(t('pos.receipt.no'), sale.doc_no, w));
+        push(lr(t('pos.receipt.date'), rc.local_time, w));
+        push(lr(t('pos.receipt.cashier'), sale.cashier, w));
+        if (sale.member) push(lr(t('pos.receipt.member'), sale.member.name, w));
+        if (sale.salesperson) push(lr(t('pos.receipt.salesperson'), sale.salesperson.name, w));
+        if (copy > 0) place(t('pos.receipt.copy', { n: copy }), { bold: true });
+        if (sale.status === 'void') place(t('pos.receipt.void'), { bold: true });
+        else if (sale.status === 'superseded') place(t('pos.receipt.superseded'), { bold: true });
+        if (sale.erapay_pending) place(t('pos.receipt.erapayPending'), { bold: true });
+      }),
+
+    items: () =>
+      build((push) => {
+        for (const l of sale.lines) {
+          if (st.item_style === 'one') {
+            // Satu baris per barang: "2x Nama barang ........ 10.000" (harga satuan tidak dicetak).
+            const tot = money(l.line_total);
+            const [first, ...rest] = wrap(`${qty(l.qty)}x ${l.name}`, Math.max(1, w - tot.length - 1));
+            push(lr(first, tot, w));
+            rest.forEach((s) => push(s));
+          } else {
+            wrap(l.name, w).forEach((s) => push(s));
+            push(lr(`  ${qty(l.qty)} ${l.unit} x ${money(l.unit_price)}`, money(l.line_total), w));
+          }
+          const d = toCents(l.discount);
+          if (d > 0n) push(lr(`  ${t('pos.receipt.lineDiscount')}`, `-${amt(d)}`, w));
+        }
+      }),
+
+    totals: () =>
+      build((push) => {
+        push(lr(t('pos.receipt.subtotal'), money(sale.subtotal), w));
+        const voucherCents = sale.vouchers.reduce((s, v) => s + toCents(v.amount), 0n);
+        const redeem = toCents(sale.redeem_amount);
+        const manual = toCents(sale.discount) - voucherCents - redeem;
+        if (manual > 0n) push(lr(t('pos.receipt.discount'), `-${amt(manual)}`, w));
+        for (const v of sale.vouchers) push(lr(t('pos.receipt.voucher', { code: v.code }), `-${money(v.amount)}`, w));
+        if (redeem > 0n) push(lr(t('pos.receipt.redeem', { points: sale.points_redeemed }), `-${amt(redeem)}`, w));
+        if (toCents(sale.tax_store) > 0n) push(lr(t('pos.receipt.taxStore', { pct: qty(sale.tax_store_pct) }), money(sale.tax_store), w));
+        if (toCents(sale.tax_gov) > 0n) push(lr(t('pos.receipt.taxGov', { pct: qty(sale.tax_gov_pct) }), money(sale.tax_gov), w));
+        if (sale.other_costs.length) for (const c of sale.other_costs) push(lr(c.name, money(c.amount), w));
+        else if (toCents(sale.other_cost) > 0n) push(lr(t('pos.receipt.otherCost'), money(sale.other_cost), w));
+        push(lr(t('pos.receipt.total'), money(sale.total), w), { bold: true, big: st.total_size === 2 });
+        const surcharge = toCents(sale.surcharge);
+        if (surcharge > 0n) {
+          push(lr(t('pos.receipt.surcharge'), money(sale.surcharge), w));
+          push(lr(t('pos.receipt.charged'), amt(toCents(sale.total) + surcharge), w), { bold: true });
+        }
+      }),
+
+    payments: () =>
+      build((push) => {
+        for (const p of sale.payments) {
+          const fee = p.fee_bearer === 'customer' ? toCents(p.fee) : 0n;
+          push(lr(p.method_name, amt(toCents(p.amount) + fee), w));
+          const code = toCents(p.unique_code ?? '0');
+          if (code > 0n) {
+            push(lr(`  ${t('pos.erapay.breakCode')}`, `+${amt(code)}`, w));
+            push(lr(`  ${t('pos.erapay.breakPay')}`, amt(toCents(p.amount) + fee + code), w));
+          }
+          if (p.ref_no) push(`  ${p.ref_no}`.slice(0, w));
+        }
+        if (toCents(sale.receivable) > 0n) {
+          push(lr(t('pos.receipt.receivable'), money(sale.receivable), w), { bold: true });
+          if (sale.credit?.due_date) push(lr(t('pos.receipt.due'), sale.credit.due_date.split('-').reverse().join('/'), w));
+        } else {
+          push(lr(t('pos.receipt.change'), money(sale.change), w), { bold: true });
+        }
+        const lineDisc = sale.lines.reduce((s, l) => s + toCents(l.discount), 0n);
+        const voucherCents = sale.vouchers.reduce((s, v) => s + toCents(v.amount), 0n);
+        const redeem = toCents(sale.redeem_amount);
+        const manual = toCents(sale.discount) - voucherCents - redeem;
+        const saved = lineDisc + manual + voucherCents + redeem;
+        if (saved > 0n) push(lr(t('pos.receipt.saved'), amt(saved), w));
+        if (sale.member && sale.points_earned > 0) push(lr(t('pos.receipt.pointsEarned'), `+${sale.points_earned}`, w));
+        if (sale.note) {
+          if (rule) push(rule.repeat(w));
+          wrap(sale.note, w).forEach((s) => push(s));
+        }
+      }),
+
+    footer: () =>
+      build((_, place) => {
+        if (store.footer) place(store.footer);
+      })
+  };
+
+  if (store.template?.trim()) {
+    const { vars, rows } = receiptVars(rc, copy);
+    return renderTemplate(store.template, { w, rule, style: st, vars, rows, logo: blocks.logo, blocks, wrap, center, lr });
+  }
+
   const out: ReceiptLine[] = [];
-  const push = (text: string, o: Omit<ReceiptLine, 'text'> = {}) => out.push({ text, ...o });
-  const rule = () => push('-'.repeat(w));
-  const centered = (text: string, o: Omit<ReceiptLine, 'text'> = {}) => wrap(text, w).forEach((l) => push(center(l, w), o));
-
-  centered(store.tenant_name, { bold: true, title: true });
-  if (store.outlet_name && store.outlet_name !== store.tenant_name) centered(store.outlet_name);
-  if (store.address) centered(store.address);
-  if (store.phone) centered(store.phone);
-  if (store.header) centered(store.header);
-  rule();
-
-  push(lr(t('pos.receipt.no'), sale.doc_no, w));
-  push(lr(t('pos.receipt.date'), rc.local_time, w));
-  push(lr(t('pos.receipt.cashier'), sale.cashier, w));
-  if (sale.member) push(lr(t('pos.receipt.member'), sale.member.name, w));
-  if (sale.salesperson) push(lr(t('pos.receipt.salesperson'), sale.salesperson.name, w));
-  if (copy > 0) centered(t('pos.receipt.copy', { n: copy }), { bold: true });
-  if (sale.status === 'void') centered(t('pos.receipt.void'), { bold: true });
-  else if (sale.status === 'superseded') centered(t('pos.receipt.superseded'), { bold: true });
-  if (sale.erapay_pending) centered(t('pos.receipt.erapayPending'), { bold: true });
-  rule();
-
-  let lineDisc = 0n;
-  for (const l of sale.lines) {
-    wrap(l.name, w).forEach((s) => push(s));
-    push(lr(`  ${qty(l.qty)} ${l.unit} x ${money(l.unit_price)}`, money(l.line_total), w));
-    const d = toCents(l.discount);
-    if (d > 0n) {
-      lineDisc += d;
-      push(lr(`  ${t('pos.receipt.lineDiscount')}`, `-${amt(d)}`, w));
-    }
-  }
-  rule();
-
-  push(lr(t('pos.receipt.subtotal'), money(sale.subtotal), w));
-  const voucherCents = sale.vouchers.reduce((s, v) => s + toCents(v.amount), 0n);
-  const redeem = toCents(sale.redeem_amount);
-  const manual = toCents(sale.discount) - voucherCents - redeem;
-  if (manual > 0n) push(lr(t('pos.receipt.discount'), `-${amt(manual)}`, w));
-  for (const v of sale.vouchers) push(lr(t('pos.receipt.voucher', { code: v.code }), `-${money(v.amount)}`, w));
-  if (redeem > 0n) push(lr(t('pos.receipt.redeem', { points: sale.points_redeemed }), `-${amt(redeem)}`, w));
-  if (toCents(sale.tax_store) > 0n) push(lr(t('pos.receipt.taxStore', { pct: qty(sale.tax_store_pct) }), money(sale.tax_store), w));
-  if (toCents(sale.tax_gov) > 0n) push(lr(t('pos.receipt.taxGov', { pct: qty(sale.tax_gov_pct) }), money(sale.tax_gov), w));
-  if (sale.other_costs.length) for (const c of sale.other_costs) push(lr(c.name, money(c.amount), w));
-  else if (toCents(sale.other_cost) > 0n) push(lr(t('pos.receipt.otherCost'), money(sale.other_cost), w));
-  push(lr(t('pos.receipt.total'), money(sale.total), w), { bold: true, big: true });
-
-  const surcharge = toCents(sale.surcharge);
-  if (surcharge > 0n) {
-    push(lr(t('pos.receipt.surcharge'), money(sale.surcharge), w));
-    push(lr(t('pos.receipt.charged'), amt(toCents(sale.total) + surcharge), w), { bold: true });
-  }
-  rule();
-  for (const p of sale.payments) {
-    const fee = p.fee_bearer === 'customer' ? toCents(p.fee) : 0n;
-    push(lr(p.method_name, amt(toCents(p.amount) + fee), w));
-    if (p.ref_no) push(`  ${p.ref_no}`.slice(0, w));
-  }
-  if (toCents(sale.receivable) > 0n) {
-    push(lr(t('pos.receipt.receivable'), money(sale.receivable), w), { bold: true });
-    if (sale.credit?.due_date) push(lr(t('pos.receipt.due'), sale.credit.due_date.split('-').reverse().join('/'), w));
-  } else {
-    push(lr(t('pos.receipt.change'), money(sale.change), w), { bold: true });
-  }
-  if (lineDisc + manual + voucherCents + redeem > 0n) push(lr(t('pos.receipt.saved'), amt(lineDisc + manual + voucherCents + redeem), w));
-  if (sale.member && sale.points_earned > 0) push(lr(t('pos.receipt.pointsEarned'), `+${sale.points_earned}`, w));
-
-  if (sale.note) {
-    rule();
-    wrap(sale.note, w).forEach((s) => push(s));
-  }
-  if (store.footer) {
-    rule();
-    centered(store.footer);
+  let prev: ReceiptBlock | null = null;
+  for (const b of st.blocks) {
+    const lines = blocks[b]();
+    if (!lines.length) continue;
+    if (prev && prev !== 'logo' && rule) out.push({ text: rule.repeat(w) });
+    out.push(...lines);
+    prev = b;
   }
   return out;
 }
@@ -179,7 +263,12 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 /** Dokumen HTML mandiri (tanpa CSS aplikasi) untuk dicetak. */
 export function receiptHtml(lines: ReceiptLine[], paper: Paper): string {
   const body = lines
-    .map((l) => `<div class="${[l.bold && 'b', l.big && 'g'].filter(Boolean).join(' ')}">${esc(l.text) || '&nbsp;'}</div>`)
+    .map((l) => {
+      if (l.logo) return `<div class="logo"><img alt="" src="${logoDataUrl(l.logo)}" style="width:${l.logo.w / 8}mm"></div>`;
+      // Judul ukuran ganda (lebar & tinggi) bila muat setengah kolom — sama seperti GS ! 0x11 di printer.
+      if (l.title && l.text.trim().length <= COLS[paper] / 2) return `<div class="t${l.left ? ' l' : ''}">${esc(l.text.trim())}</div>`;
+      return `<div class="${[l.bold && 'b', l.big && 'g'].filter(Boolean).join(' ')}">${esc(l.text) || '&nbsp;'}</div>`;
+    })
     .join('');
   // Lebar cetak efektif printer thermal: ±48 mm (kertas 58) / ±72 mm (kertas 80). Ukuran huruf dihitung agar tepat
   // COLS karakter memenuhi lebar itu (lebar huruf monospace ≈ 0,6 em) — sama seperti font 12×24 printer ESC/POS.
@@ -192,6 +281,10 @@ body { box-sizing: border-box; width: ${paper}mm; padding: 2mm ${(paper - width)
 div { white-space: pre; overflow: hidden; }
 .b { font-weight: 700; }
 .g { transform: scaleY(1.5); transform-origin: 0 50%; margin: 0.8mm 0; }
+.t { font-weight: 700; font-size: 200%; line-height: 1.2; text-align: center; }
+.t.l { text-align: left; }
+.logo { text-align: center; line-height: 0; }
+.logo img { image-rendering: pixelated; }
 </style></head><body>${body}</body></html>`;
 }
 

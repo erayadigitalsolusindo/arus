@@ -183,6 +183,15 @@ export type AiRuleTenant = { tenant_id: string; tenant_code: string; tenant_name
 
 export type ApkInfo = { available: boolean; size?: number; version?: string; sha256?: string; uploaded_at?: string };
 
+export type MobileDevice = {
+  id: string; tenant_id: string; tenant_name: string; user_id: string; user_name: string; device_id: string;
+  model: string; os: string; app_version: string; app_build: number; last_ip: string;
+  first_seen: string; last_seen: string; revoked_at: string | null;
+};
+export type MobileDevicePage = { items: MobileDevice[]; next_at?: string; next_id?: string };
+export type MobileVersionCount = { app_version: string; devices: number; tenants: number; last_seen: string };
+export type MobileDeviceSummary = { versions: MobileVersionCount[]; latest: string; min_version: string };
+
 export type QAStatus = 'pass' | 'fail' | 'skip';
 export type QAItem = { key: string; title: string };
 export type QAGroup = { key: string; title: string; items: QAItem[] };
@@ -311,6 +320,11 @@ export const platformApi = {
     form.append('file', file);
     return papiUpload<ApkInfo>('/platform/mobile/apk', form, onProgress);
   },
+  mobileDevices: (tenantId: string, cursor?: { at: string; id: string }) =>
+    papi<MobileDevicePage>(`/platform/mobile/devices?${new URLSearchParams({ ...(tenantId ? { tenant_id: tenantId } : {}), ...(cursor ? { before_at: cursor.at, before_id: cursor.id } : {}) })}`),
+  mobileDeviceSummary: () => papi<MobileDeviceSummary>('/platform/mobile/devices/summary'),
+  revokeMobileDevice: (id: string, revoked: boolean) => papi<void>(`/platform/mobile/devices/${id}/revoke`, { method: 'POST', body: json({ revoked }) }),
+  setMobileMinVersion: (version: string) => papi<void>('/platform/mobile/min-version', { method: 'PUT', body: json({ version }) }),
   deleteApk: () => papi<void>('/platform/mobile/apk', { method: 'DELETE' }),
   tenants: (q: string, limit: number, offset: number, f: TenantFilter = {}) =>
     papi<TenantPage>(`/platform/tenants?${new URLSearchParams({ q, limit: String(limit), offset: String(offset), ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) })}`),

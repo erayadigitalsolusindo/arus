@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { API_URL } from '#lib/api/client.ts';
-  import { platformApi, type ApkInfo } from '#lib/platform/api.ts';
-  import { t, formatDateTime } from '#lib/i18n/index.ts';
+  import { platformApi, type ApkInfo, type MobileDevice, type MobileDeviceSummary } from '#lib/platform/api.ts';
+  import { t, formatDateTime, formatNumber } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
 
   const MAX_BYTES = 150 * 1024 * 1024;
@@ -25,7 +25,66 @@
       error = errorMessage(err);
     }
   }
-  onMount(load);
+
+  let summary = $state<MobileDeviceSummary | null>(null);
+  let devices = $state<MobileDevice[]>([]);
+  let next = $state<{ at: string; id: string } | null>(null);
+  let tenantId = $state('');
+  let tenantName = $state('');
+  let minVersion = $state('');
+
+  async function loadSummary() {
+    try {
+      summary = await platformApi.mobileDeviceSummary();
+      minVersion = summary.min_version;
+    } catch (err) {
+      error = errorMessage(err);
+    }
+  }
+  async function loadDevices(more = false) {
+    try {
+      const p = await platformApi.mobileDevices(tenantId, more && next ? next : undefined);
+      devices = more ? [...devices, ...p.items] : p.items;
+      next = p.next_at && p.next_id ? { at: p.next_at, id: p.next_id } : null;
+    } catch (err) {
+      error = errorMessage(err);
+    }
+  }
+  function filterTenant(d: MobileDevice | null) {
+    tenantId = d?.tenant_id ?? '';
+    tenantName = d?.tenant_name ?? '';
+    loadDevices();
+  }
+  async function saveMin() {
+    error = notice = '';
+    try {
+      const v = minVersion.trim();
+      await platformApi.setMobileMinVersion(v);
+      notice = t(v ? 'platform.mobile.minSaved' : 'platform.mobile.minCleared');
+      await loadSummary();
+    } catch (err) {
+      error = errorMessage(err);
+    }
+  }
+  async function toggleRevoke(d: MobileDevice) {
+    const revoke = !d.revoked_at;
+    if (revoke && !confirm(t('platform.mobile.revokeConfirm'))) return;
+    error = notice = '';
+    try {
+      await platformApi.revokeMobileDevice(d.id, revoke);
+      notice = t(revoke ? 'platform.mobile.revoked' : 'platform.mobile.restored');
+      await Promise.all([loadDevices(), loadSummary()]);
+    } catch (err) {
+      error = errorMessage(err);
+    }
+  }
+  const outdated = (v: string) => !!summary?.latest && (!v || v.split('+')[0] !== summary.latest.split('+')[0]);
+
+  onMount(() => {
+    load();
+    loadSummary();
+    loadDevices();
+  });
 
   function pick(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
@@ -75,7 +134,7 @@
 
 <svelte:head><title>{t('platform.mobile.title')} · {t('platform.docTitle')}</title></svelte:head>
 
-<div class="space-y-5 max-w-3xl">
+<div class="space-y-5 max-w-5xl">
   <div>
     <h1 class="font-display font-bold text-[19px]">{t('platform.mobile.title')}</h1>
     <p class="text-[12px] mt-0.5 text-[var(--text-tertiary)]">{t('platform.mobile.subtitle')}</p>
@@ -139,6 +198,92 @@
       <div class="h-2 rounded-full overflow-hidden bg-sunken-bordered" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}>
         <div class="h-full bg-primary transition-[width] duration-150" style="width:{pct}%"></div>
       </div>
+    {/if}
+  </section>
+
+  <section class="surface-card p-4 space-y-3">
+    <h2 class="font-display font-bold text-[14px]">{t('platform.mobile.versionsTitle')}</h2>
+    {#if summary}
+      <div class="flex flex-wrap gap-2">
+        {#each summary.versions as v (v.app_version)}
+          <div class="rounded-lg px-3 py-2 text-[12.5px] bg-sunken-bordered">
+            <div class="font-semibold flex items-center gap-1.5">
+              {v.app_version || t('platform.mobile.unknownVersion')}
+              {#if summary.latest && !outdated(v.app_version)}<span class="badge-success rounded px-1.5 text-[10.5px]">{t('platform.mobile.latest')}</span>{:else if summary.latest}<span class="badge-danger rounded px-1.5 text-[10.5px]">{t('platform.mobile.outdated')}</span>{/if}
+            </div>
+            <div class="text-[11.5px] text-[var(--text-tertiary)]">{t('platform.mobile.deviceCount', { n: formatNumber(v.devices), tenants: formatNumber(v.tenants) })}</div>
+          </div>
+        {:else}
+          <p class="text-[12.5px] text-[var(--text-tertiary)]">{t('platform.mobile.noDevices')}</p>
+        {/each}
+      </div>
+    {/if}
+
+    <div class="pt-2 border-t border-[var(--border)]">
+      <h3 class="font-semibold text-[13px]">{t('platform.mobile.minTitle')}</h3>
+      <p class="text-[12px] text-[var(--text-tertiary)] mb-2">{t('platform.mobile.minHelp')}</p>
+      <div class="flex flex-wrap gap-2">
+        <input class="px-3 py-2.5 rounded-lg text-[12.5px] outline-none bg-sunken-bordered w-[200px]" maxlength="32" placeholder={t('platform.mobile.minHint')} bind:value={minVersion} />
+        <button type="button" class="btn btn-primary !text-[12.5px]" onclick={saveMin}>{t('platform.mobile.minSave')}</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="surface-card p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="font-display font-bold text-[14px]">{t('platform.mobile.devicesTitle')}</h2>
+        <p class="text-[12px] text-[var(--text-tertiary)]">{t('platform.mobile.devicesHelp')}</p>
+      </div>
+      {#if tenantId}
+        <button type="button" class="btn btn-outline !text-[12px]" onclick={() => filterTenant(null)}>
+          <i class="icon-x text-[13px]"></i>{t('platform.mobile.filterTenant', { name: tenantName })} · {t('platform.mobile.clearFilter')}
+        </button>
+      {/if}
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-[12.5px]">
+        <thead>
+          <tr class="text-left text-[var(--text-tertiary)]">
+            <th class="py-1.5 pr-3 font-semibold">{t('platform.mobile.colDevice')}</th>
+            <th class="py-1.5 pr-3 font-semibold">{t('platform.mobile.colTenant')}</th>
+            <th class="py-1.5 pr-3 font-semibold">{t('platform.mobile.colVersion')}</th>
+            <th class="py-1.5 pr-3 font-semibold">{t('platform.mobile.colSeen')}</th>
+            <th class="py-1.5"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each devices as d (d.id)}
+            <tr class="border-t border-[var(--border)] align-top {d.revoked_at ? 'opacity-60' : ''}">
+              <td class="py-2 pr-3">
+                <div class="font-semibold">{d.model || '–'}</div>
+                <div class="text-[11.5px] text-[var(--text-tertiary)]">{d.os} · <span class="font-mono">{d.device_id.slice(0, 8)}</span> · {d.last_ip}</div>
+              </td>
+              <td class="py-2 pr-3">
+                <button type="button" class="font-semibold hover:underline text-left" onclick={() => filterTenant(d)}>{d.tenant_name}</button>
+                <div class="text-[11.5px] text-[var(--text-tertiary)]">{d.user_name}</div>
+              </td>
+              <td class="py-2 pr-3">
+                {d.app_version || '–'}
+                {#if outdated(d.app_version)}<span class="badge-danger rounded px-1.5 text-[10.5px] ml-1">{t('platform.mobile.outdated')}</span>{/if}
+              </td>
+              <td class="py-2 pr-3">
+                {formatDateTime(d.last_seen)}
+                <div class="text-[11.5px] text-[var(--text-tertiary)]">{t('platform.mobile.colFirst')}: {formatDateTime(d.first_seen)}</div>
+              </td>
+              <td class="py-2 text-right whitespace-nowrap">
+                <span class="rounded px-1.5 text-[10.5px] mr-2 {d.revoked_at ? 'badge-danger' : 'badge-success'}">{d.revoked_at ? t('platform.mobile.statusRevoked') : t('platform.mobile.statusActive')}</span>
+                <button type="button" class="btn btn-outline !text-[12px]" onclick={() => toggleRevoke(d)}>{d.revoked_at ? t('platform.mobile.restore') : t('platform.mobile.revoke')}</button>
+              </td>
+            </tr>
+          {:else}
+            <tr><td colspan="5" class="py-3 text-[var(--text-tertiary)]">{t('platform.mobile.noDevices')}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    {#if next}
+      <button type="button" class="btn btn-outline !text-[12.5px]" onclick={() => loadDevices(true)}>{t('platform.mobile.loadMore')}</button>
     {/if}
   </section>
 </div>

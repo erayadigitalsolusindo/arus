@@ -11,6 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"aciraba/internal/authz"
+	gen "aciraba/internal/gen"
 	"aciraba/internal/live"
 	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/platform/httpx"
@@ -43,10 +44,17 @@ type HandlerDeps struct {
 
 type Handler struct {
 	HandlerDeps
-	svc *Service
+	svc    *Service
+	minVer *minVersion
 }
 
-func NewHandler(d HandlerDeps) *Handler { return &Handler{HandlerDeps: d, svc: d.Service} }
+func NewHandler(d HandlerDeps) *Handler {
+	h := &Handler{HandlerDeps: d, svc: d.Service}
+	h.minVer = &minVersion{read: func(ctx context.Context) ([]byte, error) {
+		return gen.New(d.Service.Pool).GetAppSetting(ctx, SettingMobileMinVersion)
+	}}
+	return h
+}
 
 // Routes mendaftarkan endpoint auth. Rate limit dipasang sebelum pekerjaan mahal (hash argon2id).
 // Endpoint ber-cookie (refresh, logout, pindah outlet) dilindungi CSRFGuard.
@@ -122,6 +130,9 @@ type nativeSession struct {
 
 // writeSession: web → refresh token di cookie httpOnly; native → di badan respons, tanpa cookie.
 func (h *Handler) writeSession(w http.ResponseWriter, r *http.Request, status int, s *Session) {
+	if !h.deviceOK(w, r, s) {
+		return
+	}
 	if isNative(r) {
 		httpx.JSON(w, status, nativeSession{Session: s, RefreshToken: s.RefreshToken})
 		return

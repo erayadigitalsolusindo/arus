@@ -11,7 +11,6 @@ import '../../core/money/money.dart';
 import '../../core/offline/offline_box.dart';
 import '../../core/session/session_controller.dart';
 import '../reports/erapay_settlement_models.dart';
-import '../reports/sales_report_models.dart';
 import 'outbox.dart';
 import 'pos_models.dart';
 import 'sales_models.dart';
@@ -34,8 +33,8 @@ class PosRepository {
   PosRepository(
     this._api, {
     this.offlineBox = const OfflineBox(null),
-    Future<void> Function(QueuedSale)? enqueue,
-  }) : _enqueue = enqueue;
+    this._enqueue,
+  });
 
   final ApiClient _api;
   final OfflineBox offlineBox;
@@ -403,8 +402,9 @@ class PosRepository {
       if (e['amount'] != want) continue;
       try {
         final c = await eraGetCharge('${e['id']}');
-        if (c.hosted != hosted)
+        if (c.hosted != hosted) {
           continue; // QR dan PARTNER PAYMENT tidak saling menggantikan
+        }
         if ((c.status == 'pending' && c.qrValue.isNotEmpty) || c.isPaid) {
           return c;
         }
@@ -694,50 +694,25 @@ class PosRepository {
         return SalesToday.fromJson(r.data!);
       });
 
-  /// Semua nota satu hari ([date] = `YYYY-MM-DD`), terbaru dulu; halaman berikutnya diikuti sampai habis.
-  Future<List<ReportInvoice>> salesInvoices({
-    required String date,
-    bool allOutlets = false,
-  }) => _guard(() async {
-    final out = <ReportInvoice>[];
-    String cursor = '';
-    do {
-      final r = await _dio.get<Map<String, dynamic>>(
-        '/reports/sales/invoices',
-        queryParameters: {
-          'from': date,
-          'to': date,
-          'all_outlets': allOutlets,
-          if (cursor.isNotEmpty) 'cursor': cursor,
-        },
-      );
-      out.addAll(
-        (r.data!['data'] as List? ?? const []).map(
-          (e) => ReportInvoice.fromJson((e as Map).cast<String, dynamic>()),
-        ),
-      );
-      cursor = '${r.data!['next_cursor'] ?? ''}';
-    } while (cursor.isNotEmpty);
-    return out;
-  });
-
-  /// Laporan penjualan per tanggal (izin `sales_reports.view`). [from]/[to] = `YYYY-MM-DD`; [allOutlets] menjumlah
-  /// semua cabang yang boleh diakses akun ini, bila tidak hanya cabang aktif.
-  Future<SalesReport> salesReport({
+  /// JSON mentah laporan penjualan (`/reports/sales/invoices|items|detail`, izin `sales_reports.view`);
+  /// [path] boleh memuat query tetap (limit/sort); [cursor] = `next_cursor` halaman sebelumnya.
+  Future<Map<String, dynamic>> salesReportRaw(
+    String path, {
     required String from,
     required String to,
-    bool allOutlets = false,
+    String cursor = '',
+    Map<String, dynamic> extra = const {},
   }) => _guard(() async {
     final r = await _dio.get<Map<String, dynamic>>(
-      '/reports/sales/by-date',
+      path,
       queryParameters: {
         'from': from,
         'to': to,
-        'hide_empty': true,
-        if (allOutlets) 'all_outlets': true,
+        if (cursor.isNotEmpty) 'cursor': cursor,
+        ...extra,
       },
     );
-    return SalesReport.fromJson(r.data!);
+    return r.data!;
   });
 
   /// Settlement EraPay (izin `sales_reports.view`): tagihan QRIS pada rentang tanggal, uang ARUS vs uang EraPay.
@@ -844,6 +819,12 @@ class PosRepository {
   Future<SaleDetailInfo> saleDetail(String id) => _guard(() async {
     final r = await _dio.get<Map<String, dynamic>>('/sales/$id');
     return SaleDetailInfo.fromJson(r.data!);
+  });
+
+  /// Cek status EraPay nota yang disimpan paksa sekarang juga: `paid` | `voided` | `pending` | `settled`.
+  Future<String> checkEraPay(String id) => _guard(() async {
+    final r = await _dio.post<Map<String, dynamic>>('/sales/$id/erapay/check');
+    return '${r.data!['result']}';
   });
 
   /// Batalkan nota (`POST /sales/{id}/void`): izin hapus + alasan + PIN penyetuju; stok/poin/kupon dibalik di server.

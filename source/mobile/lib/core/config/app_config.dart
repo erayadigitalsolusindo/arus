@@ -43,4 +43,10 @@ class AppConfig {
   /// Penanda klien native: server mengirim/menerima refresh token lewat badan JSON, bukan cookie.
   static const String clientHeader = 'X-Client';
   static const String clientValue = 'mobile';
+
+  /// Identitas perangkat/versi untuk inventaris & versi minimum di server.
+  static const String deviceIdHeader = 'X-Device-Id';
+  static const String deviceModelHeader = 'X-Device-Model';
+  static const String deviceOsHeader = 'X-Device-Os';
+  static const String appVersionHeader = 'X-App-Version';
 }

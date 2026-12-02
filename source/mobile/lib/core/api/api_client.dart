@@ -60,6 +60,12 @@ class ApiClient {
     ),
   );
 
+  /// Header identitas perangkat/versi (lihat DeviceIdentity); dipasang sebelum login/refresh pertama.
+  void setDeviceHeaders(Map<String, String> h) {
+    _raw.options.headers.addAll(h);
+    dio.options.headers.addAll(h);
+  }
+
   /// Bahasa untuk email/pesan server (Accept-Language).
   void setLanguage(String code) {
     _raw.options.headers['Accept-Language'] = code;

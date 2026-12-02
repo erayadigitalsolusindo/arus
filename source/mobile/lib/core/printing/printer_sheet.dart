@@ -321,20 +321,38 @@ class _PrintReceiptButtonState extends ConsumerState<PrintReceiptButton> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _print,
-          icon: _busy
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.print_outlined),
-          label: Text(
-            _busy
-                ? l.printPrinting
-                : (widget.reprint ? l.printReprint : l.printReceipt),
-          ),
+        Builder(
+          builder: (_) {
+            final icon = _busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.print_outlined);
+            final label = Text(
+              _busy
+                  ? l.printPrinting
+                  : (widget.reprint ? l.saleBtnPrint : l.printReceipt),
+            );
+            final onPressed = _busy ? null : _print;
+            // Cetak ulang: garis tepi biru (bukan blok) agar tidak samar di daftar nota.
+            return widget.reprint
+                ? OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.pal.primary,
+                      side: BorderSide(color: context.pal.primary, width: 1.5),
+                    ),
+                    onPressed: onPressed,
+                    icon: icon,
+                    label: label,
+                  )
+                : OutlinedButton.icon(
+                    onPressed: onPressed,
+                    icon: icon,
+                    label: label,
+                  );
+          },
         ),
         if (_error != null)
           Padding(

@@ -108,7 +108,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
 	p := ListParams{Q: qs.Get("q")}
 	p.Limit, _ = strconv.Atoi(qs.Get("limit"))
-	p.Offset, _ = strconv.Atoi(qs.Get("offset"))
+	p.Offset = httpx.OffsetParam(qs)
 	switch qs.Get("active") {
 	case "true":
 		t := true
@@ -207,7 +207,7 @@ func (h *Handler) Points(w http.ResponseWriter, r *http.Request) {
 	}
 	qs := r.URL.Query()
 	limit, _ := strconv.Atoi(qs.Get("limit"))
-	offset, _ := strconv.Atoi(qs.Get("offset"))
+	offset := httpx.OffsetParam(qs)
 	list, total, err := h.svc.Points(r.Context(), actor(r), id, limit, offset)
 	if err != nil {
 		h.fail(w, r, err)
@@ -223,7 +223,7 @@ func (h *Handler) Sales(w http.ResponseWriter, r *http.Request) {
 	}
 	qs := r.URL.Query()
 	limit, _ := strconv.Atoi(qs.Get("limit"))
-	offset, _ := strconv.Atoi(qs.Get("offset"))
+	offset := httpx.OffsetParam(qs)
 	list, total, err := h.svc.Sales(r.Context(), actor(r), id, limit, offset)
 	if err != nil {
 		h.fail(w, r, err)

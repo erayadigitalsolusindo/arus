@@ -61,6 +61,7 @@ class ItemThumb extends ConsumerWidget {
           data: (b) => Image.memory(
             b,
             fit: BoxFit.cover,
+            cacheWidth: 240, // batasi bitmap hasil decode (RAM kecil); thumbnail tak pernah tampil lebih besar
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => placeholder(Icons.broken_image_outlined),
           ),

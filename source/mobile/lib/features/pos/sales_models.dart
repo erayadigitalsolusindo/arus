@@ -208,8 +208,11 @@ class SaleDetailInfo {
     required this.change,
     required this.receivable,
     required this.voidReason,
+    this.eraPending = false,
   });
 
+  /// Nota disimpan paksa: pembayaran QRIS EraPay belum terverifikasi lunas.
+  final bool eraPending;
   final String docNo;
   final String status;
   final String cashier;
@@ -251,5 +254,6 @@ class SaleDetailInfo {
     change: dec(j['change']),
     receivable: dec(j['receivable']),
     voidReason: '${j['void_reason'] ?? ''}',
+    eraPending: j['erapay_pending'] == true,
   );
 }

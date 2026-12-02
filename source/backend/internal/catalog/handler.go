@@ -107,7 +107,7 @@ func listParams(r *http.Request) ListParams {
 	qs := r.URL.Query()
 	p := ListParams{Q: qs.Get("q")}
 	p.Limit, _ = strconv.Atoi(qs.Get("limit"))
-	p.Offset, _ = strconv.Atoi(qs.Get("offset"))
+	p.Offset = httpx.OffsetParam(qs)
 	switch qs.Get("active") {
 	case "true":
 		t := true

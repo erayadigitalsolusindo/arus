@@ -11,8 +11,8 @@
     "build:storefront-css": "node tools/storefront-css/build.mjs"
   },
   "devDependencies": {
-    "@sveltejs/adapter-static": "^4.0.0",
-    "@sveltejs/kit": "^3.0.1",
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.4.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/leaflet": "^1.9.12",
@@ -32,10 +32,10 @@
     "flatpickr": "^4.6.13",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "1.5.3",
-    "markdown-it": "^15.0.2",
+    "markdown-it": "^15.0.3",
     "qrcode": "^1.5.4",
     "read-excel-file": "^9.3.20",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "imports": {
     "#lib/*": "./src/lib/*"

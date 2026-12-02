@@ -21,8 +21,9 @@ import '../features/pos/shift_dialog.dart';
 import '../features/ai/halloarus_page.dart';
 import '../features/manage/item_manage_page.dart';
 import '../features/manage/purchase_pages.dart';
+import '../features/profile/profile_page.dart';
 import '../features/reports/erapay_settlement_page.dart';
-import '../features/reports/sales_report_page.dart';
+import '../features/reports/reports_menu_pages.dart';
 import '../l10n/gen/app_localizations.dart';
 
 /// EraPay terpasang di toko ini? (menu Settlement hanya tampil bila ya; galat dianggap tidak).
@@ -53,6 +54,64 @@ class HomePage extends ConsumerWidget {
         : hour < 18
         ? l.homeGreetAfternoon(name)
         : l.homeGreetNight(name);
+
+    final kasir = p.permissions.can('sales_orders', 'create')
+        ? _MenuEntry(
+            Icons.point_of_sale,
+            l.posTitle,
+            () => context.go('/kasir'),
+          )
+        : null;
+    final petty = p.permissions.can('sales_orders', 'create')
+        ? _MenuEntry(Icons.payments_outlined, l.pettyMenu, () async {
+            final shift = await ref.read(shiftProvider.future);
+            if (!context.mounted) return;
+            if (shift == null) {
+              await showOpenShiftDialog(context);
+              return;
+            }
+            await showPettyCashPage(context, shift.id);
+          })
+        : null;
+    final barang = p.permissions.can('items', 'view')
+        ? _MenuEntry(
+            Icons.inventory_2_outlined,
+            l.menuItems,
+            () => showItemManagePage(context),
+          )
+        : null;
+    // Mode Penjualan: Pembelian disembunyikan (tampil di Mode Persediaan).
+    final pembelian =
+        ref.watch(appModeProvider) == AppMode.inventory &&
+            (p.permissions.can('purchase_invoices', 'view') ||
+                p.permissions.can('purchase_list', 'view'))
+        ? _MenuEntry(
+            Icons.local_shipping_outlined,
+            l.menuPurchases,
+            () => showPurchasesPage(context),
+          )
+        : null;
+    // Settlement hanya untuk admin dan hanya bila EraPay terpasang di toko ini.
+    final settlement =
+        p.permissions.can('sales_reports', 'view') &&
+            (ref.watch(eraConfiguredProvider).asData?.value ?? false)
+        ? _MenuEntry(
+            Icons.account_balance_wallet_outlined,
+            l.menuSettlement,
+            () => showEraSettlementPage(context),
+          )
+        : null;
+    // Laporan hanya untuk akun berizin laporan penjualan (admin/pemilik).
+    final laporan = p.permissions.can('sales_reports', 'view')
+        ? _MenuEntry(
+            Icons.bar_chart_rounded,
+            l.menuSales,
+            () => showReportsMenuPage(context),
+          )
+        : null;
+    // Beranda hanya tiga pintasan; sisanya lewat tombol SEMUA MENU.
+    final main = [?kasir, ?laporan, ?barang];
+    final all = [?kasir, ?petty, ?barang, ?pembelian, ?settlement, ?laporan];
 
     return OutletLocationGate(
       child: Scaffold(
@@ -113,82 +172,30 @@ class HomePage extends ConsumerWidget {
                           children: [
                             if (p.permissions.can('ai_assistant', 'view')) ...[
                               _HalloArusButton(
-                                subtitle: l.halloArusSubtitle,
                                 onTap: () => showHalloArusPage(context),
                               ),
                             ],
                             const SizedBox(height: 12),
-                            _MenuGrid(
-                              entries: [
-                                if (p.permissions.can('sales_orders', 'create'))
-                                  _MenuEntry(
-                                    Icons.point_of_sale,
-                                    l.posTitle,
-                                    () => context.go('/kasir'),
+                            _MenuGrid(entries: main),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _WideButton(
+                                    icon: Icons.person_rounded,
+                                    label: l.profileTitle,
+                                    filled: false,
+                                    onTap: () => showProfilePage(context),
                                   ),
-                                if (p.permissions.can('sales_orders', 'create'))
-                                  _MenuEntry(
-                                    Icons.payments_outlined,
-                                    l.pettyMenu,
-                                    () async {
-                                      final shift = await ref.read(
-                                        shiftProvider.future,
-                                      );
-                                      if (!context.mounted) return;
-                                      if (shift == null) {
-                                        await showOpenShiftDialog(context);
-                                        return;
-                                      }
-                                      await showPettyCashPage(
-                                        context,
-                                        shift.id,
-                                      );
-                                    },
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _WideButton(
+                                    icon: Icons.apps_rounded,
+                                    label: l.menuAll,
+                                    onTap: () => _showAllMenus(context, all),
                                   ),
-                                if (p.permissions.can('items', 'view'))
-                                  _MenuEntry(
-                                    Icons.inventory_2_outlined,
-                                    l.menuItems,
-                                    () => showItemManagePage(context),
-                                  ),
-                                // Mode Penjualan: Pembelian disembunyikan (tampil di Mode Persediaan).
-                                if (ref.watch(appModeProvider) ==
-                                        AppMode.inventory &&
-                                    (p.permissions.can(
-                                          'purchase_invoices',
-                                          'view',
-                                        ) ||
-                                        p.permissions.can(
-                                          'purchase_list',
-                                          'view',
-                                        )))
-                                  _MenuEntry(
-                                    Icons.local_shipping_outlined,
-                                    l.menuPurchases,
-                                    () => showPurchasesPage(context),
-                                  ),
-                                // Settlement hanya untuk admin dan hanya bila EraPay terpasang di toko ini.
-                                if (p.permissions.can(
-                                      'sales_reports',
-                                      'view',
-                                    ) &&
-                                    (ref
-                                            .watch(eraConfiguredProvider)
-                                            .asData
-                                            ?.value ??
-                                        false))
-                                  _MenuEntry(
-                                    Icons.account_balance_wallet_outlined,
-                                    l.menuSettlement,
-                                    () => showEraSettlementPage(context),
-                                  ),
-                                // Laporan hanya untuk akun berizin laporan penjualan (admin/pemilik).
-                                if (p.permissions.can('sales_reports', 'view'))
-                                  _MenuEntry(
-                                    Icons.bar_chart_rounded,
-                                    l.menuSales,
-                                    () => showSalesReportPage(context),
-                                  ),
+                                ),
                               ],
                             ),
                           ],
@@ -291,9 +298,8 @@ class _Banner extends StatelessWidget {
 
 /// Tombol HalloArus (asisten AI): kartu gelap bergradien cyan→ungu, membuka halaman chat.
 class _HalloArusButton extends StatelessWidget {
-  const _HalloArusButton({required this.subtitle, required this.onTap});
+  const _HalloArusButton({required this.onTap});
 
-  final String subtitle;
   final VoidCallback onTap;
 
   @override
@@ -334,27 +340,15 @@ class _HalloArusButton extends StatelessWidget {
                 child: const Icon(Icons.auto_awesome, color: Colors.white),
               ),
               const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'HalloArus',
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF94A3B8),
-                      ),
-                    ),
-                  ],
+              const Expanded(
+                child: Text(
+                  'HalloArus',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
                 ),
               ),
               const Icon(Icons.chevron_right, color: Color(0xFF22D3EE)),
@@ -445,3 +439,82 @@ class _MenuGrid extends StatelessWidget {
     );
   }
 }
+
+/// Tombol lebar di bawah tiga pintasan: Profil (kiri) dan SEMUA MENU (kanan, daftar seluruh menu yang diizinkan).
+class _WideButton extends StatelessWidget {
+  const _WideButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.filled = true,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final fg = filled ? Colors.white : pal.primary;
+    return Material(
+      color: filled ? pal.primary : pal.surface.withValues(alpha: 0.95),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: filled ? pal.primary : pal.border),
+      ),
+      child: InkWell(
+        customBorder: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: fg),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.5,
+                    color: fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Lembar bawah berisi semua menu; menutup dulu, baru menjalankan aksi menu yang dipilih.
+Future<void> _showAllMenus(BuildContext context, List<_MenuEntry> entries) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: _MenuGrid(
+            entries: [
+              for (final e in entries)
+                _MenuEntry(e.icon, e.label, () {
+                  Navigator.of(sheet).pop();
+                  e.onTap();
+                }),
+            ],
+          ),
+        ),
+      ),
+    );

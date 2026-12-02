@@ -1671,12 +1671,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get itemServiceHint => 'Services do not use stock.';
 
   @override
-  String get itemSave => 'Save';
-
-  @override
-  String get itemSaveAndSell => 'Save & sell';
-
-  @override
   String itemSaved(String name) {
     return '$name added';
   }
@@ -1700,12 +1694,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get itemLoadFailed => 'Could not load units/categories.';
 
   @override
-  String get reportTitle => 'Sales report';
-
-  @override
-  String get reportHint => 'Revenue, payment methods, by day';
-
-  @override
   String get reportToday => 'Today';
 
   @override
@@ -1724,42 +1712,66 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reportAllOutlets => 'All branches';
 
   @override
-  String get reportRevenue => 'Revenue';
-
-  @override
-  String get reportNotes => 'Sales';
-
-  @override
-  String get reportVoid => 'Voided';
-
-  @override
-  String get reportReturns => 'Returns';
-
-  @override
-  String get reportNet => 'Net after returns';
-
-  @override
-  String get reportReceivable => 'Receivable';
-
-  @override
-  String get reportByMethod => 'By payment method';
-
-  @override
-  String get reportByDay => 'By day';
-
-  @override
   String get reportEmpty => 'No sales in this range.';
-
-  @override
-  String reportDayNotes(String count) {
-    return '$count sales';
-  }
 
   @override
   String get menuItems => 'Items';
 
   @override
   String get menuSales => 'Reports';
+
+  @override
+  String get reportItems => 'Item reports';
+
+  @override
+  String get reportSales => 'Sales reports';
+
+  @override
+  String get reportPerInvoice => 'Sales by invoice';
+
+  @override
+  String get reportTopItems => 'Best-selling items';
+
+  @override
+  String get reportSalesDetail => 'Sales detail';
+
+  @override
+  String get reportByDate => 'By date';
+
+  @override
+  String get reportInvoiceDetail => 'Invoice detail';
+
+  @override
+  String get reportCashiers => 'By cashier';
+
+  @override
+  String get reportCustomers => 'Customer sales';
+
+  @override
+  String get reportCustomerInvoices => 'Customer invoices';
+
+  @override
+  String get reportExpected => 'Expected';
+
+  @override
+  String get reportCounted => 'Counted';
+
+  @override
+  String get reportDiff => 'Difference';
+
+  @override
+  String reportInvoiceCount(String count) {
+    return '$count invoices';
+  }
+
+  @override
+  String get reportComingSoon => 'Coming soon.';
+
+  @override
+  String get reportLoadMore => 'Load more';
+
+  @override
+  String get menuAll => 'All menus';
 
   @override
   String get menuPurchases => 'Purchases';
@@ -2280,9 +2292,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get halloArusThinking => 'processing';
 
   @override
-  String get halloArusSubtitle => 'AI assistant for your business data';
-
-  @override
   String get itemsPhoto => 'Item photo';
 
   @override
@@ -2367,6 +2376,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get itemsPhotoEmpty => 'No photos yet';
 
   @override
+  String get commonDone => 'Done';
+
+  @override
   String get opnameTitle => 'Quick Stock Count';
 
   @override
@@ -2426,6 +2438,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get payCloseTooltip => 'Close';
+
+  @override
+  String get eraCheckStatus => 'Check status';
+
+  @override
+  String get eraCheckStillPending =>
+      'EraPay has not confirmed this payment yet. Try again shortly.';
+
+  @override
+  String get eraCheckPaid => 'Paid in EraPay';
+
+  @override
+  String get eraCheckVoided => 'Not paid in EraPay: sale voided';
+
+  @override
+  String get payCancelTx => 'Cancel transaction';
+
+  @override
+  String get payCancelTitle => 'Cancel transaction?';
+
+  @override
+  String get payCancelBody =>
+      'The cart will be cleared and this QRIS abandoned. If the customer already paid, check EraPay first. Enter the approver PIN to continue.';
+
+  @override
+  String get payCancelConfirm => 'Cancel & clear';
 
   @override
   String get itemsOpname => 'Stock Opname';
@@ -2542,4 +2580,152 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsUpdateWifiOnlyHint =>
       'Turn off to let updates download automatically over mobile data.';
+
+  @override
+  String get profileTitle => 'Profile';
+
+  @override
+  String get profileInfo => 'Information';
+
+  @override
+  String get profileName => 'Full name';
+
+  @override
+  String get profileEmail => 'Email';
+
+  @override
+  String get profileEmailHint => 'Email cannot be changed.';
+
+  @override
+  String get profilePhone => 'Phone number';
+
+  @override
+  String get profileJob => 'Job title';
+
+  @override
+  String get profileLocation => 'Location';
+
+  @override
+  String get profileBio => 'About me';
+
+  @override
+  String get profileSaved => 'Profile saved.';
+
+  @override
+  String get profileNameRequired => 'Name is required.';
+
+  @override
+  String get profileSecurity => 'Password';
+
+  @override
+  String get profilePwCurrent => 'Current password';
+
+  @override
+  String get profilePwNew => 'New password';
+
+  @override
+  String get profilePwConfirm => 'Repeat new password';
+
+  @override
+  String get profilePwChange => 'Change password';
+
+  @override
+  String get profilePwHint =>
+      'At least 10 characters with letters and numbers. After changing, all devices are signed out.';
+
+  @override
+  String get profilePwWeak =>
+      'Password too weak: at least 10 characters with letters and numbers.';
+
+  @override
+  String get profilePwMismatch => 'New passwords do not match.';
+
+  @override
+  String get profilePwWrong => 'Current password is wrong.';
+
+  @override
+  String get profilePwDone => 'Password changed. Please sign in again.';
+
+  @override
+  String get profilePinTitle => 'Approver PIN';
+
+  @override
+  String get profilePinNote =>
+      '6-digit PIN to approve sensitive actions at the cashier (price override, void, outlet switch).';
+
+  @override
+  String get profilePinSet => 'PIN is set.';
+
+  @override
+  String get profilePinUnset => 'PIN is not set.';
+
+  @override
+  String get profilePinPassword => 'Account password (confirm)';
+
+  @override
+  String get profilePin => 'New PIN (6 digits)';
+
+  @override
+  String get profilePin2 => 'Repeat PIN';
+
+  @override
+  String get profilePinSave => 'Save PIN';
+
+  @override
+  String get profilePinSaved => 'PIN saved.';
+
+  @override
+  String get profilePinMismatch => 'PINs do not match.';
+
+  @override
+  String get profilePinFormat => 'PIN must be 6 digits.';
+
+  @override
+  String get profilePinWeak =>
+      'PIN too easy to guess (repeated or sequential digits).';
+
+  @override
+  String get reportFilter => 'Advanced filter';
+
+  @override
+  String get reportFilterReset => 'Reset filters';
+
+  @override
+  String get reportStatusAll => 'All';
+
+  @override
+  String get reportStatusCompleted => 'Completed';
+
+  @override
+  String get reportCategory => 'Category';
+
+  @override
+  String get reportSearch => 'Search (Enter)';
+
+  @override
+  String get reportSumSales => 'Invoices';
+
+  @override
+  String get reportSumCustomers => 'Customers';
+
+  @override
+  String get reportSumItems => 'Items';
+
+  @override
+  String get reportSumVoid => 'Voided';
+
+  @override
+  String get reportSumPaid => 'Paid';
+
+  @override
+  String get reportSumGrandTotal => 'Total sales';
+
+  @override
+  String get saleBtnPrint => 'Print';
+
+  @override
+  String get saleBtnVoid => 'Void';
+
+  @override
+  String get reportCustomRange => 'Custom dates';
 }

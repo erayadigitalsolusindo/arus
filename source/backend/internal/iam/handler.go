@@ -124,7 +124,13 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 
 // ResetMFA menghapus 2FA pengguna lain (perangkat hilang + kode pemulihan habis) dan mencabut semua sesinya.
 func (h *Handler) ResetMFA(w http.ResponseWriter, r *http.Request) {
-	err := h.mfa.Reset(r.Context(), actor(r), parseUUID(chi.URLParam(r, "id")))
+	id := parseUUID(chi.URLParam(r, "id"))
+	// Akun dengan izin melebihi pemanggil (mis. Owner) tidak boleh dilemahkan oleh staf berizin users.update.
+	if err := h.svc.CheckCanManage(r.Context(), actor(r), id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	err := h.mfa.Reset(r.Context(), actor(r), id)
 	switch {
 	case errors.Is(err, usermfa.ErrForbidden):
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Anda tidak memiliki izin untuk tindakan ini.")

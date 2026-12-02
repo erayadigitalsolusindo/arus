@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/session/session_controller.dart';
@@ -8,9 +9,9 @@ import '../../l10n/gen/app_localizations.dart';
 
 /// Chat HalloArus (asisten AI) bertema terminal IT. Memakai POST /ai/chat yang sama dengan web; riwayat
 /// dikirim utuh tiap giliran. Usulan aksi tulis dari AI (kas kecil, dll.) belum ditampilkan di mobile: lakukan di web.
-Future<void> showHalloArusPage(BuildContext context) => Navigator.of(
-  context,
-).push<void>(MaterialPageRoute(builder: (_) => const HalloArusPage()));
+Future<void> showHalloArusPage(BuildContext context) =>
+    Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => const HalloArusPage()));
 
 const _bg = Color(0xFF070B14);
 const _panel = Color(0xFF0E1626);
@@ -76,7 +77,8 @@ class _HalloArusPageState extends ConsumerState<HalloArusPage> {
                 for (final m in _msgs.where((m) => !m.error))
                   {'role': m.user ? 'user' : 'assistant', 'content': m.text},
               ],
-              if (_conversationId.isNotEmpty) 'conversation_id': _conversationId,
+              if (_conversationId.isNotEmpty)
+                'conversation_id': _conversationId,
             },
             // Satu pertanyaan bisa butuh beberapa putaran tool di server (sampai 3 menit).
             options: Options(receiveTimeout: const Duration(minutes: 3)),
@@ -156,17 +158,19 @@ class _HalloArusPageState extends ConsumerState<HalloArusPage> {
                             )
                           : _Bubble(
                               user: _msgs[i].user,
-                              child: SelectableText(
-                                _msgs[i].text,
-                                style: TextStyle(
-                                  fontFamily: _mono,
-                                  fontSize: 14,
-                                  height: 1.45,
-                                  color: _msgs[i].error
-                                      ? const Color(0xFFFCA5A5)
-                                      : Colors.white,
-                                ),
-                              ),
+                              child: _msgs[i].user || _msgs[i].error
+                                  ? SelectableText(
+                                      _msgs[i].text,
+                                      style: TextStyle(
+                                        fontFamily: _mono,
+                                        fontSize: 14,
+                                        height: 1.45,
+                                        color: _msgs[i].error
+                                            ? const Color(0xFFFCA5A5)
+                                            : Colors.white,
+                                      ),
+                                    )
+                                  : _Markdown(_msgs[i].text),
                             ),
                     ),
             ),
@@ -301,10 +305,68 @@ class _Bubble extends StatelessWidget {
         color: user ? const Color(0xFF16254A) : _panel,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: user ? _violet.withValues(alpha: 0.6) : _cyan.withValues(alpha: 0.35),
+          color: user
+              ? _violet.withValues(alpha: 0.6)
+              : _cyan.withValues(alpha: 0.35),
         ),
       ),
       child: child,
     ),
   );
+}
+
+/// Balasan AI dirender sebagai Markdown (tebal, daftar, tabel, kode) dengan tema terminal.
+class _Markdown extends StatelessWidget {
+  const _Markdown(this.data);
+  final String data;
+
+  @override
+  Widget build(BuildContext context) {
+    const base = TextStyle(
+      fontFamily: _mono,
+      fontSize: 14,
+      height: 1.45,
+      color: Colors.white,
+    );
+    return MarkdownBody(
+      data: data,
+      selectable: true,
+      styleSheet: MarkdownStyleSheet(
+        p: base,
+        listBullet: base,
+        strong: base.copyWith(fontWeight: FontWeight.w800),
+        em: base.copyWith(fontStyle: FontStyle.italic),
+        a: base.copyWith(color: _cyan),
+        h1: base.copyWith(
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          color: _cyan,
+        ),
+        h2: base.copyWith(
+          fontSize: 16,
+          fontWeight: FontWeight.w800,
+          color: _cyan,
+        ),
+        h3: base.copyWith(
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+          color: _violet,
+        ),
+        code: base.copyWith(
+          color: _cyan,
+          backgroundColor: const Color(0xFF16254A),
+        ),
+        codeblockDecoration: BoxDecoration(
+          color: const Color(0xFF16254A),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        tableBody: base,
+        tableHead: base.copyWith(fontWeight: FontWeight.w800),
+        tableBorder: TableBorder.all(color: const Color(0xFF1E2A44)),
+        blockquoteDecoration: const BoxDecoration(
+          border: Border(left: BorderSide(color: _violet, width: 3)),
+        ),
+      ),
+    );
+  }
 }

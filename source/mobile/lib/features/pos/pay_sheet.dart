@@ -47,6 +47,7 @@ class _PayRow {
   ApiError? eraError;
   int eraAttempt = 0;
   Timer? timer;
+  bool polling = false;
 
   void dispose() {
     timer?.cancel();
@@ -151,27 +152,38 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
     }
   }
 
+  /// Tanya status charge sekarang. Satu permintaan per baris sekaligus (jaringan lambat tidak menumpuk request) dan
+  /// layar dibangun ulang hanya bila status berubah (build layar bayar mahal di HP RAM kecil). Lunas → simpan nota otomatis.
+  /// Mengembalikan true bila lunas.
+  Future<bool> _eraRefresh(_PayRow r) async {
+    final c = r.charge;
+    if (!mounted || c == null || r.polling) return c?.isPaid ?? false;
+    r.polling = true;
+    try {
+      final next = await ref.read(posRepositoryProvider).eraGetCharge(c.id);
+      if (!mounted || r.charge?.id != c.id) return false;
+      if (next.status != c.status) setState(() => r.charge = next);
+      if (next.isFinal) {
+        r.timer?.cancel();
+        // Setelah frame, agar `enough` ikut diperbarui.
+        if (next.isPaid) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && !_busy && _lastEnough) _submit();
+          });
+        }
+      }
+      return next.isPaid;
+    } on ApiError {
+      return false; // jaringan putus: coba lagi pada putaran berikutnya
+    } finally {
+      r.polling = false;
+    }
+  }
+
   void _eraPoll(_PayRow r) {
     r.timer?.cancel();
-    r.timer = Timer.periodic(const Duration(seconds: 3), (t) async {
-      final c = r.charge;
-      if (!mounted || c == null || _busy) return;
-      try {
-        final next = await ref.read(posRepositoryProvider).eraGetCharge(c.id);
-        if (!mounted || r.charge?.id != c.id) return;
-        setState(() => r.charge = next);
-        if (next.isFinal) {
-          t.cancel();
-          // Lunas → simpan nota otomatis (setelah frame, agar `enough` ikut diperbarui).
-          if (next.isPaid) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted && !_busy && _lastEnough) _submit();
-            });
-          }
-        }
-      } on ApiError {
-        // jaringan putus: coba lagi pada putaran berikutnya
-      }
+    r.timer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!_busy) _eraRefresh(r);
     });
   }
 
@@ -186,27 +198,59 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
   /// Tutup layar bayar. Tidak saat menyimpan; bila ada QRIS menunggu bayar, minta konfirmasi dulu.
   Future<void> _requestClose() async {
     if (_busy) return;
-    final waiting = _rows.any((r) => r.charge != null && !r.charge!.isFinal);
+    var waiting = _rows.any((r) => r.charge != null && !r.charge!.isFinal);
+    if (waiting) {
+      // Cek status terbaru dulu (maks. 5 dtk): uang bisa sudah masuk padahal polling belum menangkapnya.
+      final checks = await Future.wait([
+        for (final r in _rows)
+          if (r.charge != null && !r.charge!.isFinal)
+            _eraRefresh(r).timeout(
+              const Duration(seconds: 5),
+              onTimeout: () => false,
+            ),
+      ]);
+      if (!mounted) return;
+      if (checks.any((paid) => paid)) return; // lunas: nota tersimpan otomatis
+      waiting = _rows.any((r) => r.charge != null && !r.charge!.isFinal);
+    }
     if (waiting) {
       final l = AppLocalizations.of(context);
-      final leave = await showDialog<bool>(
+      final choice = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(l.payCloseTitle),
           content: Text(l.payCloseBody),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
+              onPressed: () => Navigator.of(ctx).pop('stay'),
               child: Text(l.payCloseStay),
             ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('cancel'),
+              child: Text(
+                l.payCancelTx,
+                style: TextStyle(color: context.pal.danger),
+              ),
+            ),
             FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
+              onPressed: () => Navigator.of(ctx).pop('leave'),
               child: Text(l.payCloseLeave),
             ),
           ],
         ),
       );
-      if (leave != true) return;
+      if (choice == 'cancel') {
+        if (!mounted) return;
+        // Batal transaksi = keranjang dikosongkan; wajib PIN penyetuju karena uang bisa saja sudah masuk.
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (_) => const _CancelTxDialog(),
+        );
+        if (ok != true || !mounted) return;
+        ref.read(cartProvider.notifier).clear();
+      } else if (choice != 'leave') {
+        return;
+      }
     }
     if (mounted) Navigator.of(context).pop();
   }
@@ -1217,6 +1261,87 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
               onChanged: (_) => _edited(),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// Konfirmasi batal transaksi QRIS: PIN penyetuju `qris_force` diperiksa server sebelum keranjang dikosongkan.
+class _CancelTxDialog extends ConsumerStatefulWidget {
+  const _CancelTxDialog();
+
+  @override
+  ConsumerState<_CancelTxDialog> createState() => _CancelTxDialogState();
+}
+
+class _CancelTxDialogState extends ConsumerState<_CancelTxDialog> {
+  final _fields = GlobalKey<ApproverFieldsState>();
+  Approver? _approver;
+  String _pin = '';
+  bool _busy = false;
+  ApiError? _error;
+
+  Future<void> _confirm() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(posRepositoryProvider).checkApproval(_approver!.id, _pin);
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      _fields.currentState?.clearPin();
+      setState(() {
+        _error = e;
+        _busy = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final pal = context.pal;
+    final ready = _approver != null && RegExp(r'^\d{6}$').hasMatch(_pin);
+    return AlertDialog(
+      title: Text(l.payCancelTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l.payCancelBody),
+            const SizedBox(height: 12),
+            ApproverFields(
+              key: _fields,
+              purpose: 'qris_force',
+              enabled: !_busy,
+              onChanged: (a, p) => setState(() {
+                _approver = a;
+                _pin = p;
+              }),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error!.message(l),
+                  style: TextStyle(color: pal.dangerText, fontSize: 12.5),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: Text(l.payCloseStay),
+        ),
+        FilledButton(
+          onPressed: _busy || !ready ? null : _confirm,
+          child: Text(l.payCancelConfirm),
+        ),
       ],
     );
   }

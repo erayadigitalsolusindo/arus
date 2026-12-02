@@ -189,6 +189,29 @@ FakeAdapter manageServer({
           'costs': [],
           'returns': [],
         });
+      case 'GET /profile/':
+        return json(200, {
+          'name': 'Budi',
+          'email': 'budi@toko.id',
+          'phone': '',
+          'job_title': '',
+          'location': '',
+          'bio': '',
+          'role': 'Owner',
+          'tenant': 'Toko Maju',
+        });
+      case 'PUT /profile/':
+        calls?.add(o);
+        return json(200, {
+          ...(o.data as Map),
+          'role': 'Owner',
+          'tenant': 'Toko Maju',
+        });
+      case 'GET /approvals/pin':
+        return json(200, {'has_pin': false, 'can_approve': true});
+      case 'PUT /approvals/pin':
+        calls?.add(o);
+        return json(200, {'has_pin': true});
       case 'POST /purchases/':
         calls?.add(o);
         return json(201, {'id': 'p2', 'doc_no': 'PB-0002', 'lines': []});
@@ -222,9 +245,15 @@ void main() {
       inventoryMode: true,
     );
     await pt.settle(tester);
-    for (final t in ['Kasir', 'Barang', 'Pembelian', 'Penjualan']) {
+    for (final t in ['Kasir', 'Barang', 'Laporan']) {
       expect(find.text(t), findsOneWidget);
     }
+    expect(find.text('Pembelian'), findsNothing); // hanya di SEMUA MENU
+    await tester.tap(find.text('SEMUA MENU'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pembelian'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10)); // tutup lembar
+    await tester.pumpAndSettle();
     // Ubin kecil, bukan tombol besar.
     expect(tester.getSize(find.text('Barang')).height, lessThan(24));
   });
@@ -249,6 +278,8 @@ void main() {
       inventoryMode: true,
     );
     await pt.settle(tester);
+    await tester.tap(find.text('SEMUA MENU'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pembelian'));
     await tester.pumpAndSettle();
     expect(find.text('PB-0001'), findsOneWidget);
@@ -328,6 +359,8 @@ void main() {
       inventoryMode: true,
     );
     await pt.settle(tester);
+    await tester.tap(find.text('SEMUA MENU'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pembelian'));
     await tester.pumpAndSettle();
     expect(find.text('1 pembelian, Rp 80.000'), findsOneWidget);
@@ -390,6 +423,8 @@ void main() {
       manageServer(permissions: _admin, era: true, settlements: calls),
     );
     await pt.settle(tester);
+    await tester.tap(find.text('SEMUA MENU'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Settlement'));
     await tester.pumpAndSettle();
     expect(calls.last.queryParameters['refresh'], isNull);
@@ -433,5 +468,57 @@ void main() {
     await pt.boot(tester, manageServer(era: true));
     await pt.settle(tester);
     expect(find.text('Settlement'), findsNothing);
+  });
+
+  testWidgets('profil: ubah nama dan atur PIN penyetuju', (tester) async {
+    final calls = <RequestOptions>[];
+    await pt.boot(tester, manageServer(permissions: _admin, calls: calls));
+    await pt.settle(tester);
+    await tester.tap(find.text('PROFIL'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nama lengkap'),
+      'Budi S',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Simpan'));
+    await tester.pumpAndSettle();
+    final put = calls.firstWhere((o) => o.path == '/profile/');
+    expect((put.data as Map)['name'], 'Budi S');
+    expect(find.text('Profil tersimpan.'), findsOneWidget);
+
+    // PIN lemah ditolak di klien, tidak ada permintaan.
+    await tester.drag(find.byType(ListView), const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    expect(find.text('PIN belum diatur.'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Kata sandi akun (konfirmasi)'),
+      'rahasia12345',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'PIN baru (6 digit)'),
+      '123456',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Ulangi PIN'),
+      '123456',
+    );
+    await tester.tap(find.text('Simpan PIN'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('terlalu mudah ditebak'), findsOneWidget);
+    expect(calls.where((o) => o.path == '/approvals/pin'), isEmpty);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'PIN baru (6 digit)'),
+      '482916',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Ulangi PIN'),
+      '482916',
+    );
+    await tester.tap(find.text('Simpan PIN'));
+    await tester.pumpAndSettle();
+    final pin = calls.firstWhere((o) => o.path == '/approvals/pin');
+    expect((pin.data as Map)['pin'], '482916');
+    expect(find.text('PIN sudah diatur.'), findsOneWidget);
   });
 }

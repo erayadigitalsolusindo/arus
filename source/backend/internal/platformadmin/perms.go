@@ -70,6 +70,7 @@ var routeRules = []routeRule{
 	{"/platform/domains", "domains", ""},
 	{"/platform/ext/credentials/{id}/rotate", "api_access", authz.ActUpdate},
 	{"/platform/ext", "api_access", ""},
+	{"/platform/mobile/devices", "mobile_apk", authz.ActUpdate}, // pencabutan = ubah; GET tetap view
 	{"/platform/mobile", "mobile_apk", ""},
 	{"/platform/backup", "backup", authz.ActUpdate},
 	{"/platform/languages", "languages", ""},

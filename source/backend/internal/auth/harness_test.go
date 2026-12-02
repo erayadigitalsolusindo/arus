@@ -125,13 +125,10 @@ func cleanup(t *testing.T, pool *pgxpool.Pool, emailLike string) {
 		}
 		rows.Close()
 		for _, id := range ids {
-			for _, tbl := range []string{"audit_log", "user_outlets", "payment_methods", "users", "roles", "outlets"} {
-				if _, err := pool.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, id); err != nil {
-					t.Logf("cleanup %s: %v", tbl, err)
-				}
-			}
-			if _, err := pool.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, id); err != nil {
-				t.Logf("cleanup tenants: %v", err)
+			// Daftar tabel manual dulu menyisakan tenant yatim tiap tabel baru ditambah (units, categories, dst.);
+			// tenant_purge_core membaca FK dari katalog sehingga selalu lengkap.
+			if _, err := pool.Exec(ctx, `SELECT tenant_purge_core($1::uuid)`, id); err != nil {
+				t.Logf("cleanup tenant %s: %v", id, err)
 			}
 		}
 	})

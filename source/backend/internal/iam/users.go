@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"aciraba/internal/audit"
@@ -145,6 +146,11 @@ func replaceOutlets(ctx context.Context, q *gen.Queries, tenantID, userID uuid.U
 	}
 	for _, id := range ids {
 		if err := q.IamAssignUserOutlet(ctx, gen.IamAssignUserOutletParams{TenantID: tenantID, UserID: userID, OutletID: id}); err != nil {
+			// Outlet tidak ada atau milik tenant lain (FK komposit/RLS menolak): kesalahan input, bukan 500.
+			var pe *pgconn.PgError
+			if errors.As(err, &pe) && (pe.Code == "23503" || pe.Code == "42501") {
+				return FieldErrors{"outlet_ids": "INVALID"}
+			}
 			return err
 		}
 	}
@@ -383,6 +389,31 @@ func (s *Service) ResetPassword(ctx context.Context, actor authz.Actor, id uuid.
 	}
 	s.resolver.InvalidateTenant(actor.TenantID)
 	return s.sessions.RevokeUser(ctx, id.String())
+}
+
+// CheckCanManage menolak (ErrEscalation) aksi atas akun yang izinnya melebihi izin pemanggil, aturan yang sama dengan
+// ResetPassword/UpdateUser. Dipakai aksi akun lain yang diproses paket lain (mis. reset 2FA), agar staf berizin
+// users.update tidak bisa melemahkan akun Owner.
+func (s *Service) CheckCanManage(ctx context.Context, actor authz.Actor, id uuid.UUID) error {
+	err := db.WithTenant(ctx, s.pool, actor.TenantID, func(tx pgx.Tx) error {
+		q := gen.New(tx)
+		target, err := q.IamGetUser(ctx, gen.IamGetUserParams{TenantID: actor.TenantID, ID: id})
+		if err != nil {
+			return err
+		}
+		role, err := q.IamGetRole(ctx, gen.IamGetRoleParams{TenantID: actor.TenantID, ID: target.RoleID})
+		if err != nil {
+			return err
+		}
+		if !actor.Perms.Covers(authz.ParseStored(role.Permissions)) {
+			return ErrEscalation
+		}
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // now = jam aplikasi untuk tokens_valid_after (sama sumbernya dengan iat token akses).

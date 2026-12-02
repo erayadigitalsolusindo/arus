@@ -2,6 +2,7 @@ package sales
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,6 +34,11 @@ type ReceiptStore struct {
 	Phone      string `json:"phone"`
 	Header     string `json:"header"`
 	Footer     string `json:"footer"`
+	// Style/Logo = desain struk outlet (outlet.ReceiptDesign); klien menata struk darinya, kosong = bawaan.
+	Style json.RawMessage `json:"style"`
+	Logo  string          `json:"logo"`
+	// Template = template struk bertag (kosong = desain blok di Style).
+	Template string `json:"template"`
 }
 
 const receiptTimeLayout = "02/01/2006 15:04"
@@ -48,11 +54,11 @@ func (s *Service) Receipt(ctx context.Context, a authz.Actor, id uuid.UUID) (Rec
 	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
 		var tz string
 		if err := tx.QueryRow(ctx, `
-			SELECT t.name, o.code, o.name, o.address, o.phone, o.receipt_header, o.receipt_footer, o.timezone
+			SELECT t.name, o.code, o.name, o.address, o.phone, o.receipt_header, o.receipt_footer, o.receipt_style, o.receipt_logo, o.receipt_template, o.timezone
 			FROM outlets o JOIN tenants t ON t.id = o.tenant_id
 			WHERE o.tenant_id = $1 AND o.id = $2`, a.TenantID, sale.OutletID).Scan(
 			&out.Store.TenantName, &out.Store.OutletCode, &out.Store.OutletName, &out.Store.Address, &out.Store.Phone,
-			&out.Store.Header, &out.Store.Footer, &tz); err != nil {
+			&out.Store.Header, &out.Store.Footer, &out.Store.Style, &out.Store.Logo, &out.Store.Template, &tz); err != nil {
 			return err
 		}
 		out.LocalTime = localTime(sale.CreatedAt, tz)

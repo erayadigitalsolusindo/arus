@@ -150,6 +150,10 @@ func (h *Handler) Routes(r chi.Router) {
 
 			r.Put("/platform/mobile/apk", h.APKUpload)
 			r.Delete("/platform/mobile/apk", h.APKDelete)
+			r.Get("/platform/mobile/devices", h.DeviceList)
+			r.Get("/platform/mobile/devices/summary", h.DeviceSummary)
+			r.Post("/platform/mobile/devices/{id}/revoke", h.DeviceRevoke)
+			r.Put("/platform/mobile/min-version", h.MinVersionSet)
 
 			r.Get("/platform/ext/credentials", h.ExtListCredentials)
 			r.Post("/platform/ext/credentials", h.ExtCreateCredential)

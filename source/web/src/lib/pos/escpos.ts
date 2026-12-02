@@ -53,11 +53,23 @@ export function escposReceipt(lines: ReceiptLine[], opts: EscposOptions): Uint8A
   b.bytes(ESC, 0x74, 0); // ESC t 0 : halaman kode PC437 (ASCII aman)
   b.bytes(ESC, 0x32); // ESC 2 : jarak baris bawaan
   for (const l of lines) {
+    if (l.logo) {
+      // GS v 0 : gambar raster; dikirim per 128 baris agar buffer printer murah tidak meluap.
+      const row = l.logo.w / 8;
+      b.bytes(ESC, 0x61, 1);
+      for (let y = 0; y < l.logo.h; y += 128) {
+        const n = Math.min(128, l.logo.h - y);
+        b.bytes(GS, 0x76, 0x30, 0, row & 0xff, row >> 8, n & 0xff, n >> 8);
+        b.bytes(...l.logo.bits.subarray(y * row, (y + n) * row));
+      }
+      b.bytes(ESC, 0x61, 0, LF);
+      continue;
+    }
     if (l.title) {
       // Judul (nama toko): rata tengah oleh printer; ukuran ganda bila muat (lebar 2× → setengah kolom).
       const s = l.text.trim();
       const fits = s.length <= Math.floor(opts.cols / 2);
-      b.bytes(ESC, 0x61, 1).bytes(ESC, 0x45, 1);
+      b.bytes(ESC, 0x61, l.left ? 0 : 1).bytes(ESC, 0x45, 1);
       if (fits) b.bytes(GS, 0x21, 0x11);
       b.text(s).bytes(LF);
       b.bytes(GS, 0x21, 0).bytes(ESC, 0x45, 0).bytes(ESC, 0x61, 0);

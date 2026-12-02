@@ -1388,72 +1388,18 @@ void main() {
     },
   );
 
-  testWidgets('kasir: tambah barang sederhana lalu langsung dijual', (
-    tester,
-  ) async {
-    final created = <RequestOptions>[];
-    await boot(
-      tester,
-      posServer(
-        newItems: created,
-        permissions: {
-          'sales_orders': ['view', 'create'],
-          'items': ['create'],
-        },
-      ),
-    );
-    await tester.tap(find.text('Kasir'));
-    await settle(tester);
-    await tester.tap(find.byIcon(Icons.add_box_outlined));
-    await settle(tester, 400);
-    await tester.pumpAndSettle();
-    expect(find.text('Tambah barang baru'), findsOneWidget);
-
-    // Kosong → ditolak di klien, tidak ada permintaan.
-    await tester.tap(find.text('Simpan & jual'));
-    await tester.pump();
-    expect(find.text('Wajib diisi'), findsWidgets);
-    expect(created, isEmpty);
-
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Nama barang'),
-      'Gula 1kg',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Harga jual'),
-      '16.000',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Harga modal'),
-      '14000',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Stok awal (opsional)'),
-      '5',
-    );
-    await tester.tap(find.text('Simpan & jual'));
-    await settle(tester, 400);
-    await tester.pumpAndSettle();
-
-    final post = created.firstWhere((o) => o.method == 'POST');
-    final body = post.data as Map;
-    expect(body['name'], 'Gula 1kg');
-    expect(body['sell_price'], '16000');
-    expect(body['cost'], '14000');
-    expect(body['unit_id'], 'un1');
-    expect(body['kind'], 'goods');
-    expect(body.containsKey('tenant_id'), isFalse);
-    // Stok awal dicatat lewat saldo awal (ledger), bukan field di barang.
-    final opening = created.firstWhere((o) => o.method == 'PUT');
-    expect((opening.data as Map)['qty'], '5');
-    // Barang baru masuk keranjang.
-    expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
-  });
-
   testWidgets(
-    'kasir tanpa izin items.create tidak melihat tombol tambah barang',
+    'kasir tidak punya tombol tambah barang (walau berizin items.create)',
     (tester) async {
-      await boot(tester, posServer());
+      await boot(
+        tester,
+        posServer(
+          permissions: {
+            'sales_orders': ['view', 'create'],
+            'items': ['create'],
+          },
+        ),
+      );
       await tester.tap(find.text('Kasir'));
       await settle(tester);
       expect(find.byIcon(Icons.add_box_outlined), findsNothing);

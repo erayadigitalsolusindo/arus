@@ -1635,12 +1635,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get itemServiceHint => 'サービスは在庫を使いません。';
 
   @override
-  String get itemSave => '保存';
-
-  @override
-  String get itemSaveAndSell => '保存して販売';
-
-  @override
   String itemSaved(String name) {
     return '$name を追加しました';
   }
@@ -1664,12 +1658,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get itemLoadFailed => '単位/カテゴリを読み込めませんでした。';
 
   @override
-  String get reportTitle => '売上レポート';
-
-  @override
-  String get reportHint => '売上・支払方法・日別';
-
-  @override
   String get reportToday => '今日';
 
   @override
@@ -1688,42 +1676,66 @@ class AppLocalizationsJa extends AppLocalizations {
   String get reportAllOutlets => '全店舗';
 
   @override
-  String get reportRevenue => '売上高';
-
-  @override
-  String get reportNotes => '伝票';
-
-  @override
-  String get reportVoid => '取消';
-
-  @override
-  String get reportReturns => '返品';
-
-  @override
-  String get reportNet => '返品後の純売上';
-
-  @override
-  String get reportReceivable => '売掛';
-
-  @override
-  String get reportByMethod => '支払方法別';
-
-  @override
-  String get reportByDay => '日別';
-
-  @override
   String get reportEmpty => 'この期間の売上はありません。';
-
-  @override
-  String reportDayNotes(String count) {
-    return '$count 件';
-  }
 
   @override
   String get menuItems => '商品';
 
   @override
   String get menuSales => 'レポート';
+
+  @override
+  String get reportItems => '商品レポート';
+
+  @override
+  String get reportSales => '売上レポート';
+
+  @override
+  String get reportPerInvoice => '伝票別売上';
+
+  @override
+  String get reportTopItems => '売れ筋商品';
+
+  @override
+  String get reportSalesDetail => '売上明細';
+
+  @override
+  String get reportByDate => '日別';
+
+  @override
+  String get reportInvoiceDetail => '伝票明細';
+
+  @override
+  String get reportCashiers => 'レジ担当別';
+
+  @override
+  String get reportCustomers => '顧客別売上';
+
+  @override
+  String get reportCustomerInvoices => '顧客別伝票';
+
+  @override
+  String get reportExpected => 'あるべき額';
+
+  @override
+  String get reportCounted => '実査額';
+
+  @override
+  String get reportDiff => '差額';
+
+  @override
+  String reportInvoiceCount(String count) {
+    return '$count 件';
+  }
+
+  @override
+  String get reportComingSoon => '近日公開。';
+
+  @override
+  String get reportLoadMore => 'さらに読み込む';
+
+  @override
+  String get menuAll => 'すべてのメニュー';
 
   @override
   String get menuPurchases => '仕入';
@@ -2222,9 +2234,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get halloArusThinking => '処理中';
 
   @override
-  String get halloArusSubtitle => '事業データのためのAIアシスタント';
-
-  @override
   String get itemsPhoto => '商品写真';
 
   @override
@@ -2307,6 +2316,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get itemsPhotoEmpty => '写真はまだありません';
 
   @override
+  String get commonDone => '完了';
+
+  @override
   String get opnameTitle => 'クイック棚卸';
 
   @override
@@ -2365,6 +2377,32 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get payCloseTooltip => '閉じる';
+
+  @override
+  String get eraCheckStatus => '状況を確認';
+
+  @override
+  String get eraCheckStillPending =>
+      'EraPayはまだこの支払いを確認していません。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get eraCheckPaid => 'EraPayで支払い済み';
+
+  @override
+  String get eraCheckVoided => 'EraPayで未払い：売上を取消しました';
+
+  @override
+  String get payCancelTx => '取引をキャンセル';
+
+  @override
+  String get payCancelTitle => '取引をキャンセルしますか？';
+
+  @override
+  String get payCancelBody =>
+      'カートを空にし、このQRISを破棄します。お客様が支払い済みの場合は、先にEraPayで確認してください。続行するには承認者のPINを入力してください。';
+
+  @override
+  String get payCancelConfirm => 'キャンセルして空にする';
 
   @override
   String get itemsOpname => '棚卸';
@@ -2476,4 +2514,148 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsUpdateWifiOnlyHint => 'オフにすると、モバイルデータでも自動でダウンロードします。';
+
+  @override
+  String get profileTitle => 'プロフィール';
+
+  @override
+  String get profileInfo => '情報';
+
+  @override
+  String get profileName => '氏名';
+
+  @override
+  String get profileEmail => 'メール';
+
+  @override
+  String get profileEmailHint => 'メールアドレスは変更できません。';
+
+  @override
+  String get profilePhone => '電話番号';
+
+  @override
+  String get profileJob => '役職';
+
+  @override
+  String get profileLocation => '場所';
+
+  @override
+  String get profileBio => '自己紹介';
+
+  @override
+  String get profileSaved => 'プロフィールを保存しました。';
+
+  @override
+  String get profileNameRequired => '氏名は必須です。';
+
+  @override
+  String get profileSecurity => 'パスワード';
+
+  @override
+  String get profilePwCurrent => '現在のパスワード';
+
+  @override
+  String get profilePwNew => '新しいパスワード';
+
+  @override
+  String get profilePwConfirm => '新しいパスワード（確認）';
+
+  @override
+  String get profilePwChange => 'パスワードを変更';
+
+  @override
+  String get profilePwHint => '10文字以上で英字と数字を含めてください。変更後はすべての端末がログアウトされます。';
+
+  @override
+  String get profilePwWeak => 'パスワードが弱すぎます。10文字以上で英字と数字を含めてください。';
+
+  @override
+  String get profilePwMismatch => '新しいパスワードが一致しません。';
+
+  @override
+  String get profilePwWrong => '現在のパスワードが違います。';
+
+  @override
+  String get profilePwDone => 'パスワードを変更しました。もう一度ログインしてください。';
+
+  @override
+  String get profilePinTitle => '承認者PIN';
+
+  @override
+  String get profilePinNote => 'レジでの重要な操作（価格変更、取消、店舗切替）を承認する6桁のPINです。';
+
+  @override
+  String get profilePinSet => 'PINは設定済みです。';
+
+  @override
+  String get profilePinUnset => 'PINは未設定です。';
+
+  @override
+  String get profilePinPassword => 'アカウントのパスワード（確認）';
+
+  @override
+  String get profilePin => '新しいPIN（6桁）';
+
+  @override
+  String get profilePin2 => 'PIN（確認）';
+
+  @override
+  String get profilePinSave => 'PINを保存';
+
+  @override
+  String get profilePinSaved => 'PINを保存しました。';
+
+  @override
+  String get profilePinMismatch => 'PINが一致しません。';
+
+  @override
+  String get profilePinFormat => 'PINは6桁の数字で入力してください。';
+
+  @override
+  String get profilePinWeak => 'PINが推測されやすいです（同じ数字や連続数字）。';
+
+  @override
+  String get reportFilter => '詳細フィルター';
+
+  @override
+  String get reportFilterReset => 'フィルターをリセット';
+
+  @override
+  String get reportStatusAll => 'すべて';
+
+  @override
+  String get reportStatusCompleted => '完了';
+
+  @override
+  String get reportCategory => 'カテゴリ';
+
+  @override
+  String get reportSearch => '検索（Enter）';
+
+  @override
+  String get reportSumSales => '伝票数';
+
+  @override
+  String get reportSumCustomers => '顧客数';
+
+  @override
+  String get reportSumItems => '商品数';
+
+  @override
+  String get reportSumVoid => '取消';
+
+  @override
+  String get reportSumPaid => '支払済';
+
+  @override
+  String get reportSumGrandTotal => '売上合計';
+
+  @override
+  String get saleBtnPrint => '印刷';
+
+  @override
+  String get saleBtnVoid => '取消';
+
+  @override
+  String get reportCustomRange => '期間を指定';
 }

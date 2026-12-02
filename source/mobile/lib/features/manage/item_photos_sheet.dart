@@ -239,6 +239,16 @@ class _PhotosSheetState extends ConsumerState<_PhotosSheet> {
                   label: Text(l.itemsPhotoAdd),
                 ),
               ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.pop(context, _changed),
+                  child: Text(l.commonDone),
+                ),
+              ),
             ],
           ],
         ),
@@ -246,7 +256,11 @@ class _PhotosSheetState extends ConsumerState<_PhotosSheet> {
     );
   }
 
-  Widget _tile(({String id, bool isMain}) i, AppLocalizations l, AppPalette pal) {
+  Widget _tile(
+    ({String id, bool isMain}) i,
+    AppLocalizations l,
+    AppPalette pal,
+  ) {
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -286,9 +300,7 @@ class _PhotosSheetState extends ConsumerState<_PhotosSheet> {
             ),
             padding: EdgeInsets.zero,
             onSelected: (v) => switch (v) {
-              0 => _run(
-                () => _repo.setMainItemImage(widget.itemId, i.id),
-              ),
+              0 => _run(() => _repo.setMainItemImage(widget.itemId, i.id)),
               1 => _replace(i),
               _ => _delete(i),
             },

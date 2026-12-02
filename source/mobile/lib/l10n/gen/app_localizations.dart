@@ -3028,18 +3028,6 @@ abstract class AppLocalizations {
   /// **'Jasa tidak memakai stok.'**
   String get itemServiceHint;
 
-  /// No description provided for @itemSave.
-  ///
-  /// In id, this message translates to:
-  /// **'Simpan'**
-  String get itemSave;
-
-  /// No description provided for @itemSaveAndSell.
-  ///
-  /// In id, this message translates to:
-  /// **'Simpan & jual'**
-  String get itemSaveAndSell;
-
   /// No description provided for @itemSaved.
   ///
   /// In id, this message translates to:
@@ -3082,18 +3070,6 @@ abstract class AppLocalizations {
   /// **'Gagal memuat satuan/kategori.'**
   String get itemLoadFailed;
 
-  /// No description provided for @reportTitle.
-  ///
-  /// In id, this message translates to:
-  /// **'Laporan penjualan'**
-  String get reportTitle;
-
-  /// No description provided for @reportHint.
-  ///
-  /// In id, this message translates to:
-  /// **'Omzet, metode bayar, per hari'**
-  String get reportHint;
-
   /// No description provided for @reportToday.
   ///
   /// In id, this message translates to:
@@ -3130,65 +3106,11 @@ abstract class AppLocalizations {
   /// **'Semua cabang'**
   String get reportAllOutlets;
 
-  /// No description provided for @reportRevenue.
-  ///
-  /// In id, this message translates to:
-  /// **'Omzet'**
-  String get reportRevenue;
-
-  /// No description provided for @reportNotes.
-  ///
-  /// In id, this message translates to:
-  /// **'Nota'**
-  String get reportNotes;
-
-  /// No description provided for @reportVoid.
-  ///
-  /// In id, this message translates to:
-  /// **'Batal'**
-  String get reportVoid;
-
-  /// No description provided for @reportReturns.
-  ///
-  /// In id, this message translates to:
-  /// **'Retur'**
-  String get reportReturns;
-
-  /// No description provided for @reportNet.
-  ///
-  /// In id, this message translates to:
-  /// **'Bersih setelah retur'**
-  String get reportNet;
-
-  /// No description provided for @reportReceivable.
-  ///
-  /// In id, this message translates to:
-  /// **'Piutang'**
-  String get reportReceivable;
-
-  /// No description provided for @reportByMethod.
-  ///
-  /// In id, this message translates to:
-  /// **'Per metode bayar'**
-  String get reportByMethod;
-
-  /// No description provided for @reportByDay.
-  ///
-  /// In id, this message translates to:
-  /// **'Per hari'**
-  String get reportByDay;
-
   /// No description provided for @reportEmpty.
   ///
   /// In id, this message translates to:
   /// **'Tidak ada penjualan pada rentang ini.'**
   String get reportEmpty;
-
-  /// No description provided for @reportDayNotes.
-  ///
-  /// In id, this message translates to:
-  /// **'{count} nota'**
-  String reportDayNotes(String count);
 
   /// No description provided for @menuItems.
   ///
@@ -3201,6 +3123,108 @@ abstract class AppLocalizations {
   /// In id, this message translates to:
   /// **'Laporan'**
   String get menuSales;
+
+  /// No description provided for @reportItems.
+  ///
+  /// In id, this message translates to:
+  /// **'Laporan Barang'**
+  String get reportItems;
+
+  /// No description provided for @reportSales.
+  ///
+  /// In id, this message translates to:
+  /// **'Laporan Penjualan'**
+  String get reportSales;
+
+  /// No description provided for @reportPerInvoice.
+  ///
+  /// In id, this message translates to:
+  /// **'Laporan per faktur'**
+  String get reportPerInvoice;
+
+  /// No description provided for @reportTopItems.
+  ///
+  /// In id, this message translates to:
+  /// **'Barang terlaris'**
+  String get reportTopItems;
+
+  /// No description provided for @reportSalesDetail.
+  ///
+  /// In id, this message translates to:
+  /// **'Penjualan detail'**
+  String get reportSalesDetail;
+
+  /// No description provided for @reportByDate.
+  ///
+  /// In id, this message translates to:
+  /// **'Per tanggal'**
+  String get reportByDate;
+
+  /// No description provided for @reportInvoiceDetail.
+  ///
+  /// In id, this message translates to:
+  /// **'Per faktur detail'**
+  String get reportInvoiceDetail;
+
+  /// No description provided for @reportCashiers.
+  ///
+  /// In id, this message translates to:
+  /// **'Per kasir'**
+  String get reportCashiers;
+
+  /// No description provided for @reportCustomers.
+  ///
+  /// In id, this message translates to:
+  /// **'Omset pelanggan'**
+  String get reportCustomers;
+
+  /// No description provided for @reportCustomerInvoices.
+  ///
+  /// In id, this message translates to:
+  /// **'Pelanggan per faktur'**
+  String get reportCustomerInvoices;
+
+  /// No description provided for @reportExpected.
+  ///
+  /// In id, this message translates to:
+  /// **'Seharusnya'**
+  String get reportExpected;
+
+  /// No description provided for @reportCounted.
+  ///
+  /// In id, this message translates to:
+  /// **'Fisik'**
+  String get reportCounted;
+
+  /// No description provided for @reportDiff.
+  ///
+  /// In id, this message translates to:
+  /// **'Selisih'**
+  String get reportDiff;
+
+  /// No description provided for @reportInvoiceCount.
+  ///
+  /// In id, this message translates to:
+  /// **'{count} faktur'**
+  String reportInvoiceCount(String count);
+
+  /// No description provided for @reportComingSoon.
+  ///
+  /// In id, this message translates to:
+  /// **'Segera hadir.'**
+  String get reportComingSoon;
+
+  /// No description provided for @reportLoadMore.
+  ///
+  /// In id, this message translates to:
+  /// **'Muat lagi'**
+  String get reportLoadMore;
+
+  /// No description provided for @menuAll.
+  ///
+  /// In id, this message translates to:
+  /// **'Semua menu'**
+  String get menuAll;
 
   /// No description provided for @menuPurchases.
   ///
@@ -4126,12 +4150,6 @@ abstract class AppLocalizations {
   /// **'memproses'**
   String get halloArusThinking;
 
-  /// No description provided for @halloArusSubtitle.
-  ///
-  /// In id, this message translates to:
-  /// **'Asisten AI untuk data usaha Anda'**
-  String get halloArusSubtitle;
-
   /// No description provided for @itemsPhoto.
   ///
   /// In id, this message translates to:
@@ -4288,6 +4306,12 @@ abstract class AppLocalizations {
   /// **'Belum ada foto'**
   String get itemsPhotoEmpty;
 
+  /// No description provided for @commonDone.
+  ///
+  /// In id, this message translates to:
+  /// **'Selesai'**
+  String get commonDone;
+
   /// No description provided for @opnameTitle.
   ///
   /// In id, this message translates to:
@@ -4389,6 +4413,54 @@ abstract class AppLocalizations {
   /// In id, this message translates to:
   /// **'Tutup'**
   String get payCloseTooltip;
+
+  /// No description provided for @eraCheckStatus.
+  ///
+  /// In id, this message translates to:
+  /// **'Cek Status'**
+  String get eraCheckStatus;
+
+  /// No description provided for @eraCheckStillPending.
+  ///
+  /// In id, this message translates to:
+  /// **'EraPay belum mengonfirmasi pembayaran ini. Coba lagi sebentar lagi.'**
+  String get eraCheckStillPending;
+
+  /// No description provided for @eraCheckPaid.
+  ///
+  /// In id, this message translates to:
+  /// **'Lunas di EraPay'**
+  String get eraCheckPaid;
+
+  /// No description provided for @eraCheckVoided.
+  ///
+  /// In id, this message translates to:
+  /// **'Tidak lunas di EraPay: nota dibatalkan'**
+  String get eraCheckVoided;
+
+  /// No description provided for @payCancelTx.
+  ///
+  /// In id, this message translates to:
+  /// **'Batalkan transaksi'**
+  String get payCancelTx;
+
+  /// No description provided for @payCancelTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Batalkan transaksi?'**
+  String get payCancelTitle;
+
+  /// No description provided for @payCancelBody.
+  ///
+  /// In id, this message translates to:
+  /// **'Keranjang akan dikosongkan dan QRIS ini ditinggalkan. Jika pelanggan sudah membayar, periksa dulu di EraPay. Masukkan PIN penyetuju untuk melanjutkan.'**
+  String get payCancelBody;
+
+  /// No description provided for @payCancelConfirm.
+  ///
+  /// In id, this message translates to:
+  /// **'Batalkan & kosongkan'**
+  String get payCancelConfirm;
 
   /// No description provided for @itemsOpname.
   ///
@@ -4599,6 +4671,294 @@ abstract class AppLocalizations {
   /// In id, this message translates to:
   /// **'Matikan agar pembaruan boleh diunduh otomatis memakai data seluler.'**
   String get settingsUpdateWifiOnlyHint;
+
+  /// No description provided for @profileTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Profil'**
+  String get profileTitle;
+
+  /// No description provided for @profileInfo.
+  ///
+  /// In id, this message translates to:
+  /// **'Informasi'**
+  String get profileInfo;
+
+  /// No description provided for @profileName.
+  ///
+  /// In id, this message translates to:
+  /// **'Nama lengkap'**
+  String get profileName;
+
+  /// No description provided for @profileEmail.
+  ///
+  /// In id, this message translates to:
+  /// **'Email'**
+  String get profileEmail;
+
+  /// No description provided for @profileEmailHint.
+  ///
+  /// In id, this message translates to:
+  /// **'Email tidak dapat diubah.'**
+  String get profileEmailHint;
+
+  /// No description provided for @profilePhone.
+  ///
+  /// In id, this message translates to:
+  /// **'Nomor HP'**
+  String get profilePhone;
+
+  /// No description provided for @profileJob.
+  ///
+  /// In id, this message translates to:
+  /// **'Jabatan'**
+  String get profileJob;
+
+  /// No description provided for @profileLocation.
+  ///
+  /// In id, this message translates to:
+  /// **'Lokasi'**
+  String get profileLocation;
+
+  /// No description provided for @profileBio.
+  ///
+  /// In id, this message translates to:
+  /// **'Tentang saya'**
+  String get profileBio;
+
+  /// No description provided for @profileSaved.
+  ///
+  /// In id, this message translates to:
+  /// **'Profil tersimpan.'**
+  String get profileSaved;
+
+  /// No description provided for @profileNameRequired.
+  ///
+  /// In id, this message translates to:
+  /// **'Nama wajib diisi.'**
+  String get profileNameRequired;
+
+  /// No description provided for @profileSecurity.
+  ///
+  /// In id, this message translates to:
+  /// **'Kata sandi'**
+  String get profileSecurity;
+
+  /// No description provided for @profilePwCurrent.
+  ///
+  /// In id, this message translates to:
+  /// **'Kata sandi saat ini'**
+  String get profilePwCurrent;
+
+  /// No description provided for @profilePwNew.
+  ///
+  /// In id, this message translates to:
+  /// **'Kata sandi baru'**
+  String get profilePwNew;
+
+  /// No description provided for @profilePwConfirm.
+  ///
+  /// In id, this message translates to:
+  /// **'Ulangi kata sandi baru'**
+  String get profilePwConfirm;
+
+  /// No description provided for @profilePwChange.
+  ///
+  /// In id, this message translates to:
+  /// **'Ganti kata sandi'**
+  String get profilePwChange;
+
+  /// No description provided for @profilePwHint.
+  ///
+  /// In id, this message translates to:
+  /// **'Minimal 10 karakter, kombinasi huruf dan angka. Setelah diganti, semua perangkat keluar dan harus masuk lagi.'**
+  String get profilePwHint;
+
+  /// No description provided for @profilePwWeak.
+  ///
+  /// In id, this message translates to:
+  /// **'Kata sandi terlalu lemah: minimal 10 karakter, harus ada huruf dan angka.'**
+  String get profilePwWeak;
+
+  /// No description provided for @profilePwMismatch.
+  ///
+  /// In id, this message translates to:
+  /// **'Kata sandi baru tidak sama.'**
+  String get profilePwMismatch;
+
+  /// No description provided for @profilePwWrong.
+  ///
+  /// In id, this message translates to:
+  /// **'Kata sandi saat ini salah.'**
+  String get profilePwWrong;
+
+  /// No description provided for @profilePwDone.
+  ///
+  /// In id, this message translates to:
+  /// **'Kata sandi diganti. Silakan masuk lagi.'**
+  String get profilePwDone;
+
+  /// No description provided for @profilePinTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN Penyetuju'**
+  String get profilePinTitle;
+
+  /// No description provided for @profilePinNote.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN 6 digit untuk menyetujui tindakan sensitif di kasir (ubah harga, batalkan nota, pindah cabang).'**
+  String get profilePinNote;
+
+  /// No description provided for @profilePinSet.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN sudah diatur.'**
+  String get profilePinSet;
+
+  /// No description provided for @profilePinUnset.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN belum diatur.'**
+  String get profilePinUnset;
+
+  /// No description provided for @profilePinPassword.
+  ///
+  /// In id, this message translates to:
+  /// **'Kata sandi akun (konfirmasi)'**
+  String get profilePinPassword;
+
+  /// No description provided for @profilePin.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN baru (6 digit)'**
+  String get profilePin;
+
+  /// No description provided for @profilePin2.
+  ///
+  /// In id, this message translates to:
+  /// **'Ulangi PIN'**
+  String get profilePin2;
+
+  /// No description provided for @profilePinSave.
+  ///
+  /// In id, this message translates to:
+  /// **'Simpan PIN'**
+  String get profilePinSave;
+
+  /// No description provided for @profilePinSaved.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN tersimpan.'**
+  String get profilePinSaved;
+
+  /// No description provided for @profilePinMismatch.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN tidak sama.'**
+  String get profilePinMismatch;
+
+  /// No description provided for @profilePinFormat.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN harus 6 digit angka.'**
+  String get profilePinFormat;
+
+  /// No description provided for @profilePinWeak.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN terlalu mudah ditebak (angka sama atau berurutan).'**
+  String get profilePinWeak;
+
+  /// No description provided for @reportFilter.
+  ///
+  /// In id, this message translates to:
+  /// **'Filter lanjutan'**
+  String get reportFilter;
+
+  /// No description provided for @reportFilterReset.
+  ///
+  /// In id, this message translates to:
+  /// **'Reset filter'**
+  String get reportFilterReset;
+
+  /// No description provided for @reportStatusAll.
+  ///
+  /// In id, this message translates to:
+  /// **'Semua'**
+  String get reportStatusAll;
+
+  /// No description provided for @reportStatusCompleted.
+  ///
+  /// In id, this message translates to:
+  /// **'Selesai'**
+  String get reportStatusCompleted;
+
+  /// No description provided for @reportCategory.
+  ///
+  /// In id, this message translates to:
+  /// **'Kategori'**
+  String get reportCategory;
+
+  /// No description provided for @reportSearch.
+  ///
+  /// In id, this message translates to:
+  /// **'Cari (Enter)'**
+  String get reportSearch;
+
+  /// No description provided for @reportSumSales.
+  ///
+  /// In id, this message translates to:
+  /// **'Jumlah nota'**
+  String get reportSumSales;
+
+  /// No description provided for @reportSumCustomers.
+  ///
+  /// In id, this message translates to:
+  /// **'Jumlah pelanggan'**
+  String get reportSumCustomers;
+
+  /// No description provided for @reportSumItems.
+  ///
+  /// In id, this message translates to:
+  /// **'Jumlah barang'**
+  String get reportSumItems;
+
+  /// No description provided for @reportSumVoid.
+  ///
+  /// In id, this message translates to:
+  /// **'Nota batal'**
+  String get reportSumVoid;
+
+  /// No description provided for @reportSumPaid.
+  ///
+  /// In id, this message translates to:
+  /// **'Dibayar'**
+  String get reportSumPaid;
+
+  /// No description provided for @reportSumGrandTotal.
+  ///
+  /// In id, this message translates to:
+  /// **'Total penjualan'**
+  String get reportSumGrandTotal;
+
+  /// No description provided for @saleBtnPrint.
+  ///
+  /// In id, this message translates to:
+  /// **'Cetak'**
+  String get saleBtnPrint;
+
+  /// No description provided for @saleBtnVoid.
+  ///
+  /// In id, this message translates to:
+  /// **'Batal'**
+  String get saleBtnVoid;
+
+  /// No description provided for @reportCustomRange.
+  ///
+  /// In id, this message translates to:
+  /// **'Pilih tanggal'**
+  String get reportCustomRange;
 }
 
 class _AppLocalizationsDelegate

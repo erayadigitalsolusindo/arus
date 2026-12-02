@@ -24,6 +24,12 @@ class MainActivity : FlutterActivity() {
                         val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) p.longVersionCode else @Suppress("DEPRECATION") p.versionCode.toLong()
                         result.success(mapOf("versionName" to (p.versionName ?: ""), "versionCode" to code, "cacheDir" to cacheDir.absolutePath))
                     }
+                    "device" -> {
+                        // ID instalasi acak, disimpan di prefs aplikasi (hilang bila data dihapus / dipasang ulang).
+                        val prefs = getSharedPreferences("arus_device", Context.MODE_PRIVATE)
+                        val id = prefs.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("install_id", it).apply() }
+                        result.success(mapOf("id" to id, "model" to "${Build.MANUFACTURER} ${Build.MODEL}", "os" to "Android ${Build.VERSION.RELEASE}"))
+                    }
                     // Unduhan lewat DownloadManager sistem: tetap jalan saat layar tidur/aplikasi ditutup, lanjut otomatis (Range) bila putus.
                     "download" -> {
                         val url = call.argument<String>("url")

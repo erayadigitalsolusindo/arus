@@ -96,23 +96,37 @@ Uint8List escposReceipt(
   bytes([_esc, 0x74, 0]); // ESC t 0 : halaman kode PC437 (ASCII aman)
   bytes([_esc, 0x32]); // ESC 2 : jarak baris bawaan
   for (final l in lines) {
+    final logo = l.logo;
+    if (logo != null) {
+      // GS v 0 : gambar raster; dikirim per 128 baris agar buffer printer murah tidak meluap.
+      final row = logo.w ~/ 8;
+      bytes([_esc, 0x61, 1]);
+      for (var y = 0; y < logo.h; y += 128) {
+        final n = (logo.h - y) < 128 ? logo.h - y : 128;
+        bytes([_gs, 0x76, 0x30, 0, row & 0xff, row >> 8, n & 0xff, n >> 8]);
+        b.add(logo.bits.sublist(y * row, (y + n) * row));
+      }
+      bytes([_esc, 0x61, 0, _lf]);
+      continue;
+    }
     if (l.title) {
       // Judul (nama toko): rata tengah oleh printer; ukuran ganda bila muat (lebar 2× → setengah kolom).
       final s = l.text.trim();
       final fits = s.length <= cols ~/ 2;
-      bytes([_esc, 0x61, 1, _esc, 0x45, 1]);
+      bytes([_esc, 0x61, l.left ? 0 : 1, _esc, 0x45, 1]);
       if (fits) bytes([_gs, 0x21, 0x11]);
       text(s);
       bytes([_lf, _gs, 0x21, 0, _esc, 0x45, 0, _esc, 0x61, 0]);
       continue;
     }
     if (l.bold) bytes([_esc, 0x45, 1]);
-    if (l.big)
+    if (l.big) {
       bytes([
         _gs,
         0x21,
         0x01,
       ]); // tinggi ganda, lebar tetap → kolom tidak bergeser
+    }
     text(l.text.replaceFirst(RegExp(r'\s+$'), ''));
     bytes([_lf]);
     if (l.big) bytes([_gs, 0x21, 0]);
@@ -121,12 +135,13 @@ Uint8List escposReceipt(
   bytes(
     [_esc, 0x64, 4],
   ); // ESC d 4 : dorong 4 baris agar tulisan terakhir melewati pisau/tepi sobek
-  if (cut)
+  if (cut) {
     bytes([
       _gs,
       0x56,
       0x42,
       0,
     ]); // GS V 66 0 : potong sebagian (tanpa pisau diabaikan)
+  }
   return b.toBytes();
 }

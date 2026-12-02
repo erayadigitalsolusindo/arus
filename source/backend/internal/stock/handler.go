@@ -102,7 +102,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
 	p := ListParams{Q: qs.Get("q")}
 	p.Limit, _ = strconv.Atoi(qs.Get("limit"))
-	p.Offset, _ = strconv.Atoi(qs.Get("offset"))
+	p.Offset = httpx.OffsetParam(qs)
 	rows, total, err := h.svc.List(r.Context(), actor(r), p)
 	if err != nil {
 		h.fail(w, r, err)
@@ -201,7 +201,7 @@ func (h *Handler) Convert(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListConversions(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
 	limit, _ := strconv.Atoi(qs.Get("limit"))
-	offset, _ := strconv.Atoi(qs.Get("offset"))
+	offset := httpx.OffsetParam(qs)
 	rows, total, err := h.svc.ListConversions(r.Context(), actor(r), limit, offset)
 	if err != nil {
 		h.fail(w, r, err)
@@ -237,7 +237,7 @@ func idParam(w http.ResponseWriter, r *http.Request, name string) (uuid.UUID, bo
 func (h *Handler) ListCounts(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
 	limit, _ := strconv.Atoi(qs.Get("limit"))
-	offset, _ := strconv.Atoi(qs.Get("offset"))
+	offset := httpx.OffsetParam(qs)
 	rows, total, err := h.svc.ListCounts(r.Context(), actor(r), qs.Get("status"), qs.Get("kind"), qs.Get("q"), limit, offset)
 	if err != nil {
 		h.fail(w, r, err)

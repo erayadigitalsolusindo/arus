@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_client.dart';
 import '../api/api_error.dart';
 import '../config/server_url.dart';
+import '../update/device_identity.dart';
 import 'session_models.dart';
 import 'token_store.dart';
 
@@ -54,6 +55,7 @@ class SessionController extends Notifier<SessionState> {
   ApiClient get _api => ref.read(apiClientProvider);
 
   Future<void> _restore() async {
+    _api.setDeviceHeaders(await ref.read(deviceIdentityProvider.future));
     try {
       final s = await _api.restore();
       state = s == null ? const SessionSignedOut() : SessionSignedIn(s.profile);
@@ -124,6 +126,27 @@ class SessionController extends Notifier<SessionState> {
       pin: pin,
     );
     state = SessionSignedIn(s.profile);
+  }
+
+  /// Nama pengguna berubah dari halaman Profil: sapaan di beranda ikut berganti tanpa login ulang.
+  void renameUser(String name) {
+    final s = state;
+    if (s is! SessionSignedIn) return;
+    final p = s.profile;
+    state = SessionSignedIn(
+      Profile(
+        user: Identity(
+          id: p.user.id,
+          name: name,
+          code: p.user.code,
+          email: p.user.email,
+        ),
+        tenant: p.tenant,
+        outlet: p.outlet,
+        permissions: p.permissions,
+        emailVerified: p.emailVerified,
+      ),
+    );
   }
 
   Future<void> logout() async {

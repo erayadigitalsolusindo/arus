@@ -47,10 +47,11 @@ void main() {
       );
       final authed = FakeAdapter((o) {
         n++;
-        if (n == 1)
+        if (n == 1) {
           return json(401, {
             'error': {'code': 'TOKEN_EXPIRED', 'message': 'x'},
           });
+        }
         return json(200, {'ok': true});
       });
       final tokens = MemoryTokenStore();

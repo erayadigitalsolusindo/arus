@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 
 import '../money/money.dart';
+import 'receipt_style.dart';
 
 /// Model struk dari server (`GET /sales/{id}/receipt`) — hanya field yang dicetak.
 class ReceiptStore {
@@ -11,6 +12,10 @@ class ReceiptStore {
     required this.phone,
     required this.header,
     required this.footer,
+    this.outletCode = '',
+    this.style = const ReceiptStyle(),
+    this.logo = '',
+    this.template = '',
   });
 
   final String tenantName;
@@ -19,6 +24,12 @@ class ReceiptStore {
   final String phone;
   final String header;
   final String footer;
+  final String outletCode;
+
+  /// Desain struk outlet (blok, ukuran, garis, logo); [template] bertag menggantikan desain blok bila terisi.
+  final ReceiptStyle style;
+  final String logo;
+  final String template;
 
   factory ReceiptStore.fromJson(Map<String, dynamic> j) => ReceiptStore(
     tenantName: '${j['tenant_name'] ?? ''}',
@@ -27,6 +38,10 @@ class ReceiptStore {
     phone: '${j['phone'] ?? ''}',
     header: '${j['header'] ?? ''}',
     footer: '${j['footer'] ?? ''}',
+    outletCode: '${j['outlet_code'] ?? ''}',
+    style: ReceiptStyle.fromJson(j['style']),
+    logo: '${j['logo'] ?? ''}',
+    template: '${j['template'] ?? ''}',
   );
 }
 
@@ -38,9 +53,11 @@ class ReceiptLineItem {
     required this.unitPrice,
     required this.discount,
     required this.lineTotal,
+    this.sku = '',
   });
 
   final String name;
+  final String sku;
   final String unit;
   final Decimal qty;
   final Decimal unitPrice;
@@ -49,6 +66,7 @@ class ReceiptLineItem {
 
   factory ReceiptLineItem.fromJson(Map<String, dynamic> j) => ReceiptLineItem(
     name: '${j['name'] ?? ''}',
+    sku: '${j['sku'] ?? ''}',
     unit: '${j['unit'] ?? ''}',
     qty: dec(j['qty']),
     unitPrice: dec(j['unit_price']),

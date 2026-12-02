@@ -67,6 +67,19 @@ class UpdaterPlatform {
     }
   }
 
+  /// ID instalasi, model & versi OS perangkat (untuk inventaris perangkat di Platform); null bila bukan Android.
+  Future<({String id, String model, String os})?> device() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, Object?>('device');
+      if (m == null) return null;
+      return (id: '${m['id']}', model: '${m['model']}', os: '${m['os']}');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   /// Mengantre unduhan ke DownloadManager sistem (berjalan di latar belakang). null bila bukan Android.
   Future<({int id, String path})?> startDownload(
     String url,

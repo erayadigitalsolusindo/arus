@@ -1674,12 +1674,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get itemServiceHint => 'Jasa tidak memakai stok.';
 
   @override
-  String get itemSave => 'Simpan';
-
-  @override
-  String get itemSaveAndSell => 'Simpan & jual';
-
-  @override
   String itemSaved(String name) {
     return '$name ditambahkan';
   }
@@ -1704,12 +1698,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get itemLoadFailed => 'Gagal memuat satuan/kategori.';
 
   @override
-  String get reportTitle => 'Laporan penjualan';
-
-  @override
-  String get reportHint => 'Omzet, metode bayar, per hari';
-
-  @override
   String get reportToday => 'Hari ini';
 
   @override
@@ -1728,42 +1716,66 @@ class AppLocalizationsId extends AppLocalizations {
   String get reportAllOutlets => 'Semua cabang';
 
   @override
-  String get reportRevenue => 'Omzet';
-
-  @override
-  String get reportNotes => 'Nota';
-
-  @override
-  String get reportVoid => 'Batal';
-
-  @override
-  String get reportReturns => 'Retur';
-
-  @override
-  String get reportNet => 'Bersih setelah retur';
-
-  @override
-  String get reportReceivable => 'Piutang';
-
-  @override
-  String get reportByMethod => 'Per metode bayar';
-
-  @override
-  String get reportByDay => 'Per hari';
-
-  @override
   String get reportEmpty => 'Tidak ada penjualan pada rentang ini.';
-
-  @override
-  String reportDayNotes(String count) {
-    return '$count nota';
-  }
 
   @override
   String get menuItems => 'Barang';
 
   @override
   String get menuSales => 'Laporan';
+
+  @override
+  String get reportItems => 'Laporan Barang';
+
+  @override
+  String get reportSales => 'Laporan Penjualan';
+
+  @override
+  String get reportPerInvoice => 'Laporan per faktur';
+
+  @override
+  String get reportTopItems => 'Barang terlaris';
+
+  @override
+  String get reportSalesDetail => 'Penjualan detail';
+
+  @override
+  String get reportByDate => 'Per tanggal';
+
+  @override
+  String get reportInvoiceDetail => 'Per faktur detail';
+
+  @override
+  String get reportCashiers => 'Per kasir';
+
+  @override
+  String get reportCustomers => 'Omset pelanggan';
+
+  @override
+  String get reportCustomerInvoices => 'Pelanggan per faktur';
+
+  @override
+  String get reportExpected => 'Seharusnya';
+
+  @override
+  String get reportCounted => 'Fisik';
+
+  @override
+  String get reportDiff => 'Selisih';
+
+  @override
+  String reportInvoiceCount(String count) {
+    return '$count faktur';
+  }
+
+  @override
+  String get reportComingSoon => 'Segera hadir.';
+
+  @override
+  String get reportLoadMore => 'Muat lagi';
+
+  @override
+  String get menuAll => 'Semua menu';
 
   @override
   String get menuPurchases => 'Pembelian';
@@ -2281,9 +2293,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get halloArusThinking => 'memproses';
 
   @override
-  String get halloArusSubtitle => 'Asisten AI untuk data usaha Anda';
-
-  @override
   String get itemsPhoto => 'Foto barang';
 
   @override
@@ -2368,6 +2377,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get itemsPhotoEmpty => 'Belum ada foto';
 
   @override
+  String get commonDone => 'Selesai';
+
+  @override
   String get opnameTitle => 'Stok Opname Cepat';
 
   @override
@@ -2427,6 +2439,32 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get payCloseTooltip => 'Tutup';
+
+  @override
+  String get eraCheckStatus => 'Cek Status';
+
+  @override
+  String get eraCheckStillPending =>
+      'EraPay belum mengonfirmasi pembayaran ini. Coba lagi sebentar lagi.';
+
+  @override
+  String get eraCheckPaid => 'Lunas di EraPay';
+
+  @override
+  String get eraCheckVoided => 'Tidak lunas di EraPay: nota dibatalkan';
+
+  @override
+  String get payCancelTx => 'Batalkan transaksi';
+
+  @override
+  String get payCancelTitle => 'Batalkan transaksi?';
+
+  @override
+  String get payCancelBody =>
+      'Keranjang akan dikosongkan dan QRIS ini ditinggalkan. Jika pelanggan sudah membayar, periksa dulu di EraPay. Masukkan PIN penyetuju untuk melanjutkan.';
+
+  @override
+  String get payCancelConfirm => 'Batalkan & kosongkan';
 
   @override
   String get itemsOpname => 'Stok Opname';
@@ -2543,4 +2581,152 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get settingsUpdateWifiOnlyHint =>
       'Matikan agar pembaruan boleh diunduh otomatis memakai data seluler.';
+
+  @override
+  String get profileTitle => 'Profil';
+
+  @override
+  String get profileInfo => 'Informasi';
+
+  @override
+  String get profileName => 'Nama lengkap';
+
+  @override
+  String get profileEmail => 'Email';
+
+  @override
+  String get profileEmailHint => 'Email tidak dapat diubah.';
+
+  @override
+  String get profilePhone => 'Nomor HP';
+
+  @override
+  String get profileJob => 'Jabatan';
+
+  @override
+  String get profileLocation => 'Lokasi';
+
+  @override
+  String get profileBio => 'Tentang saya';
+
+  @override
+  String get profileSaved => 'Profil tersimpan.';
+
+  @override
+  String get profileNameRequired => 'Nama wajib diisi.';
+
+  @override
+  String get profileSecurity => 'Kata sandi';
+
+  @override
+  String get profilePwCurrent => 'Kata sandi saat ini';
+
+  @override
+  String get profilePwNew => 'Kata sandi baru';
+
+  @override
+  String get profilePwConfirm => 'Ulangi kata sandi baru';
+
+  @override
+  String get profilePwChange => 'Ganti kata sandi';
+
+  @override
+  String get profilePwHint =>
+      'Minimal 10 karakter, kombinasi huruf dan angka. Setelah diganti, semua perangkat keluar dan harus masuk lagi.';
+
+  @override
+  String get profilePwWeak =>
+      'Kata sandi terlalu lemah: minimal 10 karakter, harus ada huruf dan angka.';
+
+  @override
+  String get profilePwMismatch => 'Kata sandi baru tidak sama.';
+
+  @override
+  String get profilePwWrong => 'Kata sandi saat ini salah.';
+
+  @override
+  String get profilePwDone => 'Kata sandi diganti. Silakan masuk lagi.';
+
+  @override
+  String get profilePinTitle => 'PIN Penyetuju';
+
+  @override
+  String get profilePinNote =>
+      'PIN 6 digit untuk menyetujui tindakan sensitif di kasir (ubah harga, batalkan nota, pindah cabang).';
+
+  @override
+  String get profilePinSet => 'PIN sudah diatur.';
+
+  @override
+  String get profilePinUnset => 'PIN belum diatur.';
+
+  @override
+  String get profilePinPassword => 'Kata sandi akun (konfirmasi)';
+
+  @override
+  String get profilePin => 'PIN baru (6 digit)';
+
+  @override
+  String get profilePin2 => 'Ulangi PIN';
+
+  @override
+  String get profilePinSave => 'Simpan PIN';
+
+  @override
+  String get profilePinSaved => 'PIN tersimpan.';
+
+  @override
+  String get profilePinMismatch => 'PIN tidak sama.';
+
+  @override
+  String get profilePinFormat => 'PIN harus 6 digit angka.';
+
+  @override
+  String get profilePinWeak =>
+      'PIN terlalu mudah ditebak (angka sama atau berurutan).';
+
+  @override
+  String get reportFilter => 'Filter lanjutan';
+
+  @override
+  String get reportFilterReset => 'Reset filter';
+
+  @override
+  String get reportStatusAll => 'Semua';
+
+  @override
+  String get reportStatusCompleted => 'Selesai';
+
+  @override
+  String get reportCategory => 'Kategori';
+
+  @override
+  String get reportSearch => 'Cari (Enter)';
+
+  @override
+  String get reportSumSales => 'Jumlah nota';
+
+  @override
+  String get reportSumCustomers => 'Jumlah pelanggan';
+
+  @override
+  String get reportSumItems => 'Jumlah barang';
+
+  @override
+  String get reportSumVoid => 'Nota batal';
+
+  @override
+  String get reportSumPaid => 'Dibayar';
+
+  @override
+  String get reportSumGrandTotal => 'Total penjualan';
+
+  @override
+  String get saleBtnPrint => 'Cetak';
+
+  @override
+  String get saleBtnVoid => 'Batal';
+
+  @override
+  String get reportCustomRange => 'Pilih tanggal';
 }

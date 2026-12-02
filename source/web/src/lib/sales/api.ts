@@ -47,7 +47,7 @@ export type Sale = {
   note: string;
   outlet_id: string;
   lines: { item_id: string; unit_id: string; sku: string; name: string; unit: string; qty: string; unit_price: string; list_price?: string; price_override?: boolean; discount: string; line_total: string }[];
-  payments: { method: PayMethod; method_id: string; method_name: string; amount: string; ref_no: string; gateway_ref?: string; gateway?: string; fee_pct: string; fee: string; fee_bearer: 'store' | 'customer' }[];
+  payments: { method: PayMethod; method_id: string; method_name: string; amount: string; ref_no: string; gateway_ref?: string; gateway?: string; /** QRISGate: kode unik di atas harga; kosong = tidak ada. */ unique_code?: string; fee_pct: string; fee: string; fee_bearer: 'store' | 'customer' }[];
   /** Biaya metode yang ditagihkan ke pelanggan (di luar total). Ditagih = total + surcharge. */
   surcharge: string;
   /** Sisa yang belum dibayar saat nota dibuat (nota kredit); credit = keadaan piutangnya sekarang. */
@@ -240,7 +240,7 @@ export type SaleDetail = Omit<Sale, 'lines'> & {
 export type Approval = { user_id: string; pin: string };
 
 /** Model struk dari server (FR-POS-15): identitas toko + nota. Klien hanya menata letak. */
-export type ReceiptStore = { tenant_name: string; outlet_code: string; outlet_name: string; address: string; phone: string; header: string; footer: string };
+export type ReceiptStore = { tenant_name: string; outlet_code: string; outlet_name: string; address: string; phone: string; header: string; footer: string; /** Desain struk outlet (mentah; dinormalkan di lib/pos/receiptStyle.ts) + logo "LxT:base64". */ style?: unknown; logo?: string; /** Template struk bertag; kosong = desain blok. */ template?: string };
 export type Receipt = { store: ReceiptStore; sale: Sale; local_time: string; reprints: number };
 
 export const sales = {

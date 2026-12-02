@@ -4,22 +4,28 @@ import 'package:intl/intl.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../money/money.dart';
 import 'receipt_model.dart';
+import 'receipt_style.dart';
+import 'receipt_template.dart';
 
 /// Template struk — port dari `web/src/lib/pos/receipt.ts` (`receiptLines`): baris teks berlebar tetap
 /// (32 kolom = kertas 58 mm, 48 kolom = 80 mm). Ubah susunan struk di kedua tempat sekaligus agar web dan HP sama.
-/// [title] = nama toko (ESC/POS: rata tengah + ukuran ganda bila muat).
+/// [title] = nama toko (ESC/POS: rata tengah + ukuran ganda bila muat; [left] = rata kiri). [logo] = gambar 1-bit.
 class ReceiptLine {
   const ReceiptLine(
     this.text, {
     this.bold = false,
     this.big = false,
     this.title = false,
+    this.left = false,
+    this.logo,
   });
 
   final String text;
   final bool bold;
   final bool big;
   final bool title;
+  final bool left;
+  final Logo? logo;
 }
 
 enum Paper {
@@ -72,7 +78,11 @@ String lr(String left, String right, int w) {
   return l + ' ' * (w - l.length - right.length) + right;
 }
 
-/// Susun struk menjadi baris teks. [copy] > 0 = cetak ulang ke-n (ditandai di struk).
+typedef _Push = void Function(String text, {bool bold, bool big});
+typedef _Place = void Function(String text, {bool bold, bool title});
+
+/// Susun struk menjadi baris teks sesuai desain outlet (`store.style`/`logo`/`template`). [copy] > 0 = cetak ulang
+/// ke-n (ditandai di struk).
 List<ReceiptLine> receiptLines(
   ReceiptData rc,
   Paper paper,
@@ -93,129 +103,274 @@ List<ReceiptLine> receiptLines(
 
   String qty(Decimal d) => decToApi(d).replaceFirst('.', decSep);
 
-  final out = <ReceiptLine>[];
-  void push(String text, {bool bold = false, bool big = false}) =>
-      out.add(ReceiptLine(text, bold: bold, big: big));
-  void rule() => push('-' * w);
-  void centered(String text, {bool bold = false, bool title = false}) {
-    for (final s in wrap(text, w)) {
-      out.add(ReceiptLine(center(s, w), bold: bold, title: title));
-    }
-  }
-
   final store = rc.store;
-  centered(store.tenantName, bold: true, title: true);
-  if (store.outletName.isNotEmpty && store.outletName != store.tenantName) {
-    centered(store.outletName);
-  }
-  if (store.address.isNotEmpty) centered(store.address);
-  if (store.phone.isNotEmpty) centered(store.phone);
-  if (store.header.isNotEmpty) centered(store.header);
-  rule();
+  final st = store.style;
+  final left = st.align == 'left';
+  final logo = Logo.parse(store.logo);
+  final rule = st.ruleChar;
 
-  push(lr(l.receiptNo, rc.docNo, w));
-  push(lr(l.receiptDate, rc.localTime, w));
-  push(lr(l.receiptCashier, rc.cashier, w));
-  if (rc.member.isNotEmpty) push(lr(l.receiptMember, rc.member, w));
-  if (rc.salesperson.isNotEmpty) {
-    push(lr(l.receiptSalesperson, rc.salesperson, w));
-  }
-  if (copy > 0) centered(l.receiptCopy(copy), bold: true);
-  if (rc.status == 'void') {
-    centered(l.receiptVoid, bold: true);
-  } else if (rc.status == 'superseded') {
-    centered(l.receiptSuperseded, bold: true);
-  }
-  if (rc.erapayPending) centered(l.receiptEraPending, bold: true);
-  rule();
-
-  var lineDisc = Decimal.zero;
-  for (final it in rc.lines) {
-    for (final s in wrap(it.name, w)) {
-      push(s);
+  // Tiap blok disusun terpisah; garis pemisah hanya disisipkan antar blok yang terisi (kecuali setelah logo).
+  List<ReceiptLine> build(void Function(_Push push, _Place place) fill) {
+    final out = <ReceiptLine>[];
+    void push(String text, {bool bold = false, bool big = false}) =>
+        out.add(ReceiptLine(text, bold: bold, big: big));
+    void place(String text, {bool bold = false, bool title = false}) {
+      for (final s in wrap(text, w)) {
+        out.add(
+          ReceiptLine(
+            left ? s : center(s, w),
+            bold: bold,
+            title: title,
+            left: left && title,
+          ),
+        );
+      }
     }
-    push(
-      lr(
-        '  ${qty(it.qty)} ${it.unit} x ${amt(it.unitPrice)}',
-        amt(it.lineTotal),
-        w,
-      ),
-    );
-    if (it.discount > Decimal.zero) {
-      lineDisc += it.discount;
-      push(lr('  ${l.receiptLineDiscount}', '-${amt(it.discount)}', w));
-    }
-  }
-  rule();
 
-  push(lr(l.receiptSubtotal, amt(rc.subtotal), w));
+    fill(push, place);
+    return out;
+  }
+
   final voucherSum = rc.vouchers.fold(Decimal.zero, (a, v) => a + v.amount);
   final manual = rc.discount - voucherSum - rc.redeemAmount;
-  if (manual > Decimal.zero) {
-    push(lr(l.receiptDiscount, '-${amt(manual)}', w));
-  }
-  for (final v in rc.vouchers) {
-    push(lr(l.receiptVoucher(v.code), '-${amt(v.amount)}', w));
-  }
-  if (rc.redeemAmount > Decimal.zero) {
-    push(lr(l.receiptRedeem(rc.pointsRedeemed), '-${amt(rc.redeemAmount)}', w));
-  }
-  if (rc.taxStore > Decimal.zero) {
-    push(lr(l.receiptTaxStore(qty(rc.taxStorePct)), amt(rc.taxStore), w));
-  }
-  if (rc.taxGov > Decimal.zero) {
-    push(lr(l.receiptTaxGov(qty(rc.taxGovPct)), amt(rc.taxGov), w));
-  }
-  if (rc.otherCosts.isNotEmpty) {
-    for (final c in rc.otherCosts) {
-      push(lr(c.name, amt(c.amount), w));
-    }
-  } else if (rc.otherCost > Decimal.zero) {
-    push(lr(l.receiptOtherCost, amt(rc.otherCost), w));
-  }
-  push(lr(l.receiptTotal, amt(rc.total), w), bold: true, big: true);
+  final lineDisc = rc.lines.fold(Decimal.zero, (a, it) => a + it.discount);
 
-  if (rc.surcharge > Decimal.zero) {
-    push(lr(l.receiptSurcharge, amt(rc.surcharge), w));
-    push(lr(l.receiptCharged, amt(rc.total + rc.surcharge), w), bold: true);
-  }
-  rule();
-  for (final p in rc.payments) {
-    final fee = p.feeByCustomer ? p.fee : Decimal.zero;
-    push(lr(p.methodName, amt(p.amount + fee), w));
-    final code = p.uniqueCode;
-    if (code != null && code > Decimal.zero) {
-      push(lr('  ${l.payEraBreakCode}', '+${amt(code)}', w));
-      push(lr('  ${l.payEraBreakPay}', amt(p.amount + fee + code), w));
-    }
-    if (p.refNo.isNotEmpty) {
-      final s = '  ${p.refNo}';
-      push(s.length > w ? s.substring(0, w) : s);
-    }
-  }
-  if (rc.receivable > Decimal.zero) {
-    push(lr(l.receiptReceivable, amt(rc.receivable), w), bold: true);
-    if (rc.dueDate.isNotEmpty) {
-      push(lr(l.receiptDue, rc.dueDate.split('-').reversed.join('/'), w));
-    }
-  } else {
-    push(lr(l.receiptChange, amt(rc.change), w), bold: true);
-  }
-  final saved = lineDisc + manual + voucherSum + rc.redeemAmount;
-  if (saved > Decimal.zero) push(lr(l.receiptSaved, amt(saved), w));
-  if (rc.member.isNotEmpty && rc.pointsEarned > 0) {
-    push(lr(l.receiptPointsEarned, '+${rc.pointsEarned}', w));
+  final blocks = <String, List<ReceiptLine> Function()>{
+    'logo': () => logo == null
+        ? const []
+        : [ReceiptLine('', logo: logo.forPaper(paper.mm, st.logoPct))],
+
+    'store': () => build((push, place) {
+      place(store.tenantName, bold: true, title: st.titleSize == 2);
+      if (store.outletName.isNotEmpty && store.outletName != store.tenantName) {
+        place(store.outletName);
+      }
+      if (store.address.isNotEmpty) place(store.address);
+      if (store.phone.isNotEmpty) place(store.phone);
+      if (store.header.isNotEmpty) place(store.header);
+    }),
+
+    'info': () => build((push, place) {
+      push(lr(l.receiptNo, rc.docNo, w));
+      push(lr(l.receiptDate, rc.localTime, w));
+      push(lr(l.receiptCashier, rc.cashier, w));
+      if (rc.member.isNotEmpty) push(lr(l.receiptMember, rc.member, w));
+      if (rc.salesperson.isNotEmpty) {
+        push(lr(l.receiptSalesperson, rc.salesperson, w));
+      }
+      if (copy > 0) place(l.receiptCopy(copy), bold: true);
+      if (rc.status == 'void') {
+        place(l.receiptVoid, bold: true);
+      } else if (rc.status == 'superseded') {
+        place(l.receiptSuperseded, bold: true);
+      }
+      if (rc.erapayPending) place(l.receiptEraPending, bold: true);
+    }),
+
+    'items': () => build((push, place) {
+      for (final it in rc.lines) {
+        if (st.itemStyle == 'one') {
+          // Satu baris per barang: "2x Nama barang ........ 10.000" (harga satuan tidak dicetak).
+          final tot = amt(it.lineTotal);
+          final parts = wrap(
+            '${qty(it.qty)}x ${it.name}',
+            (w - tot.length - 1).clamp(1, w),
+          );
+          push(lr(parts.first, tot, w));
+          for (final s in parts.skip(1)) {
+            push(s);
+          }
+        } else {
+          for (final s in wrap(it.name, w)) {
+            push(s);
+          }
+          push(
+            lr(
+              '  ${qty(it.qty)} ${it.unit} x ${amt(it.unitPrice)}',
+              amt(it.lineTotal),
+              w,
+            ),
+          );
+        }
+        if (it.discount > Decimal.zero) {
+          push(lr('  ${l.receiptLineDiscount}', '-${amt(it.discount)}', w));
+        }
+      }
+    }),
+
+    'totals': () => build((push, place) {
+      push(lr(l.receiptSubtotal, amt(rc.subtotal), w));
+      if (manual > Decimal.zero) {
+        push(lr(l.receiptDiscount, '-${amt(manual)}', w));
+      }
+      for (final v in rc.vouchers) {
+        push(lr(l.receiptVoucher(v.code), '-${amt(v.amount)}', w));
+      }
+      if (rc.redeemAmount > Decimal.zero) {
+        push(
+          lr(l.receiptRedeem(rc.pointsRedeemed), '-${amt(rc.redeemAmount)}', w),
+        );
+      }
+      if (rc.taxStore > Decimal.zero) {
+        push(lr(l.receiptTaxStore(qty(rc.taxStorePct)), amt(rc.taxStore), w));
+      }
+      if (rc.taxGov > Decimal.zero) {
+        push(lr(l.receiptTaxGov(qty(rc.taxGovPct)), amt(rc.taxGov), w));
+      }
+      if (rc.otherCosts.isNotEmpty) {
+        for (final c in rc.otherCosts) {
+          push(lr(c.name, amt(c.amount), w));
+        }
+      } else if (rc.otherCost > Decimal.zero) {
+        push(lr(l.receiptOtherCost, amt(rc.otherCost), w));
+      }
+      push(
+        lr(l.receiptTotal, amt(rc.total), w),
+        bold: true,
+        big: st.totalSize == 2,
+      );
+      if (rc.surcharge > Decimal.zero) {
+        push(lr(l.receiptSurcharge, amt(rc.surcharge), w));
+        push(lr(l.receiptCharged, amt(rc.total + rc.surcharge), w), bold: true);
+      }
+    }),
+
+    'payments': () => build((push, place) {
+      for (final p in rc.payments) {
+        final fee = p.feeByCustomer ? p.fee : Decimal.zero;
+        push(lr(p.methodName, amt(p.amount + fee), w));
+        final code = p.uniqueCode;
+        if (code != null && code > Decimal.zero) {
+          push(lr('  ${l.payEraBreakCode}', '+${amt(code)}', w));
+          push(lr('  ${l.payEraBreakPay}', amt(p.amount + fee + code), w));
+        }
+        if (p.refNo.isNotEmpty) {
+          final s = '  ${p.refNo}';
+          push(s.length > w ? s.substring(0, w) : s);
+        }
+      }
+      if (rc.receivable > Decimal.zero) {
+        push(lr(l.receiptReceivable, amt(rc.receivable), w), bold: true);
+        if (rc.dueDate.isNotEmpty) {
+          push(lr(l.receiptDue, rc.dueDate.split('-').reversed.join('/'), w));
+        }
+      } else {
+        push(lr(l.receiptChange, amt(rc.change), w), bold: true);
+      }
+      final saved = lineDisc + manual + voucherSum + rc.redeemAmount;
+      if (saved > Decimal.zero) push(lr(l.receiptSaved, amt(saved), w));
+      if (rc.member.isNotEmpty && rc.pointsEarned > 0) {
+        push(lr(l.receiptPointsEarned, '+${rc.pointsEarned}', w));
+      }
+      if (rc.note.isNotEmpty) {
+        if (rule.isNotEmpty) push(rule * w);
+        for (final s in wrap(rc.note, w)) {
+          push(s);
+        }
+      }
+    }),
+
+    'footer': () => build((push, place) {
+      if (store.footer.isNotEmpty) place(store.footer);
+    }),
+  };
+
+  if (store.template.trim().isNotEmpty) {
+    String pos(Decimal d) => d > Decimal.zero ? amt(d) : '';
+    final saved = lineDisc + manual + voucherSum + rc.redeemAmount;
+    final vars = <String, String>{
+      'store.name': store.tenantName,
+      'store.outlet':
+          store.outletName.isNotEmpty && store.outletName != store.tenantName
+          ? store.outletName
+          : '',
+      'store.code': store.outletCode,
+      'store.address': store.address,
+      'store.phone': store.phone,
+      'store.header': store.header,
+      'store.footer': store.footer,
+      'doc_no': rc.docNo,
+      'date': rc.localTime,
+      'cashier': rc.cashier,
+      'member': rc.member,
+      'salesperson': rc.salesperson,
+      'note': rc.note,
+      'status': rc.status == 'void'
+          ? l.receiptVoid
+          : rc.status == 'superseded'
+          ? l.receiptSuperseded
+          : '',
+      'copy': copy > 0 ? l.receiptCopy(copy) : '',
+      'subtotal': amt(rc.subtotal),
+      'discount': pos(rc.discount),
+      'tax_store': pos(rc.taxStore),
+      'tax_gov': pos(rc.taxGov),
+      'other_cost': pos(rc.otherCost),
+      'surcharge': pos(rc.surcharge),
+      'total': amt(rc.total),
+      'paid': amt(rc.payments.fold(Decimal.zero, (a, p) => a + p.amount)),
+      'change': amt(rc.change),
+      'receivable': pos(rc.receivable),
+      'saved': pos(saved),
+      'points_earned': rc.member.isNotEmpty && rc.pointsEarned > 0
+          ? '${rc.pointsEarned}'
+          : '',
+    };
+    return renderTemplate(
+      store.template,
+      TemplateCtx(
+        w: w,
+        rule: rule,
+        titleSize: st.titleSize,
+        vars: vars,
+        items: [
+          for (final it in rc.lines)
+            {
+              'item.name': it.name,
+              'item.sku': it.sku,
+              'item.qty': qty(it.qty),
+              'item.unit': it.unit,
+              'item.price': amt(it.unitPrice),
+              'item.total': amt(it.lineTotal),
+              'item.discount': it.discount > Decimal.zero
+                  ? '-${amt(it.discount)}'
+                  : '',
+            },
+        ],
+        payments: [
+          for (final p in rc.payments)
+            {
+              'pay.method': p.methodName,
+              'pay.amount': amt(
+                p.amount + (p.feeByCustomer ? p.fee : Decimal.zero),
+              ),
+              'pay.ref': p.refNo,
+              'pay.code': (p.uniqueCode ?? Decimal.zero) > Decimal.zero
+                  ? amt(p.uniqueCode!)
+                  : '',
+              'pay.total': amt(
+                p.amount +
+                    (p.feeByCustomer ? p.fee : Decimal.zero) +
+                    (p.uniqueCode ?? Decimal.zero),
+              ),
+            },
+        ],
+        logo: blocks['logo']!,
+        blocks: blocks,
+      ),
+    );
   }
 
-  if (rc.note.isNotEmpty) {
-    rule();
-    for (final s in wrap(rc.note, w)) {
-      push(s);
+  final out = <ReceiptLine>[];
+  String? prev;
+  for (final b in st.blocks) {
+    final lines = blocks[b]!();
+    if (lines.isEmpty) continue;
+    if (prev != null && prev != 'logo' && rule.isNotEmpty) {
+      out.add(ReceiptLine(rule * w));
     }
-  }
-  if (store.footer.isNotEmpty) {
-    rule();
-    centered(store.footer);
+    out.addAll(lines);
+    prev = b;
   }
   return out;
 }

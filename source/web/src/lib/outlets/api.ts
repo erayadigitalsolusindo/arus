@@ -1,5 +1,6 @@
 // Klien API outlet. Pemilih outlet memakai /outlets/accessible (semua pengguna); halaman kelola memakai izin `outlets`.
 import { api } from '#lib/api/client.ts';
+import type { ReceiptStyle } from '#lib/pos/receiptStyle.ts';
 
 export type Outlet = {
   id: string;
@@ -36,9 +37,14 @@ export type OutletInput = {
   longitude: number | null;
 };
 
+/** Desain struk outlet: gaya + logo 1-bit ("LEBARxTINGGI:base64", kosong = tanpa logo). */
+export type ReceiptDesign = { style: ReceiptStyle; logo: string; /** Template bertag (lib/pos/receiptTemplate.ts); kosong = desain blok. */ template: string };
+
 export const outlets = {
   list: () => api<{ outlets: Outlet[] }>('/outlets/').then((r) => r.outlets),
   accessible: () => api<{ outlets: Outlet[]; current_id: string }>('/outlets/accessible'),
   create: (input: OutletInput) => api<Outlet>('/outlets/', { method: 'POST', body: JSON.stringify(input) }),
-  update: (id: string, input: OutletInput) => api<Outlet>(`/outlets/${id}`, { method: 'PUT', body: JSON.stringify(input) })
+  update: (id: string, input: OutletInput) => api<Outlet>(`/outlets/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+  receiptDesign: (id: string) => api<ReceiptDesign>(`/outlets/${id}/receipt-design`),
+  saveReceiptDesign: (id: string, d: ReceiptDesign) => api<ReceiptDesign>(`/outlets/${id}/receipt-design`, { method: 'PUT', body: JSON.stringify(d) })
 };

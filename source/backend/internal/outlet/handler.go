@@ -39,6 +39,8 @@ func (h *Handler) Routes(r chi.Router) {
 		r.With(authz.Require(ModuleID, authz.ActView)).Get("/", h.List)
 		r.With(authz.Require(ModuleID, authz.ActCreate)).Post("/", h.Create)
 		r.With(authz.Require(ModuleID, authz.ActUpdate)).Put("/{id}", h.Update)
+		r.With(authz.Require(ModuleID, authz.ActView)).Get("/{id}/receipt-design", h.ReceiptDesign)
+		r.With(authz.Require(ModuleID, authz.ActUpdate)).Put("/{id}/receipt-design", h.SetReceiptDesign)
 	})
 }
 
@@ -130,6 +132,38 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, o)
+}
+
+func (h *Handler) ReceiptDesign(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Data tidak ditemukan.")
+		return
+	}
+	d, err := h.svc.ReceiptDesign(r.Context(), actor(r), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, d)
+}
+
+func (h *Handler) SetReceiptDesign(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Data tidak ditemukan.")
+		return
+	}
+	var req ReceiptDesign
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	d, err := h.svc.SetReceiptDesign(r.Context(), actor(r), id, req)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, d)
 }
 
 func (h *Handler) SetLocation(w http.ResponseWriter, r *http.Request) {

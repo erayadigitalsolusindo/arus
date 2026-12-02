@@ -242,20 +242,29 @@ class _SalesTodayPageState extends ConsumerState<_SalesTodayPage> {
                         style: TextStyle(color: pal.textTertiary),
                       ),
                     )
-                  : ListView(
-                      children: [
-                        _MethodReport(data: d),
-                        for (final r in d.rows)
-                          _SaleTile(key: ValueKey(r.id), row: r, onVoided: _load),
-                        if (d.truncated)
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(
-                              l.salesTodayTruncated,
-                              style: TextStyle(color: pal.warningText),
-                            ),
-                          ),
-                      ],
+                  // Lazy: hanya nota yang terlihat dibangun (hasil sehari bisa ratusan).
+                  : ListView.builder(
+                      itemCount: 2 + d.rows.length,
+                      itemBuilder: (_, i) {
+                        if (i == 0) return _MethodReport(data: d);
+                        if (i > d.rows.length) {
+                          return d.truncated
+                              ? Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Text(
+                                    l.salesTodayTruncated,
+                                    style: TextStyle(color: pal.warningText),
+                                  ),
+                                )
+                              : const SizedBox.shrink();
+                        }
+                        final r = d.rows[i - 1];
+                        return _SaleTile(
+                          key: ValueKey(r.id),
+                          row: r,
+                          onVoided: _load,
+                        );
+                      },
                     ),
             ),
           ],
@@ -567,6 +576,75 @@ class _SaleTileState extends ConsumerState<_SaleTile> {
   }
 }
 
+/// "Cek Status" nota QRIS EraPay yang disimpan paksa: server menanyakan EraPay sekarang (lunas → penanda hilang,
+/// tidak lunas → nota dibatalkan otomatis, sama seperti penjadwal).
+class _EraCheckButton extends ConsumerStatefulWidget {
+  const _EraCheckButton({required this.saleId, this.onVoided});
+
+  final String saleId;
+  final VoidCallback? onVoided;
+
+  @override
+  ConsumerState<_EraCheckButton> createState() => _EraCheckButtonState();
+}
+
+class _EraCheckButtonState extends ConsumerState<_EraCheckButton> {
+  bool _busy = false;
+  String? _result; // paid | voided | settled setelah dicek; null = belum / masih menunggu
+
+  Future<void> _check() async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final r = await ref
+          .read(posRepositoryProvider)
+          .checkEraPay(widget.saleId);
+      if (!mounted) return;
+      if (r == 'pending') {
+        messenger.showSnackBar(SnackBar(content: Text(l.eraCheckStillPending)));
+      } else {
+        setState(() => _result = r);
+        if (r == 'voided') widget.onVoided?.call();
+      }
+    } on ApiError catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message(l))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final pal = context.pal;
+    if (_result != null) {
+      final voided = _result == 'voided';
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          voided ? l.eraCheckVoided : l.eraCheckPaid,
+          style: TextStyle(
+            color: voided ? pal.danger : pal.success,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    }
+    return OutlinedButton.icon(
+      onPressed: _busy ? null : _check,
+      icon: _busy
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.sync),
+      label: Text(l.eraCheckStatus),
+    );
+  }
+}
+
 class SaleDetailBody extends ConsumerWidget {
   const SaleDetailBody({
     super.key,
@@ -668,23 +746,39 @@ class SaleDetailBody extends ConsumerWidget {
         if (d.change > Decimal.zero) kv(l.saleChange, d.change),
         if (d.receivable > Decimal.zero) kv(l.saleReceivable, d.receivable),
         const SizedBox(height: 10),
-        Center(child: PrintReceiptButton(saleId: saleId, reprint: true)),
-        if (canVoid)
+        if (d.eraPending && d.status == 'completed')
           Center(
-            child: TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: pal.danger),
-              icon: const Icon(Icons.block),
-              label: Text(l.saleVoidAction),
-              onPressed: () async {
-                final done = await showVoidSaleDialog(
-                  context,
-                  saleId: saleId,
-                  docNo: d.docNo,
-                );
-                if (done) onVoided!();
-              },
-            ),
+            child: _EraCheckButton(saleId: saleId, onVoided: onVoided),
           ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: PrintReceiptButton(saleId: saleId, reprint: true),
+            ),
+            if (canVoid) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: pal.danger,
+                    side: BorderSide(color: pal.danger, width: 1.5),
+                  ),
+                  icon: const Icon(Icons.block),
+                  label: Text(l.saleBtnVoid),
+                  onPressed: () async {
+                    final done = await showVoidSaleDialog(
+                      context,
+                      saleId: saleId,
+                      docNo: d.docNo,
+                    );
+                    if (done) onVoided!();
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
       ],
     );
   }

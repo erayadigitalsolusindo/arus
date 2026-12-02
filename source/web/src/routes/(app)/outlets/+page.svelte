@@ -8,6 +8,7 @@
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
   import { checkName } from '#lib/validation.ts';
   import Modal from '#lib/components/Modal.svelte';
+  import ReceiptDesigner from '#lib/components/ReceiptDesigner.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import { refreshOutlets } from '#lib/outlets/store.svelte.ts';
 
@@ -41,6 +42,7 @@
   let loadError = $state('');
   let notice = $state('');
   let editor = $state<Editor | null>(null);
+  let designing = $state<Outlet | null>(null);
 
   async function load() {
     loading = true;
@@ -212,6 +214,9 @@
               <td class="p-3">{o.timezone}</td>
               <td class="p-3"><span class="badge-soft {o.active ? 'badge-success' : 'badge-danger'}">{o.active ? t('outlets.active') : t('outlets.inactive')}</span></td>
               <td class="p-3 text-end whitespace-nowrap">
+                <button type="button" class="header-icon-btn !size-8" aria-label={t('outlets.design.open')} title={t('outlets.design.open')} onclick={() => (designing = o)}>
+                  <i class="icon-receipt text-[13px]"></i>
+                </button>
                 <button type="button" class="header-icon-btn !size-8" aria-label={t('outlets.edit')} onclick={() => openOutlet(o)}>
                   <i class="{canWrite(o) ? 'icon-pencil' : 'icon-eye'} text-[13px]"></i>
                 </button>
@@ -225,6 +230,10 @@
     </div>
   </div>
 </main>
+
+{#if designing}
+  <ReceiptDesigner outlet={designing} onclose={() => (designing = null)} onsaved={(m) => { notice = m; designing = null; void load(); }} />
+{/if}
 
 {#if editor}
   {@const ed = editor}
@@ -268,24 +277,6 @@
         </div>
       </div>
       <p class="text-[11px] -mt-2 text-[var(--text-tertiary)]">{t('outlets.taxHint')}</p>
-
-      <fieldset class="space-y-3 rounded-lg border border-[var(--border-subtle)] p-3">
-        <legend class="px-1 text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]"><i class="icon-receipt text-[12px] me-1"></i>{t('outlets.receipt.title')}</legend>
-        <p class="text-[11px] -mt-1 text-[var(--text-tertiary)]">{t('outlets.receipt.hint')}</p>
-        {#each [['address', 'o-addr', 200, 2], ['receipt_header', 'o-rh', 300, 2], ['receipt_footer', 'o-rf', 300, 3]] as [field, id, max, rows] (field)}
-          {@const key = field === 'address' ? 'address' : field === 'receipt_header' ? 'header' : 'footer'}
-          <div>
-            <label for={id as string} class={labelClass}>{t(`outlets.receipt.${key}`)}</label>
-            <textarea id={id as string} class="{inputClass} !h-auto py-2 font-mono text-[12px]" rows={rows as number} maxlength={max as number} bind:value={ed[key]} disabled={ro} aria-invalid={!!ed.errors[field as Field]}></textarea>
-            {#if ed.errors[field as Field]}<p class="text-[11.5px] mt-1 text-[var(--color-danger-600)]">{ed.errors[field as Field]}</p>{/if}
-          </div>
-        {/each}
-        <div>
-          <label for="o-phone" class={labelClass}>{t('outlets.receipt.phone')}</label>
-          <input id="o-phone" class={inputClass} bind:value={ed.phone} maxlength="30" disabled={ro} aria-invalid={!!ed.errors.phone} />
-          {#if ed.errors.phone}<p class="text-[11.5px] mt-1 text-[var(--color-danger-600)]">{ed.errors.phone}</p>{/if}
-        </div>
-      </fieldset>
 
       <fieldset class="space-y-3 rounded-lg border border-[var(--border-subtle)] p-3">
         <legend class="px-1 text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]"><i class="icon-map-pin text-[12px] me-1"></i>{t('outlets.geo.title')}</legend>

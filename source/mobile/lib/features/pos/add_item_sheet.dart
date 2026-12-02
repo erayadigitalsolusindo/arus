@@ -14,13 +14,12 @@ import 'pos_models.dart';
 import 'pos_repository.dart';
 import 'scan_page.dart';
 
-/// Form tambah/ubah barang sederhana dari HP ([AddItemSheet.editId] != null = ubah). Mengembalikan barang baru bila disimpan; [AddItemResult.sellNow] = langsung
-/// masuk keranjang. Harga jual dan modal wajib supaya laporan laba/stok tetap benar; SKU dibuat otomatis oleh server.
+/// Form tambah/ubah barang sederhana dari HP ([AddItemSheet.editId] != null = ubah). Mengembalikan barang yang disimpan.
+/// Harga jual dan modal wajib supaya laporan laba/stok tetap benar; SKU dibuat otomatis oleh server.
 class AddItemResult {
-  const AddItemResult(this.item, {required this.sellNow});
+  const AddItemResult(this.item);
 
   final PosItem item;
-  final bool sellNow;
 }
 
 Future<AddItemResult?> showAddItemSheet(
@@ -66,7 +65,8 @@ class _AddItemSheetState extends ConsumerState<AddItemSheet> {
   bool _busy = false;
   bool _submitted = false;
   ApiError? _error;
-  String _initialCost = ''; // HPP saat dibuka; dikirim saat simpan hanya bila diubah
+  String _initialCost =
+      ''; // HPP saat dibuka; dikirim saat simpan hanya bila diubah
   Map<String, dynamic>? _raw; // barang yang sedang diubah (dasar body PUT)
 
   bool get _edit => widget.editId != null;
@@ -204,7 +204,7 @@ class _AddItemSheetState extends ConsumerState<AddItemSheet> {
     );
   }
 
-  Future<void> _save({required bool sellNow}) async {
+  Future<void> _save() async {
     setState(() => _submitted = true);
     final sell = _num(_sell);
     final cost = _num(_cost);
@@ -256,7 +256,6 @@ class _AddItemSheetState extends ConsumerState<AddItemSheet> {
                 stockDisplay: Decimal.zero,
                 isGoods: _goods,
               ),
-              sellNow: false,
             ),
           );
         }
@@ -276,7 +275,7 @@ class _AddItemSheetState extends ConsumerState<AddItemSheet> {
             openingQty: _openingOpen ? _num(_stock) : null,
           );
       if (mounted) {
-        Navigator.of(context).pop(AddItemResult(item, sellNow: sellNow));
+        Navigator.of(context).pop(AddItemResult(item));
       }
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e);
@@ -531,55 +530,22 @@ class _AddItemSheetState extends ConsumerState<AddItemSheet> {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                child: _edit
-                    ? SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          onPressed: _busy || noUnits || _loadFailed
-                              ? null
-                              : () => _save(sellNow: false),
-                          child: _busy
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(l.commonSave),
-                        ),
-                      )
-                    : Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _busy || noUnits || _loadFailed
-                                  ? null
-                                  : () => _save(sellNow: false),
-                              child: Text(l.itemSave),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _busy || noUnits || _loadFailed ? null : _save,
+                    child: _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: _busy || noUnits || _loadFailed
-                                  ? null
-                                  : () => _save(sellNow: true),
-                              child: _busy
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Text(l.itemSaveAndSell),
-                            ),
-                          ),
-                        ],
-                      ),
+                          )
+                        : Text(l.commonSave),
+                  ),
+                ),
               ),
             ),
         ],

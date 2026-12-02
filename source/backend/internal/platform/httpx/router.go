@@ -14,10 +14,11 @@ import (
 func NewRouter(log *slog.Logger, corsOrigins []string, trustProxy bool) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	// RealIP memercayai X-Forwarded-For dari klien mana pun, sehingga bisa dipalsukan (bypass rate limit).
-	// Aktifkan hanya bila API di belakang reverse proxy tepercaya.
+	r.Use(RejectNULQuery)
+	// Header IP klien bisa dipalsukan bila API terbuka langsung (bypass rate limit): aktifkan hanya di belakang
+	// reverse proxy tepercaya. Memakai RealIP kita sendiri (tanpa True-Client-IP), bukan chi middleware.RealIP.
 	if trustProxy {
-		r.Use(middleware.RealIP)
+		r.Use(RealIP)
 	}
 	r.Use(SecurityHeaders)
 	r.Use(requestLogger(log))

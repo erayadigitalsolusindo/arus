@@ -57,7 +57,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		p.MemberID = &id
 	}
 	p.Limit, _ = strconv.Atoi(qs.Get("limit"))
-	p.Offset, _ = strconv.Atoi(qs.Get("offset"))
+	p.Offset = httpx.OffsetParam(qs)
 	res, err := h.svc.List(r.Context(), actor(r), p)
 	if err != nil {
 		h.fail(w, r, err)
