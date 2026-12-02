@@ -21,10 +21,10 @@ class MainActivity : FlutterActivity() {
             ch.description = "Pemberitahuan saat pembayaran QRIS pelanggan sudah lunas"
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             nm.createNotificationChannel(ch)
-            // Pemberitahuan dari Platform Admin: ALERT (penting) > WARNING > INFO.
-            nm.createNotificationChannel(android.app.NotificationChannel("arus_alert", "Peringatan (ALERT)", android.app.NotificationManager.IMPORTANCE_HIGH))
-            nm.createNotificationChannel(android.app.NotificationChannel("arus_warning", "Peringatan", android.app.NotificationManager.IMPORTANCE_DEFAULT))
-            nm.createNotificationChannel(android.app.NotificationChannel("arus_info", "Informasi", android.app.NotificationManager.IMPORTANCE_LOW))
+            // Pemberitahuan dari Platform Admin: semua IMPORTANCE_HIGH (muncul seperti notifikasi chat, bunyi + banner, juga saat aplikasi mati). Id _v2: tingkat penting saluran tak bisa dinaikkan setelah dibuat.
+            nm.createNotificationChannel(android.app.NotificationChannel("arus_alert_v2", "Peringatan (ALERT)", android.app.NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(android.app.NotificationChannel("arus_warning_v2", "Peringatan", android.app.NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(android.app.NotificationChannel("arus_info_v2", "Informasi", android.app.NotificationManager.IMPORTANCE_HIGH))
         }
     }
 

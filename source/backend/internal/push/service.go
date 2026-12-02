@@ -127,6 +127,9 @@ func (s *Service) Deliver(ctx context.Context, targets []Target, m Message) (sen
 			sctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			err := s.sender.Send(sctx, t.Token, m)
 			cancel()
+			if err != nil {
+				s.log.Warn("push: kirim gagal", "tenant", t.Tenant, "err", err)
+			}
 			if errors.Is(err, ErrTokenGone) {
 				_ = db.WithTenant(ctx, s.pool, t.Tenant, func(tx pgx.Tx) error {
 					_, e := tx.Exec(ctx, `DELETE FROM push_tokens WHERE tenant_id = $1 AND token = $2`, t.Tenant, t.Token)

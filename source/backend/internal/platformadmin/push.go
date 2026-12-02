@@ -21,8 +21,8 @@ type Pusher interface {
 	Deliver(ctx context.Context, targets []push.Target, m push.Message) (sent, failed int)
 }
 
-// Saluran Android per tingkat (dibuat di MainActivity): alert = bunyi + muncul di layar.
-var pushChannels = map[string]string{"alert": "arus_alert", "warning": "arus_warning", "info": "arus_info"}
+// Saluran Android per tingkat (dibuat di MainActivity); semuanya prioritas tinggi agar tampil seperti notifikasi chat.
+var pushChannels = map[string]string{"alert": "arus_alert_v2", "warning": "arus_warning_v2", "info": "arus_info_v2"}
 
 // PushSend: POST /platform/mobile/push {severity, title, body, tenant_ids?, user_ids?}; tanpa tenant_ids & user_ids = broadcast.
 func (h *Handler) PushSend(w http.ResponseWriter, r *http.Request) {

@@ -148,7 +148,7 @@ func (f *FCM) Send(ctx context.Context, deviceToken string, m Message) error {
 		"data":         m.Data,
 		"android": map[string]any{
 			"priority":     "HIGH",
-			"notification": map[string]string{"channel_id": ch, "sound": "default"},
+			"notification": map[string]string{"channel_id": ch, "sound": "default", "notification_priority": "PRIORITY_HIGH", "visibility": "PUBLIC"},
 		},
 	}})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.sendURL, bytes.NewReader(body))
@@ -170,5 +170,8 @@ func (f *FCM) Send(ctx context.Context, deviceToken string, m Message) error {
 	if resp.StatusCode == http.StatusNotFound || (resp.StatusCode == http.StatusBadRequest && bytes.Contains(rb, []byte("registration token"))) {
 		return ErrTokenGone
 	}
-	return fmt.Errorf("push: FCM HTTP %d", resp.StatusCode)
+	if len(rb) > 300 {
+		rb = rb[:300]
+	}
+	return fmt.Errorf("push: FCM HTTP %d: %s", resp.StatusCode, rb)
 }
