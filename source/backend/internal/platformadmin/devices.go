@@ -65,10 +65,20 @@ type DeviceSummary struct {
 	MinVersion string         `json:"min_version"` // kosong = tanpa batas
 }
 
-func (s *Service) ListDevices(ctx context.Context, a Actor, tenant *uuid.UUID, beforeAt *time.Time, beforeID *uuid.UUID) (DeviceList, error) {
+// DeviceFilter = filter lanjutan daftar perangkat. Status "active"|"revoked"; Seen "7d"|"30d"|"stale"; Version nil = semua
+// (string kosong = aplikasi lama tanpa versi).
+type DeviceFilter struct {
+	Tenant  *uuid.UUID
+	Q       string
+	Status  string
+	Version *string
+	Seen    string
+}
+
+func (s *Service) ListDevices(ctx context.Context, a Actor, f DeviceFilter, beforeAt *time.Time, beforeID *uuid.UUID) (DeviceList, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT id, tenant_id, tenant_name, user_id, user_name, device_id, model, os, app_version,
-		app_build, last_ip, first_seen, last_seen, revoked_at FROM platform_devices($1, $2, $3, $4, $5)`,
-		a.ID, tenant, beforeAt, beforeID, devicePage)
+		app_build, last_ip, first_seen, last_seen, revoked_at FROM platform_devices($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		a.ID, f.Tenant, beforeAt, beforeID, devicePage, f.Q, f.Status, f.Version, f.Seen)
 	if err != nil {
 		return DeviceList{}, err
 	}
@@ -92,9 +102,9 @@ func (s *Service) ListDevices(ctx context.Context, a Actor, tenant *uuid.UUID, b
 	return out, nil
 }
 
-func (s *Service) DeviceSummary(ctx context.Context, a Actor, latest string) (DeviceSummary, error) {
+func (s *Service) DeviceSummary(ctx context.Context, a Actor, tenant *uuid.UUID, latest string) (DeviceSummary, error) {
 	out := DeviceSummary{Versions: []VersionCount{}, Latest: latest}
-	rows, err := s.Pool.Query(ctx, `SELECT app_version, devices, tenants, last_seen FROM platform_device_versions($1)`, a.ID)
+	rows, err := s.Pool.Query(ctx, `SELECT app_version, devices, tenants, last_seen FROM platform_device_versions($1, $2)`, a.ID, tenant)
 	if err != nil {
 		return out, err
 	}
@@ -116,17 +126,34 @@ func (s *Service) DeviceSummary(ctx context.Context, a Actor, latest string) (De
 	return out, nil
 }
 
+func tenantParam(w http.ResponseWriter, v string) (*uuid.UUID, bool) {
+	if v == "" {
+		return nil, true
+	}
+	u, err := uuid.Parse(v)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "VALIDATION", "Tenant tidak valid.")
+		return nil, false
+	}
+	return &u, true
+}
+
 // DeviceList: GET /platform/mobile/devices?tenant_id=&before_at=&before_id=
 func (h *Handler) DeviceList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	var tenant *uuid.UUID
-	if v := q.Get("tenant_id"); v != "" {
-		u, err := uuid.Parse(v)
-		if err != nil {
-			httpx.Error(w, http.StatusBadRequest, "VALIDATION", "Tenant tidak valid.")
-			return
-		}
-		tenant = &u
+	tenant, ok := tenantParam(w, q.Get("tenant_id"))
+	if !ok {
+		return
+	}
+	f := DeviceFilter{Tenant: tenant, Q: q.Get("q"), Status: q.Get("status"), Seen: q.Get("seen")}
+	if len(f.Q) > 100 || (f.Status != "" && f.Status != "active" && f.Status != "revoked") ||
+		(f.Seen != "" && f.Seen != "7d" && f.Seen != "30d" && f.Seen != "stale") || len(q.Get("version")) > 32 {
+		httpx.Error(w, http.StatusBadRequest, "VALIDATION", "Filter tidak valid.")
+		return
+	}
+	if q.Has("version") {
+		v := q.Get("version")
+		f.Version = &v
 	}
 	var at *time.Time
 	var id *uuid.UUID
@@ -139,7 +166,7 @@ func (h *Handler) DeviceList(w http.ResponseWriter, r *http.Request) {
 		}
 		at, id = &t, &u
 	}
-	res, err := h.svc.ListDevices(r.Context(), actor(r), tenant, at, id)
+	res, err := h.svc.ListDevices(r.Context(), actor(r), f, at, id)
 	if err != nil {
 		h.internal(w, r, "daftar perangkat gagal", err)
 		return
@@ -153,7 +180,11 @@ func (h *Handler) DeviceSummary(w http.ResponseWriter, r *http.Request) {
 	if h.APK != nil {
 		latest = (&apkStore{h.APK}).info(r.Context()).Version
 	}
-	res, err := h.svc.DeviceSummary(r.Context(), actor(r), latest)
+	tenant, ok := tenantParam(w, r.URL.Query().Get("tenant_id"))
+	if !ok {
+		return
+	}
+	res, err := h.svc.DeviceSummary(r.Context(), actor(r), tenant, latest)
 	if err != nil {
 		h.internal(w, r, "ringkasan perangkat gagal", err)
 		return

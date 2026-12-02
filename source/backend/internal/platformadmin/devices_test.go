@@ -43,12 +43,35 @@ func TestPerangkatMobile(t *testing.T) {
 	touch("1.0.1+2") // upsert: tetap satu baris, versi diperbarui
 
 	tid := f.ID
-	list, err := e.svc.ListDevices(ctx, a, &tid, nil, nil)
+	list, err := e.svc.ListDevices(ctx, a, DeviceFilter{Tenant: &tid}, nil, nil)
 	if err != nil || len(list.Items) != 1 || list.Items[0].AppVersion != "1.0.1+2" || list.Items[0].UserName != "Kasir Uji" {
 		t.Fatalf("list=%+v err=%v", list, err)
 	}
-	if _, err := e.svc.ListDevices(ctx, Actor{ID: uuid.New()}, &tid, nil, nil); err == nil {
+	if _, err := e.svc.ListDevices(ctx, Actor{ID: uuid.New()}, DeviceFilter{Tenant: &tid}, nil, nil); err == nil {
 		t.Fatal("bukan admin harus ditolak")
+	}
+
+	// filter lanjutan: cocok / tidak cocok
+	for name, c := range map[string]struct {
+		f    DeviceFilter
+		want int
+	}{
+		"q model":   {DeviceFilter{Tenant: &tid, Q: "uji x"}, 1},
+		"q kasir":   {DeviceFilter{Tenant: &tid, Q: "Kasir Uji"}, 1},
+		"q tak ada": {DeviceFilter{Tenant: &tid, Q: "tidak-ada"}, 0},
+		"aktif":     {DeviceFilter{Tenant: &tid, Status: "active"}, 1},
+		"dicabut":   {DeviceFilter{Tenant: &tid, Status: "revoked"}, 0},
+		"seen 7d":   {DeviceFilter{Tenant: &tid, Seen: "7d"}, 1},
+		"stale":     {DeviceFilter{Tenant: &tid, Seen: "stale"}, 0},
+	} {
+		r, err := e.svc.ListDevices(ctx, a, c.f, nil, nil)
+		if err != nil || len(r.Items) != c.want {
+			t.Fatalf("%s: n=%d err=%v", name, len(r.Items), err)
+		}
+	}
+	v := "1.0.0+1"
+	if r, _ := e.svc.ListDevices(ctx, a, DeviceFilter{Tenant: &tid, Version: &v}, nil, nil); len(r.Items) != 0 {
+		t.Fatal("versi lama seharusnya tak cocok")
 	}
 
 	var got uuid.UUID
@@ -59,7 +82,7 @@ func TestPerangkatMobile(t *testing.T) {
 		t.Fatal("perangkat dicabut harus terdeteksi saat touch")
 	}
 
-	sum, err := e.svc.DeviceSummary(ctx, a, "1.0.1")
+	sum, err := e.svc.DeviceSummary(ctx, a, nil, "1.0.1")
 	if err != nil || sum.Versions == nil {
 		t.Fatalf("summary=%+v err=%v", sum, err)
 	}

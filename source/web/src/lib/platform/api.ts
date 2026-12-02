@@ -188,6 +188,8 @@ export type MobileDevice = {
   model: string; os: string; app_version: string; app_build: number; last_ip: string;
   first_seen: string; last_seen: string; revoked_at: string | null;
 };
+/** version: undefined = semua; '' = aplikasi lama tanpa versi. */
+export type MobileDeviceFilter = { tenant_id?: string; q?: string; status?: string; seen?: string; version?: string };
 export type MobileDevicePage = { items: MobileDevice[]; next_at?: string; next_id?: string };
 export type MobileVersionCount = { app_version: string; devices: number; tenants: number; last_seen: string };
 export type MobileDeviceSummary = { versions: MobileVersionCount[]; latest: string; min_version: string };
@@ -320,9 +322,17 @@ export const platformApi = {
     form.append('file', file);
     return papiUpload<ApkInfo>('/platform/mobile/apk', form, onProgress);
   },
-  mobileDevices: (tenantId: string, cursor?: { at: string; id: string }) =>
-    papi<MobileDevicePage>(`/platform/mobile/devices?${new URLSearchParams({ ...(tenantId ? { tenant_id: tenantId } : {}), ...(cursor ? { before_at: cursor.at, before_id: cursor.id } : {}) })}`),
-  mobileDeviceSummary: () => papi<MobileDeviceSummary>('/platform/mobile/devices/summary'),
+  mobileDevices: (f: MobileDeviceFilter, cursor?: { at: string; id: string }) => {
+    const qs = new URLSearchParams();
+    for (const k of ['tenant_id', 'q', 'status', 'seen'] as const) if (f[k]) qs.set(k, f[k]!);
+    if (f.version !== undefined) qs.set('version', f.version);
+    if (cursor) {
+      qs.set('before_at', cursor.at);
+      qs.set('before_id', cursor.id);
+    }
+    return papi<MobileDevicePage>(`/platform/mobile/devices?${qs}`);
+  },
+  mobileDeviceSummary: (tenantId: string) => papi<MobileDeviceSummary>(`/platform/mobile/devices/summary${tenantId ? `?tenant_id=${tenantId}` : ''}`),
   revokeMobileDevice: (id: string, revoked: boolean) => papi<void>(`/platform/mobile/devices/${id}/revoke`, { method: 'POST', body: json({ revoked }) }),
   setMobileMinVersion: (version: string) => papi<void>('/platform/mobile/min-version', { method: 'PUT', body: json({ version }) }),
   deleteApk: () => papi<void>('/platform/mobile/apk', { method: 'DELETE' }),

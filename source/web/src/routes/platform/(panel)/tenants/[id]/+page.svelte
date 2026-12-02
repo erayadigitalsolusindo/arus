@@ -10,6 +10,7 @@
   import { errorMessage } from '#lib/i18n/errors.ts';
   import Avatar from '#lib/platform/Avatar.svelte';
   import StatCard from '#lib/platform/StatCard.svelte';
+  import DeviceList from '#lib/platform/DeviceList.svelte';
   import StatusPill from '#lib/platform/StatusPill.svelte';
   import { relativeTime } from '#lib/platform/relative.ts';
   import { canPlatform } from '#lib/platform/session.svelte.ts';
@@ -523,6 +524,10 @@
       <StatCard label={t('platform.tenants.lastLogin')} value={lastLogin ? relativeTime(lastLogin) : t('platform.tenants.never')} icon="clock" tone="success" />
       <StatCard label={t('platform.tenant.editWindow')} value={tenant.sale_edit_window_days === 0 ? t('platform.tenant.sameDayShort') : t('platform.tenant.daysShort', { days: tenant.sale_edit_window_days })} icon="file-pen-line" tone="warning" />
     </div>
+
+    {#if canPlatform('mobile_apk', 'view')}
+      <DeviceList tenantId={id} />
+    {/if}
 
     <div class="grid lg:grid-cols-3 gap-4 items-start">
       <div class="lg:col-span-2 space-y-4">

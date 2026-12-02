@@ -199,7 +199,7 @@
     {/if}
   </div>
 
-  <div class="surface-card !p-0 overflow-hidden">
+  <div class="surface-card !p-0 overflow-hidden xl:sticky xl:top-4">
     <div class="p-3 sm:p-4 border-b border-[var(--border-subtle)] font-semibold text-[13px]">{t('platform.live.people')}</div>
     {#if !summary || summary.online.length === 0}
       <p class="px-4 py-8 text-center text-[12.5px] text-[var(--text-tertiary)]">{t('platform.live.peopleEmpty')}</p>
