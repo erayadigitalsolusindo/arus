@@ -228,11 +228,11 @@ func (h *Handler) DeviceRevoke(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// DeviceDelete: DELETE /platform/mobile/devices/{id}?days=30 — hanya perangkat tidak dicabut yang tidak aktif > days hari.
+// DeviceDelete: DELETE /platform/mobile/devices/{id}?days=30 — hanya perangkat tidak dicabut yang tidak aktif > days hari (0 = semua).
 func (h *Handler) DeviceDelete(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	days, derr := strconv.Atoi(r.URL.Query().Get("days"))
-	if err != nil || derr != nil || days < 1 || days > 3650 {
+	if err != nil || derr != nil || days < 0 || days > 3650 {
 		httpx.Error(w, http.StatusBadRequest, "VALIDATION", "Perangkat atau jumlah hari tidak valid.")
 		return
 	}

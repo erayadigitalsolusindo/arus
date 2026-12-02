@@ -516,7 +516,7 @@ export default {
     delete: 'Hapus',
     deleted: 'Perangkat dihapus.',
     deleteConfirm: 'Hapus catatan perangkat ini? Bila HP masih dipakai, ia muncul lagi saat login berikutnya.',
-    staleDays: 'Tombol Hapus muncul bila tidak aktif lebih dari (hari)',
+    staleDays: 'Tombol Hapus muncul bila tidak aktif lebih dari (hari; 0 = semua perangkat)',
     filterTenant: 'Tenant: {name}',
     clearFilter: 'Semua tenant',
     loadMore: 'Muat lagi',

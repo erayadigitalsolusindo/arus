@@ -1425,6 +1425,7 @@
   "notifEmpty": "通知はまだありません。",
   "notifClear": "すべて消去",
   "notifMarkRead": "既読にする",
+  "notifRead": "既読",
   "notifDelete": "削除",
   "outboxSendNow": "今すぐ送信",
   "outboxRetry": "再送信",

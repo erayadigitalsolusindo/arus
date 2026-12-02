@@ -2412,6 +2412,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get notifMarkRead => '既読にする';
 
   @override
+  String get notifRead => '既読';
+
+  @override
   String get notifDelete => '削除';
 
   @override

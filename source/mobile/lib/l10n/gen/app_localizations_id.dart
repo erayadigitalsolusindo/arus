@@ -2473,7 +2473,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get notifClear => 'Bersihkan';
 
   @override
-  String get notifMarkRead => 'Tandai sudah dibaca';
+  String get notifMarkRead => 'Tandai';
+
+  @override
+  String get notifRead => 'Dibaca';
 
   @override
   String get notifDelete => 'Hapus';

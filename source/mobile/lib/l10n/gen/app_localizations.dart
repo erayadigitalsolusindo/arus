@@ -4459,8 +4459,14 @@ abstract class AppLocalizations {
   /// No description provided for @notifMarkRead.
   ///
   /// In id, this message translates to:
-  /// **'Tandai sudah dibaca'**
+  /// **'Tandai'**
   String get notifMarkRead;
+
+  /// No description provided for @notifRead.
+  ///
+  /// In id, this message translates to:
+  /// **'Dibaca'**
+  String get notifRead;
 
   /// No description provided for @notifDelete.
   ///

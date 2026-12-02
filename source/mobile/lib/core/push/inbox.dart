@@ -214,33 +214,44 @@ class _InboxSheetState extends ConsumerState<_InboxSheet> {
                           children: [
                             tile,
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Wrap(
-                                spacing: 8,
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Row(
                                 children: [
-                                  if (it.unread)
-                                    OutlinedButton.icon(
+                                  Expanded(
+                                    child: OutlinedButton.icon(
                                       icon: const Icon(Icons.done, size: 16),
-                                      label: Text(l.notifMarkRead),
-                                      onPressed: () => _inboxAction(
-                                        ref,
-                                        'POST',
-                                        '/push/inbox/${it.id}/read',
+                                      label: Text(
+                                        it.unread
+                                            ? l.notifMarkRead
+                                            : l.notifRead,
                                       ),
+                                      onPressed: it.unread
+                                          ? () => _inboxAction(
+                                              ref,
+                                              'POST',
+                                              '/push/inbox/${it.id}/read',
+                                            )
+                                          : null,
                                     ),
-                                  OutlinedButton.icon(
-                                    icon: const Icon(
-                                      Icons.delete_outline,
-                                      size: 16,
-                                    ),
-                                    label: Text(l.notifDelete),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: const Color(0xFFB42318),
-                                      side: const BorderSide(
-                                        color: Color(0xFFB42318),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        size: 16,
                                       ),
+                                      label: Text(l.notifDelete),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(
+                                          0xFFB42318,
+                                        ),
+                                        side: const BorderSide(
+                                          color: Color(0xFFB42318),
+                                        ),
+                                      ),
+                                      onPressed: () => _delete(it),
                                     ),
-                                    onPressed: () => _delete(it),
                                   ),
                                 ],
                               ),

@@ -2475,6 +2475,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifMarkRead => 'Mark as read';
 
   @override
+  String get notifRead => 'Read';
+
+  @override
   String get notifDelete => 'Delete';
 
   @override

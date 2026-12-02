@@ -522,7 +522,7 @@ const platform: Messages['platform'] = {
     delete: 'Delete',
     deleted: 'Device deleted.',
     deleteConfirm: 'Delete this device record? If the phone is still in use it will reappear on its next sign-in.',
-    staleDays: 'Show Delete when inactive for more than (days)',
+    staleDays: 'Show Delete when inactive for more than (days; 0 = all devices)',
     filterTenant: 'Tenant: {name}',
     clearFilter: 'All tenants',
     loadMore: 'Load more',

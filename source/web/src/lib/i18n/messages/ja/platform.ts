@@ -518,7 +518,7 @@ const platform: Messages['platform'] = {
     delete: '削除',
     deleted: '端末を削除しました。',
     deleteConfirm: 'この端末の記録を削除しますか？端末がまだ使用中の場合、次回ログイン時に再び表示されます。',
-    staleDays: '未使用がこの日数を超えると削除ボタンを表示（日）',
+    staleDays: '未使用がこの日数を超えると削除ボタンを表示（日、0＝すべての端末）',
     filterTenant: 'テナント: {name}',
     clearFilter: 'すべてのテナント',
     loadMore: 'さらに読み込む',

@@ -1303,6 +1303,7 @@
   "notifEmpty": "No notifications yet.",
   "notifClear": "Clear all",
   "notifMarkRead": "Mark as read",
+  "notifRead": "Read",
   "notifDelete": "Delete",
   "outboxSendNow": "Send now",
   "outboxRetry": "Retry sending",
