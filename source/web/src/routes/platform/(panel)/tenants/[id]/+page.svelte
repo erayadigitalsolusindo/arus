@@ -266,12 +266,14 @@
     }
   }
 
-  type Tab = 'overview' | 'users' | 'plan' | 'activity' | 'danger';
+  type Tab = 'overview' | 'users' | 'plan' | 'erapay' | 'activity' | 'danger';
+  let eraSub = $state<'key' | 'webhook'>('key');
   let tab = $state<Tab>('overview');
   const tabs = $derived<{ key: Tab; label: string; icon: string; badge?: number }[]>([
     { key: 'overview', label: t('platform.tenant.tabOverview'), icon: 'layout-dashboard' },
     { key: 'users', label: t('platform.tenant.users'), icon: 'users', badge: tenant?.users.length },
     { key: 'plan', label: t('platform.tenant.tabPlan'), icon: 'badge-dollar-sign' },
+    { key: 'erapay', label: t('platform.tenant.erapayTitle'), icon: 'wallet' },
     { key: 'activity', label: t('platform.tenant.auditTitle'), icon: 'history' },
     { key: 'danger', label: t('platform.tenant.tabDanger'), icon: 'triangle-alert' }
   ]);
@@ -713,10 +715,22 @@
         </form>
       </section>
 
+      </div>
+    </div>
+  {:else if tab === 'erapay'}
       <section class="surface-card !p-0 overflow-hidden">
         {@render cardHead('wallet', t('platform.tenant.erapayTitle'))}
-        <div class="p-5 space-y-3">
+    <div class="flex gap-1 overflow-x-auto scroll-thin border-b border-[var(--border-subtle)] px-3" role="tablist">
+      {#each ([['key', 'erapayKeyLabel'], ['webhook', 'erapayWebhookLabel']] as const) as [k, lbl] (k)}
+        <button type="button" role="tab" aria-selected={eraSub === k} class="relative shrink-0 px-3.5 py-3 text-[12.5px] font-semibold {eraSub === k ? 'text-[var(--color-primary-600)]' : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary,inherit)]'}" onclick={() => (eraSub = k)}>
+          {k === 'key' ? '1. ' : '2. '}{t(`platform.tenant.${lbl}`)}
+          {#if eraSub === k}<span class="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--color-primary-600)]"></span>{/if}
+        </button>
+      {/each}
+    </div>
+    <div class="p-5 space-y-3">
           <p class="text-[12px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayHelp')}</p>
+      {#if eraSub === 'key'}
           {#if !eraActive || !eraKeyHint}
             <div class="space-y-2 rounded-lg border border-[var(--border-subtle)] p-3">
               <p class="text-[12px] font-semibold text-[var(--text-secondary)]">{t('platform.tenant.erapayQuick')}</p>
@@ -742,7 +756,6 @@
             </label>
             <button type="button" class="btn btn-primary !text-[12.5px] disabled:opacity-60" disabled={!eraAgreed || eraBusy} onclick={activateEra}>{eraBusy ? t('platform.tenant.erapayBusy') : t('platform.tenant.erapayButton')}</button>
           {/if}
-          <div class="border-t border-[var(--border-subtle)] pt-3 space-y-2">
             <span class="block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">{t('platform.tenant.erapayKeyLabel')}</span>
             {#if eraKeyHint}<p class="text-[12.5px] font-semibold text-[var(--color-success-600)]"><i class="icon-circle-check me-1"></i>{t('platform.tenant.erapayKeySet')} ····{eraKeyHint}</p>{/if}
             <p class="text-[12px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayStepHelp')}</p>
@@ -771,8 +784,14 @@
               <button type="submit" class="btn !text-[12.5px] disabled:opacity-60" disabled={!eraKey.trim() || !eraStepOk || eraKeyBusy}>{t('platform.tenant.erapayKeySave')}</button>
             </form>
             {#if eraKeySaved}<p class="text-[12px] font-semibold text-[var(--color-success-600)]"><i class="icon-circle-check me-1"></i>{t('platform.tenant.erapayKeyDone')}</p>{/if}
-            {#if eraKeyHint && eraWhPath}
-              <div class="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+            {#if eraKeyHint}
+              <label class="flex items-start gap-2 pt-2 text-[12.5px]">
+                <input type="checkbox" class="mt-0.5" checked={eraPartner} disabled={eraPartnerBusy} onchange={togglePartner} />
+                <span><b>{t('platform.tenant.erapayPartner')}</b><br /><span class="text-[11.5px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayPartnerHelp')}</span></span>
+              </label>
+            {/if}
+      {:else if eraKeyHint && eraWhPath}
+              <div class="space-y-2">
                 <span class="block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">{t('platform.tenant.erapayWebhookLabel')}</span>
                 <p class="text-[12px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayWebhookHelp')}</p>
                 {#if eraWhHint}<p class="text-[12.5px] font-semibold text-[var(--color-success-600)]"><i class="icon-circle-check me-1"></i>{t('platform.tenant.erapayWebhookSet')} ····{eraWhHint}</p>{/if}
@@ -795,18 +814,11 @@
                   <button type="button" class="text-[12px] text-[var(--color-danger-600)] hover:underline disabled:opacity-50" disabled={!eraStepOk || eraWhBusy} onclick={() => void saveWebhook(true)}>{t('platform.tenant.erapayWebhookRemove')}</button>
                 {/if}
               </div>
-            {/if}
-            {#if eraKeyHint}
-              <label class="flex items-start gap-2 pt-2 text-[12.5px]">
-                <input type="checkbox" class="mt-0.5" checked={eraPartner} disabled={eraPartnerBusy} onchange={togglePartner} />
-                <span><b>{t('platform.tenant.erapayPartner')}</b><br /><span class="text-[11.5px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayPartnerHelp')}</span></span>
-              </label>
-            {/if}
-          </div>
-        </div>
-      </section>
-      </div>
+      {:else}
+        <p class="text-[12px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayWebhookNeedKey')}</p>
+      {/if}
     </div>
+  </section>
   {:else if tab === 'users'}
     <section class="surface-card !p-0 overflow-hidden">
       {@render cardHead('users', t('platform.tenant.users'), tenant.users.length)}

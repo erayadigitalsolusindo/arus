@@ -347,6 +347,7 @@ const platform: Messages['platform'] = {
     erapayKeyPlaceholder: 'Paste the API key from ERAPAY',
     erapayKeySave: 'Set key',
     erapayKeyDone: 'Key saved. The tenant’s cashier can now use QRIS.',
+    erapayWebhookNeedKey: 'Save the ERAPAY API key first (tab 1); then the webhook can be registered.',
     erapayWebhookLabel: 'EraPay → ARUS webhook',
     erapayWebhookHelp: 'One button: ARUS registers the webhook endpoint in EraPay and stores its secret itself. Paid QRIS status reaches the cashier immediately instead of waiting for periodic checks. The one-tap EraPay/QRISGate setup registers it automatically.',
     erapayWebhookAuto: 'Register webhook automatically',

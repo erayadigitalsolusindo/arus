@@ -341,6 +341,7 @@ export default {
     erapayKeyPlaceholder: 'Tempel API key dari ERAPAY',
     erapayKeySave: 'Pasang key',
     erapayKeyDone: 'Key terpasang. Kasir tenant sudah bisa memakai QRIS.',
+    erapayWebhookNeedKey: 'Simpan API key ERAPAY dulu (tab 1), baru webhook bisa didaftarkan.',
     erapayWebhookLabel: 'Webhook EraPay → ARUS',
     erapayWebhookHelp: 'Satu tombol: ARUS mendaftarkan endpoint webhook di EraPay dan menyimpan rahasianya sendiri. Status QRIS lunas langsung masuk ke kasir tanpa menunggu pengecekan berkala. Penyiapan EraPay/QRISGate otomatis ikut mendaftarkannya.',
     erapayWebhookAuto: 'Daftarkan webhook otomatis',

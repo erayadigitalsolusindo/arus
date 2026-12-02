@@ -343,6 +343,7 @@ const platform: Messages['platform'] = {
     erapayKeyPlaceholder: 'ERAPAYのAPIキーを貼り付け',
     erapayKeySave: 'キーを設定',
     erapayKeyDone: 'キーを保存しました。レジでQRISを利用できます。',
+    erapayWebhookNeedKey: '先にERAPAY APIキーを保存してください（タブ1）。その後Webhookを登録できます。',
     erapayWebhookLabel: 'EraPay → ARUS Webhook',
     erapayWebhookHelp: 'ボタン1つでARUSがEraPayにWebhookエンドポイントを登録し、シークレットも自動で保存します。QRISの入金は定期確認を待たずにレジへ反映されます。EraPay/QRISGateのワンタップ設定でも自動登録されます。',
     erapayWebhookAuto: 'Webhookを自動登録',
