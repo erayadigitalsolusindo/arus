@@ -720,6 +720,13 @@
   {:else if tab === 'erapay'}
       <section class="surface-card !p-0 overflow-hidden">
         {@render cardHead('wallet', t('platform.tenant.erapayTitle'))}
+    <div class="space-y-2 border-b border-[var(--border-subtle)] bg-[var(--surface-sunken)]/40 px-5 py-4">
+      <p class="text-[12px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayStepHelp')}</p>
+      <div class="grid gap-2 sm:grid-cols-2">
+        <input class="field-control" type="password" autocomplete="current-password" placeholder={t('platform.tenant.erapayPassword')} bind:value={eraPass} />
+        <input class="field-control font-mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder={t('platform.tenant.erapayTotp')} bind:value={eraCode} />
+      </div>
+    </div>
     <div class="flex gap-1 overflow-x-auto scroll-thin border-b border-[var(--border-subtle)] px-3" role="tablist">
       {#each ([['key', 'erapayKeyLabel'], ['webhook', 'erapayWebhookLabel']] as const) as [k, lbl] (k)}
         <button type="button" role="tab" aria-selected={eraSub === k} class="relative shrink-0 px-3.5 py-3 text-[12.5px] font-semibold {eraSub === k ? 'text-[var(--color-primary-600)]' : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary,inherit)]'}" onclick={() => (eraSub = k)}>
@@ -739,10 +746,6 @@
                 <input type="checkbox" class="mt-0.5" bind:checked={eraAgreed} />
                 <span>{t('platform.tenant.erapayAgree')}</span>
               </label>
-              <div class="grid gap-2 sm:grid-cols-2">
-                <input class="field-control" type="password" autocomplete="current-password" placeholder={t('platform.tenant.erapayPassword')} bind:value={eraPass} />
-                <input class="field-control font-mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder={t('platform.tenant.erapayTotp')} bind:value={eraCode} />
-              </div>
               <button type="button" class="btn btn-primary !text-[12.5px] disabled:opacity-60" disabled={!eraAgreed || !eraStepOk || eraKeyBusy} onclick={quickstartEra}>{eraKeyBusy ? t('platform.tenant.erapayBusy') : t('platform.tenant.erapayQuick')}</button>
             </div>
           {/if}
@@ -758,11 +761,6 @@
           {/if}
             <span class="block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">{t('platform.tenant.erapayKeyLabel')}</span>
             {#if eraKeyHint}<p class="text-[12.5px] font-semibold text-[var(--color-success-600)]"><i class="icon-circle-check me-1"></i>{t('platform.tenant.erapayKeySet')} ····{eraKeyHint}</p>{/if}
-            <p class="text-[12px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayStepHelp')}</p>
-            <div class="grid gap-2 sm:grid-cols-2">
-              <input class="field-control" type="password" autocomplete="current-password" placeholder={t('platform.tenant.erapayPassword')} bind:value={eraPass} />
-              <input class="field-control font-mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder={t('platform.tenant.erapayTotp')} bind:value={eraCode} />
-            </div>
             {#if needApprove}
               <div class="space-y-2 rounded-lg border border-[var(--border-subtle)] p-3">
                 <p class="text-[12px] font-semibold text-[var(--text-secondary)]">{t('platform.tenant.erapayFeesTitle')}</p>
@@ -796,7 +794,6 @@
                 <p class="text-[12px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayWebhookHelp')}</p>
                 {#if eraWhHint}<p class="text-[12.5px] font-semibold text-[var(--color-success-600)]"><i class="icon-circle-check me-1"></i>{t('platform.tenant.erapayWebhookSet')} ····{eraWhHint}</p>{/if}
                 <button type="button" class="btn !text-[12.5px] disabled:opacity-60" disabled={!eraStepOk || eraWhBusy} onclick={() => void autoWebhook()}>{eraWhBusy ? t('platform.tenant.erapayBusy') : eraWhHint ? t('platform.tenant.erapayWebhookAutoAgain') : t('platform.tenant.erapayWebhookAuto')}</button>
-                <p class="text-[11.5px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayStepHelp')}</p>
                 <details class="text-[12px]">
                   <summary class="cursor-pointer text-[var(--text-tertiary)]">{t('platform.tenant.erapayWebhookManual')}</summary>
                   <div class="mt-2 space-y-2">
