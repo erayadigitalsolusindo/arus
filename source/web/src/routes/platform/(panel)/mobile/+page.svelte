@@ -3,12 +3,13 @@
   import { API_URL } from '#lib/api/client.ts';
   import { platformApi, type ApkInfo, type MobileDeviceSummary } from '#lib/platform/api.ts';
   import DeviceList from '#lib/platform/DeviceList.svelte';
+  import PushNotify from '#lib/platform/PushNotify.svelte';
   import { t, formatDateTime } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
 
   const MAX_BYTES = 150 * 1024 * 1024;
 
-  let tab = $state<'apk' | 'devices'>('apk');
+  let tab = $state<'apk' | 'devices' | 'push'>('apk');
   let info = $state<ApkInfo | null>(null);
   let summary = $state<MobileDeviceSummary | null>(null);
   let minVersion = $state('');
@@ -99,13 +100,13 @@
   </div>
 
   <div role="tablist" class="flex gap-1 border-b border-[var(--border)]">
-    {#each [['apk', t('platform.mobile.tabApk')], ['devices', t('platform.mobile.tabDevices')]] as [k, label] (k)}
+    {#each [['apk', t('platform.mobile.tabApk')], ['devices', t('platform.mobile.tabDevices')], ['push', t('platform.mobile.tabPush')]] as [k, label] (k)}
       <button
         type="button"
         role="tab"
         aria-selected={tab === k}
         class="px-4 py-2.5 text-[13px] font-semibold -mb-px border-b-2 {tab === k ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-transparent text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}"
-        onclick={() => (tab = k as 'apk' | 'devices')}>{label}</button
+        onclick={() => (tab = k as 'apk' | 'devices' | 'push')}>{label}</button
       >
     {/each}
   </div>
@@ -185,6 +186,8 @@
         </div>
       {/if}
     </section>
+  {:else if tab === 'push'}
+    <PushNotify />
   {:else}
     <DeviceList />
   {/if}

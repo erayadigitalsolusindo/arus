@@ -660,12 +660,12 @@
       }
     }
   },
-  "pendingHoldTitle": "Tunda nota",
+  "pendingHoldTitle": "Tahan",
   "pendingLabel": "Keterangan (opsional)",
   "pendingLabelHint": "Nama pelanggan atau ciri-cirinya",
-  "pendingHold": "Tunda",
-  "pendingHoldTooltip": "Tunda nota",
-  "pendingListTooltip": "Nota pending",
+  "pendingHold": "Tahan",
+  "pendingHoldTooltip": "Tahan",
+  "pendingListTooltip": "Lanjut Antrian",
   "pendingFull": "Nota pending penuh (maks {max}). Buka atau hapus salah satu dulu.",
   "@pendingFull": {
     "placeholders": {
@@ -701,7 +701,7 @@
       }
     }
   },
-  "pendingTitle": "Nota pending ({count}/{max})",
+  "pendingTitle": "Lanjut Antrian ({count}/{max})",
   "@pendingTitle": {
     "placeholders": {
       "count": {
@@ -733,6 +733,65 @@
   "pendingDelete": "Hapus",
   "pendingDeleteAsk": "Hapus Pending {no}?",
   "@pendingDeleteAsk": {
+    "placeholders": {
+      "no": {
+        "type": "int"
+      }
+    }
+  },
+  "payEraWaitBg": "Tunggu bayar, lanjut antrean",
+  "payEraWaitBgHint": "Keranjang & QR ini diparkir di Nota Pending. Status bayar dicek otomatis saat layar kasir terbuka; bunyi saat lunas. Batas tunggu yang disarankan 10 menit.",
+  "pendingEraParked": "Pending {no}: menunggu pembayaran QRIS. Lanjut ke antrean berikutnya.",
+  "@pendingEraParked": {
+    "placeholders": {
+      "no": {
+        "type": "int"
+      }
+    }
+  },
+  "pendingEraWaiting": "Menunggu bayar {amount}",
+  "@pendingEraWaiting": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingEraLeft": "sisa {time}",
+  "@pendingEraLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingEraOver": "lewat 10 menit",
+  "pendingEraPaid": "LUNAS: buka nota ini, nota tersimpan otomatis",
+  "pendingEraDead": "QR gagal/kedaluwarsa: buka untuk membuat QR baru",
+  "pendingEraPaidToast": "{name} lunas: {amount}. Buka di Nota Pending untuk menyimpan.",
+  "@pendingEraPaidToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingEraCheck": "Cek bayar",
+  "pendingEraCheckFailed": "Gagal menghubungi server. Coba cek lagi.",
+  "pendingEraNotYet": "{label}: belum ada pembayaran masuk.",
+  "@pendingEraNotYet": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingEraLimit": "Batas tunggu bayar QRIS yang disarankan 10 menit sejak QR dibuat. Nota pending tidak dihapus otomatis: bila lewat dan belum lunas, hapus manual.",
+  "pendingEraDeleteAsk": "Pending {no} masih punya tagihan QRIS. Bila pelanggan sudah membayar, uangnya masuk tanpa nota. Hapus tetap?",
+  "@pendingEraDeleteAsk": {
     "placeholders": {
       "no": {
         "type": "int"

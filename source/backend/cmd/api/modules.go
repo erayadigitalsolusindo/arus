@@ -42,6 +42,7 @@ import (
 	"aciraba/internal/posshortcut"
 	"aciraba/internal/profile"
 	"aciraba/internal/purchasing"
+	"aciraba/internal/push"
 	"aciraba/internal/receivable"
 	reports_debt "aciraba/internal/reports/debt"
 	reports_purchases "aciraba/internal/reports/purchases"
@@ -160,6 +161,21 @@ func mountModules(r chi.Router, d appDeps) error {
 	}
 	eraSvc.WithProvisioningToken(d.Cfg.EraPayProvisionToken).WithKeyToken(d.Cfg.EraPayKeyToken)
 	platformHandler.ERAPay = eraSvc // rute platform sudah terpasang; handler membaca field ini saat request
+	// Push FCM: tanpa FCM_PROJECT_ID + FCM_SERVICE_ACCOUNT_FILE pendaftaran token tetap diterima tetapi tidak ada yang dikirim.
+	fcm, err := push.NewFCM(d.Cfg.FCMProjectID, d.Cfg.FCMServiceAccountFile)
+	if err != nil {
+		return err
+	}
+	var pushSender push.Sender
+	if fcm != nil {
+		pushSender = fcm
+	} else {
+		d.Log.Info("push FCM mati (FCM_PROJECT_ID / FCM_SERVICE_ACCOUNT_FILE belum diisi)")
+	}
+	pushSvc := push.NewService(d.Pool, pushSender, d.Log)
+	eraSvc.WithPaidNotifier(pushSvc)
+	platformHandler.Push = pushSvc
+	push.NewHandler(pushSvc, perms, tokens, d.Log).Routes(r)
 	salesSvc := sales.NewService(d.Pool, approvalSvc).WithShiftGuard(shift.Guard).WithPlanGuard(plan.ConsumeTx).WithPayVerifier(eraSvc)
 	salesH := sales.NewHandler(salesSvc, perms, tokens, d.Log).WithNotifier(liveHub.Notify)
 	live.NewHandler(live.NewService(d.Pool), liveHub, perms, tokens, d.Log).Routes(r)

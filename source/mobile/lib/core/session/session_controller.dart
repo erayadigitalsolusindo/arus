@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_client.dart';
 import '../api/api_error.dart';
 import '../config/server_url.dart';
+import '../push/push_registrar.dart';
 import '../update/device_identity.dart';
 import 'session_models.dart';
 import 'token_store.dart';
@@ -150,6 +151,9 @@ class SessionController extends Notifier<SessionState> {
   }
 
   Future<void> logout() async {
+    await PushRegistrar.instance.unregister(
+      _api,
+    ); // sesi masih berlaku: cabut token push perangkat ini
     await _api.offline();
     await _api.logout();
     state = const SessionSignedOut();

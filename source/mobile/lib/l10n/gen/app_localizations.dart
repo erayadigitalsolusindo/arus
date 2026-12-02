@@ -1885,7 +1885,7 @@ abstract class AppLocalizations {
   /// No description provided for @pendingHoldTitle.
   ///
   /// In id, this message translates to:
-  /// **'Tunda nota'**
+  /// **'Tahan'**
   String get pendingHoldTitle;
 
   /// No description provided for @pendingLabel.
@@ -1903,19 +1903,19 @@ abstract class AppLocalizations {
   /// No description provided for @pendingHold.
   ///
   /// In id, this message translates to:
-  /// **'Tunda'**
+  /// **'Tahan'**
   String get pendingHold;
 
   /// No description provided for @pendingHoldTooltip.
   ///
   /// In id, this message translates to:
-  /// **'Tunda nota'**
+  /// **'Tahan'**
   String get pendingHoldTooltip;
 
   /// No description provided for @pendingListTooltip.
   ///
   /// In id, this message translates to:
-  /// **'Nota pending'**
+  /// **'Lanjut Antrian'**
   String get pendingListTooltip;
 
   /// No description provided for @pendingFull.
@@ -1945,7 +1945,7 @@ abstract class AppLocalizations {
   /// No description provided for @pendingTitle.
   ///
   /// In id, this message translates to:
-  /// **'Nota pending ({count}/{max})'**
+  /// **'Lanjut Antrian ({count}/{max})'**
   String pendingTitle(int count, int max);
 
   /// No description provided for @pendingHint.
@@ -1983,6 +1983,90 @@ abstract class AppLocalizations {
   /// In id, this message translates to:
   /// **'Hapus Pending {no}?'**
   String pendingDeleteAsk(int no);
+
+  /// No description provided for @payEraWaitBg.
+  ///
+  /// In id, this message translates to:
+  /// **'Tunggu bayar, lanjut antrean'**
+  String get payEraWaitBg;
+
+  /// No description provided for @payEraWaitBgHint.
+  ///
+  /// In id, this message translates to:
+  /// **'Keranjang & QR ini diparkir di Nota Pending. Status bayar dicek otomatis saat layar kasir terbuka; bunyi saat lunas. Batas tunggu yang disarankan 10 menit.'**
+  String get payEraWaitBgHint;
+
+  /// No description provided for @pendingEraParked.
+  ///
+  /// In id, this message translates to:
+  /// **'Pending {no}: menunggu pembayaran QRIS. Lanjut ke antrean berikutnya.'**
+  String pendingEraParked(int no);
+
+  /// No description provided for @pendingEraWaiting.
+  ///
+  /// In id, this message translates to:
+  /// **'Menunggu bayar {amount}'**
+  String pendingEraWaiting(String amount);
+
+  /// No description provided for @pendingEraLeft.
+  ///
+  /// In id, this message translates to:
+  /// **'sisa {time}'**
+  String pendingEraLeft(String time);
+
+  /// No description provided for @pendingEraOver.
+  ///
+  /// In id, this message translates to:
+  /// **'lewat 10 menit'**
+  String get pendingEraOver;
+
+  /// No description provided for @pendingEraPaid.
+  ///
+  /// In id, this message translates to:
+  /// **'LUNAS: buka nota ini, nota tersimpan otomatis'**
+  String get pendingEraPaid;
+
+  /// No description provided for @pendingEraDead.
+  ///
+  /// In id, this message translates to:
+  /// **'QR gagal/kedaluwarsa: buka untuk membuat QR baru'**
+  String get pendingEraDead;
+
+  /// No description provided for @pendingEraPaidToast.
+  ///
+  /// In id, this message translates to:
+  /// **'{name} lunas: {amount}. Buka di Nota Pending untuk menyimpan.'**
+  String pendingEraPaidToast(String name, String amount);
+
+  /// No description provided for @pendingEraCheck.
+  ///
+  /// In id, this message translates to:
+  /// **'Cek bayar'**
+  String get pendingEraCheck;
+
+  /// No description provided for @pendingEraCheckFailed.
+  ///
+  /// In id, this message translates to:
+  /// **'Gagal menghubungi server. Coba cek lagi.'**
+  String get pendingEraCheckFailed;
+
+  /// No description provided for @pendingEraNotYet.
+  ///
+  /// In id, this message translates to:
+  /// **'{label}: belum ada pembayaran masuk.'**
+  String pendingEraNotYet(String label);
+
+  /// No description provided for @pendingEraLimit.
+  ///
+  /// In id, this message translates to:
+  /// **'Batas tunggu bayar QRIS yang disarankan 10 menit sejak QR dibuat. Nota pending tidak dihapus otomatis: bila lewat dan belum lunas, hapus manual.'**
+  String get pendingEraLimit;
+
+  /// No description provided for @pendingEraDeleteAsk.
+  ///
+  /// In id, this message translates to:
+  /// **'Pending {no} masih punya tagihan QRIS. Bila pelanggan sudah membayar, uangnya masuk tanpa nota. Hapus tetap?'**
+  String pendingEraDeleteAsk(int no);
 
   /// No description provided for @shortcutsEmpty.
   ///

@@ -3,6 +3,13 @@
 // harga & stok selalu dihitung ulang lewat quote saat nota dibuka dan dibayar.
 
 import { parseCart, type StoredCart } from './cart-store.ts';
+import type { EraPayCharge } from './erapay.ts';
+
+const ERA_STATUS = ['pending', 'succeeded', 'failed', 'expired', 'cancelled', 'unknown'];
+const parseEra = (v: unknown): EraPayCharge | undefined => {
+  const e = v as Record<string, unknown> | null;
+  return e && typeof e.id === 'string' && typeof e.amount === 'string' && typeof e.status === 'string' && ERA_STATUS.includes(e.status) ? (e as EraPayCharge) : undefined;
+};
 
 export type PendingNote = StoredCart & {
   id: string;
@@ -13,6 +20,8 @@ export type PendingNote = StoredCart & {
   label: string;
   /** Perkiraan total saat diparkir (string desimal) — hanya tampilan, bukan angka resmi. */
   total: string | null;
+  /** Tagihan QRISGate yang sedang ditunggu (kasir lanjut melayani antrean); status dipoll di latar belakang oleh layar kasir. */
+  era?: EraPayCharge;
 };
 
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -36,7 +45,7 @@ export function loadPending(key: string, now = Date.now()): PendingNote[] {
       if (now - d.at > MAX_AGE_MS || d.at > now + 60_000) continue;
       const cart = parseCart(d);
       if (!cart) continue;
-      out.push({ ...cart, id: d.id, no: d.no, at: d.at, label: typeof d.label === 'string' ? d.label.slice(0, MAX_LABEL) : '', total: typeof d.total === 'string' ? d.total : null });
+      out.push({ ...cart, id: d.id, no: d.no, at: d.at, label: typeof d.label === 'string' ? d.label.slice(0, MAX_LABEL) : '', total: typeof d.total === 'string' ? d.total : null, era: parseEra(d.era) });
     }
     return out.sort((a, b) => b.at - a.at).slice(0, MAX_PENDING);
   } catch {

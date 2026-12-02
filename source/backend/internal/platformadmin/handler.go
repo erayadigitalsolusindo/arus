@@ -54,6 +54,7 @@ type HandlerDeps struct {
 	Captcha      *httpx.Turnstile // nil = mati; berlaku untuk login platform (tanpa pengecualian)
 	Auth         *auth.Service    // pendaftaran tenant massal oleh operator
 	ERAPay       ERAPay           // pendaftaran tenant ke ERAPAY (opsional; nil = fitur nonaktif)
+	Push         Pusher           // notifikasi push ke ARUS Mobile (opsional; nil = fitur nonaktif)
 }
 
 type Handler struct {
@@ -120,6 +121,8 @@ func (h *Handler) Routes(r chi.Router) {
 			r.Post("/platform/tenants/{id}/erapay", h.ERAPayActivate)
 			r.Put("/platform/tenants/{id}/erapay/key", h.ERAPaySaveKey)
 			r.Put("/platform/tenants/{id}/erapay/partner", h.ERAPayPartner)
+			r.Put("/platform/tenants/{id}/erapay/webhook-secret", h.ERAPayWebhookSecret)
+			r.Delete("/platform/tenants/{id}/erapay/webhook-secret", h.ERAPayWebhookSecretDelete)
 			r.Post("/platform/tenants/{id}/erapay/key/issue", h.ERAPayIssueKey)
 			r.Post("/platform/tenants/{id}/erapay/quickstart", h.ERAPayQuickstart)
 			r.Get("/platform/tenants/{id}/deletion", h.GetDeleteSchedule)
@@ -153,7 +156,9 @@ func (h *Handler) Routes(r chi.Router) {
 			r.Get("/platform/mobile/devices", h.DeviceList)
 			r.Get("/platform/mobile/devices/summary", h.DeviceSummary)
 			r.Post("/platform/mobile/devices/{id}/revoke", h.DeviceRevoke)
+			r.Delete("/platform/mobile/devices/{id}", h.DeviceDelete)
 			r.Put("/platform/mobile/min-version", h.MinVersionSet)
+			r.Post("/platform/mobile/push", h.PushSend)
 
 			r.Get("/platform/ext/credentials", h.ExtListCredentials)
 			r.Post("/platform/ext/credentials", h.ExtCreateCredential)

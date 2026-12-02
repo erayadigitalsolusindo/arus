@@ -100,7 +100,22 @@
       error = errorMessage(err);
     }
   }
-  const outdated = (v: string) => !!summary?.latest && (!v || v.split('+')[0] !== summary.latest.split('+')[0]);
+  // Ambang "tidak aktif" yang bisa diatur admin; server memeriksa ulang dengan angka yang sama.
+  let staleDays = $state(30);
+  const days = $derived(Math.min(3650, Math.max(1, Math.floor(Number(staleDays)) || 30)));
+  const deletable = (d: MobileDevice) => !d.revoked_at && Date.now() - new Date(d.last_seen).getTime() > days * 86400000;
+  async function remove(d: MobileDevice) {
+    if (!confirm(t('platform.mobile.deleteConfirm'))) return;
+    error = notice = '';
+    try {
+      await platformApi.deleteMobileDevice(d.id, days);
+      notice = t('platform.mobile.deleted');
+      refresh();
+    } catch (err) {
+      error = errorMessage(err);
+    }
+  }
+  const outdated =(v: string) => !!summary?.latest && (!v || v.split('+')[0] !== summary.latest.split('+')[0]);
 
   onMount(refresh);
 </script>
@@ -159,6 +174,11 @@
       <p class="text-[12px] text-[var(--text-secondary)]"><i class="icon-filter me-1"></i>{t('platform.mobile.filterTenant', { name: pickedTenant.name })}</p>
     {/if}
 
+    <label class="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+      <span>{t('platform.mobile.staleDays')}</span>
+      <input type="number" min="1" max="3650" class="field-control !w-20" bind:value={staleDays} />
+    </label>
+
     <div class="overflow-x-auto">
       <table class="w-full text-[12.5px]">
         <thead>
@@ -196,6 +216,9 @@
               <td class="py-2 text-right whitespace-nowrap">
                 <span class="rounded px-1.5 text-[10.5px] mr-2 {d.revoked_at ? 'badge-danger' : 'badge-success'}">{d.revoked_at ? t('platform.mobile.statusRevoked') : t('platform.mobile.statusActive')}</span>
                 <button type="button" class="btn btn-outline !text-[12px]" onclick={() => toggleRevoke(d)}>{d.revoked_at ? t('platform.mobile.restore') : t('platform.mobile.revoke')}</button>
+                {#if deletable(d)}
+                  <button type="button" class="btn btn-outline !text-[12px] ml-1" onclick={() => remove(d)}>{t('platform.mobile.delete')}</button>
+                {/if}
               </td>
             </tr>
           {:else}

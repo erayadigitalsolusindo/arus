@@ -23,6 +23,8 @@ type ERAPay interface {
 	IssueKeyForTenant(ctx context.Context, tenant uuid.UUID, adminName string, fees *erapay.Fees) (erapay.Config, error)
 	ConfigForTenant(ctx context.Context, tenant uuid.UUID) (erapay.Config, error)
 	SetPartnerPaymentForTenant(ctx context.Context, tenant uuid.UUID, on bool) (erapay.Config, error)
+	SaveWebhookSecretForTenant(ctx context.Context, tenant uuid.UUID, secret string) (erapay.Config, error)
+	RemoveWebhookSecretForTenant(ctx context.Context, tenant uuid.UUID) error
 	EnableQRISGateForTenant(ctx context.Context, tenant uuid.UUID) error
 }
 
@@ -32,6 +34,8 @@ func (h *Handler) erapayFail(w http.ResponseWriter, r *http.Request, err error) 
 		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Tenant atau pemilik aktif tidak ditemukan.")
 	case errors.Is(err, erapay.ErrBadKey), errors.Is(err, erapay.ErrKeyInvalid):
 		httpx.Error(w, http.StatusUnprocessableEntity, "ERAPAY_KEY_INVALID", "API key ditolak EraPay (format salah, tidak dikenal, dicabut, atau kedaluwarsa).")
+	case errors.Is(err, erapay.ErrBadWebhookSecret):
+		httpx.ValidationError(w, map[string]string{"secret": "INVALID"})
 	case errors.Is(err, erapay.ErrKeyScope):
 		httpx.Error(w, http.StatusUnprocessableEntity, "ERAPAY_KEY_SCOPE", "API key harus punya izin payment:create dan payment:read.")
 	case errors.Is(err, erapay.ErrKeyEnvironment):
@@ -83,7 +87,72 @@ func (h *Handler) ERAPayStatus(w http.ResponseWriter, r *http.Request) {
 		h.erapayFail(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"active": st.Active, "merchant_status": st.MerchantStatus, "key_configured": cfg.Configured, "key_hint": cfg.KeyHint, "environment": cfg.Environment, "partner_payment": cfg.PartnerPayment})
+	httpx.JSON(w, http.StatusOK, map[string]any{"active": st.Active, "merchant_status": st.MerchantStatus, "key_configured": cfg.Configured, "key_hint": cfg.KeyHint, "environment": cfg.Environment, "partner_payment": cfg.PartnerPayment, "webhook_path": cfg.WebhookPath, "webhook_hint": cfg.WebhookHint})
+}
+
+// ERAPayWebhookSecret: PUT /platform/tenants/{id}/erapay/webhook-secret. Memasang rahasia `whsec_…` webhook EraPay→ARUS
+// (dibuat di EraPay saat endpoint webhook didaftarkan). Butuh verifikasi ulang password + TOTP, seperti memasang API key.
+func (h *Handler) ERAPayWebhookSecret(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Secret   string `json:"secret"`
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &in, 4<<10) {
+		return
+	}
+	a := actor(r)
+	if !h.stepUp(w, r, a, in.Password, in.Code) {
+		return
+	}
+	if h.ERAPay == nil {
+		h.erapayFail(w, r, erapay.ErrEcosystemNotConfigured)
+		return
+	}
+	cfg, err := h.ERAPay.SaveWebhookSecretForTenant(r.Context(), id, in.Secret)
+	if err != nil {
+		h.erapayFail(w, r, err)
+		return
+	}
+	if err := h.svc.recordERAPay(r.Context(), a, id, ActionERAPayWebhook, audit.ActionPlatformERAPayWebhook, map[string]any{"webhook_hint": cfg.WebhookHint, "removed": false}); err != nil {
+		h.Log.Error("audit erapay gagal", "err", err)
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"webhook_path": cfg.WebhookPath, "webhook_hint": cfg.WebhookHint})
+}
+
+// ERAPayWebhookSecretDelete: DELETE /platform/tenants/{id}/erapay/webhook-secret (body: password + TOTP).
+func (h *Handler) ERAPayWebhookSecretDelete(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &in, 2<<10) {
+		return
+	}
+	a := actor(r)
+	if !h.stepUp(w, r, a, in.Password, in.Code) {
+		return
+	}
+	if h.ERAPay == nil {
+		h.erapayFail(w, r, erapay.ErrEcosystemNotConfigured)
+		return
+	}
+	if err := h.ERAPay.RemoveWebhookSecretForTenant(r.Context(), id); err != nil {
+		h.erapayFail(w, r, err)
+		return
+	}
+	if err := h.svc.recordERAPay(r.Context(), a, id, ActionERAPayWebhook, audit.ActionPlatformERAPayWebhook, map[string]any{"removed": true}); err != nil {
+		h.Log.Error("audit erapay gagal", "err", err)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ERAPayPartner: PUT /platform/tenants/{id}/erapay/partner. Menyalakan tombol PARTNER PAYMENT di kasir tenant.

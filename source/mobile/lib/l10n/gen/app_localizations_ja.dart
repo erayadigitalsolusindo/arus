@@ -1073,6 +1073,62 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get payEraWaitBg => '入金を待って次の客へ';
+
+  @override
+  String get payEraWaitBgHint =>
+      'カートとこのQRは保留伝票に保管されます。レジ画面を開いている間は入金が自動で確認され、完了時に音が鳴ります。待機の目安は10分です。';
+
+  @override
+  String pendingEraParked(int no) {
+    return '保留 $no: QRIS入金待ちです。次のお客様に進めます。';
+  }
+
+  @override
+  String pendingEraWaiting(String amount) {
+    return '$amount の入金待ち';
+  }
+
+  @override
+  String pendingEraLeft(String time) {
+    return '残り $time';
+  }
+
+  @override
+  String get pendingEraOver => '10分超過';
+
+  @override
+  String get pendingEraPaid => '入金済み: この伝票を開くと自動で保存されます';
+
+  @override
+  String get pendingEraDead => 'QR失敗/期限切れ: 開いて新しいQRを作成してください';
+
+  @override
+  String pendingEraPaidToast(String name, String amount) {
+    return '$name 入金済み: $amount。保留伝票から開いて保存してください。';
+  }
+
+  @override
+  String get pendingEraCheck => '入金確認';
+
+  @override
+  String get pendingEraCheckFailed => 'サーバーに接続できません。もう一度確認してください。';
+
+  @override
+  String pendingEraNotYet(String label) {
+    return '$label: まだ入金がありません。';
+  }
+
+  @override
+  String get pendingEraLimit =>
+      'QRIS入金の待機目安はQR作成から10分です。保留伝票は自動削除されません。超過して未入金なら手動で削除してください。';
+
+  @override
+  String pendingEraDeleteAsk(int no) {
+    return '保留 $no にはQRIS請求が残っています。お客様が支払い済みの場合、伝票なしで入金されます。削除しますか?';
+  }
+
+  @override
   String get shortcutsEmpty => 'まだショートカットがありません。右のアイコンをタップして設定してください。';
 
   @override

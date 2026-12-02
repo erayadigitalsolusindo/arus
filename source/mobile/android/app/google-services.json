@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "343887003917",
+    "project_id": "aciraba-forums-1540136522966",
+    "storage_bucket": "aciraba-forums-1540136522966.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:343887003917:android:f80839f2d5b918a4d6b044",
+        "android_client_info": {
+          "package_name": "id.co.erayadigital.arus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcTs5p8NIdPiguuiLvPtmXsm90kJ0O-ck"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

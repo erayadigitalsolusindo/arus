@@ -2,7 +2,7 @@
   import Select from '#lib/components/Select.svelte';
   import { later } from '#lib/debounce.svelte.ts';
   import Modal from '#lib/components/Modal.svelte';
-  import { ApiError } from '#lib/api/client.ts';
+  import { ApiError, API_URL } from '#lib/api/client.ts';
   import { paymentMethods as api, type FeeBearer, type PaymentKind, type PaymentMethod, isWalletKind } from '#lib/catalog/api.ts';
   import { accounting, type Account } from '#lib/accounting/api.ts';
   import { can } from '#lib/auth/session.svelte.ts';
@@ -77,6 +77,48 @@
       eraKey = '';
       notice = t('catalog.paymentMethods.era.saved');
       await load();
+    } catch (err) {
+      eraError = errorMessage(err);
+    } finally {
+      eraBusy = false;
+    }
+  }
+  // Webhook EraPay -> ARUS: URL penerima untuk didaftarkan di EraPay + rahasia whsec_… yang ditempel di sini.
+  let whSecret = $state('');
+  let whCopied = $state(false);
+  const whUrl = $derived(era?.webhook_path ? `${API_URL || location.origin}${era.webhook_path}` : '');
+  async function whCopy() {
+    try {
+      await navigator.clipboard.writeText(whUrl);
+      whCopied = true;
+      setTimeout(() => (whCopied = false), 2000);
+    } catch {
+      /* clipboard tidak tersedia: URL tetap tampil untuk disalin manual */
+    }
+  }
+  async function whSave(e: SubmitEvent) {
+    e.preventDefault();
+    if (eraBusy || !whSecret.trim()) return;
+    eraBusy = true;
+    eraError = notice = '';
+    try {
+      era = await erapay.saveWebhookSecret(whSecret.trim());
+      whSecret = '';
+      notice = t('catalog.paymentMethods.era.whSaved');
+    } catch (err) {
+      eraError = errorMessage(err);
+    } finally {
+      eraBusy = false;
+    }
+  }
+  async function whRemove() {
+    if (eraBusy || !confirm(t('catalog.paymentMethods.era.whRemoveConfirm'))) return;
+    eraBusy = true;
+    eraError = notice = '';
+    try {
+      await erapay.removeWebhookSecret();
+      era = await erapay.config();
+      notice = t('catalog.paymentMethods.era.whRemoved');
     } catch (err) {
       eraError = errorMessage(err);
     } finally {
@@ -299,6 +341,32 @@
           </div>
         {/if}
       </form>
+      {#if era.configured && whUrl}
+        <div class="px-4 pb-4 pt-3 space-y-2 border-t border-[var(--border-subtle)]">
+          <span class={labelClass}>{t('catalog.paymentMethods.era.whLabel')}</span>
+          <p class="text-[12px] text-[var(--text-tertiary)]">{t('catalog.paymentMethods.era.whHelp')}</p>
+          <div class="flex flex-wrap items-stretch gap-2">
+            <input class="{inputClass} font-mono grow basis-72 !text-[12px]" readonly value={whUrl} onfocus={(e) => e.currentTarget.select()} aria-label={t('catalog.paymentMethods.era.whUrl')} />
+            <button type="button" class="btn !text-[12.5px] whitespace-nowrap" onclick={whCopy}>
+              <i class="icon-copy text-[14px]"></i>{whCopied ? t('catalog.paymentMethods.era.whCopied') : t('catalog.paymentMethods.era.whCopy')}
+            </button>
+          </div>
+          {#if era.webhook_hint}
+            <p class="text-[12.5px] font-semibold text-[var(--color-success-600)]"><i class="icon-circle-check me-1"></i>{t('catalog.paymentMethods.era.whSet')} ····{era.webhook_hint}</p>
+          {/if}
+          <form class="flex flex-wrap items-stretch gap-2" onsubmit={whSave}>
+            <input type="password" class="{inputClass} font-mono grow basis-72" bind:value={whSecret} placeholder={t('catalog.paymentMethods.era.whPlaceholder')} autocomplete="off" spellcheck="false" maxlength="200" aria-label={t('catalog.paymentMethods.era.whPlaceholder')} />
+            <button type="submit" class="btn btn-primary !text-[12.5px] whitespace-nowrap" disabled={eraBusy || !whSecret.trim()}>
+              <i class="icon-shield-check text-[14px]"></i>{eraBusy ? t('catalog.saving') : t('catalog.paymentMethods.era.whSave')}
+            </button>
+            {#if era.webhook_hint}
+              <button type="button" class="btn !text-[12.5px] whitespace-nowrap text-[var(--color-danger-600)]" onclick={whRemove} disabled={eraBusy}>
+                <i class="icon-trash-2 text-[14px]"></i>{t('catalog.paymentMethods.era.whRemove')}
+              </button>
+            {/if}
+          </form>
+        </div>
+      {/if}
     </section>
   {/if}
 

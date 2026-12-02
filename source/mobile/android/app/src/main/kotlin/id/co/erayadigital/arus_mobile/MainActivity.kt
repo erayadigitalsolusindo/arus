@@ -13,6 +13,21 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Saluran notifikasi push "QRIS lunas" (id sama dengan yang dikirim server FCM): prioritas tinggi agar muncul di layar.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = android.app.NotificationChannel("arus_payment", "Pembayaran QRIS", android.app.NotificationManager.IMPORTANCE_HIGH)
+            ch.description = "Pemberitahuan saat pembayaran QRIS pelanggan sudah lunas"
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            nm.createNotificationChannel(ch)
+            // Pemberitahuan dari Platform Admin: ALERT (penting) > WARNING > INFO.
+            nm.createNotificationChannel(android.app.NotificationChannel("arus_alert", "Peringatan (ALERT)", android.app.NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(android.app.NotificationChannel("arus_warning", "Peringatan", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(android.app.NotificationChannel("arus_info", "Informasi", android.app.NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // Pembaruan aplikasi: Dart mengunduh APK ke cache, sisi native hanya memberi info versi dan membuka pemasang sistem.

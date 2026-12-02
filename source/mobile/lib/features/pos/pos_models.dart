@@ -672,4 +672,22 @@ class EraCharge {
     qrValue: '${j['qr_value'] ?? ''}',
     payAmount: j['pay_amount'] == null ? null : dec(j['pay_amount']),
   );
+
+  /// Disimpan bersama nota pending (tunggu bayar QRISGate di latar belakang).
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'status': status,
+    'amount': decToApi(amount, scale: 2),
+    'qr_value': qrValue,
+    'pay_amount': payAmount == null ? null : decToApi(payAmount!, scale: 2),
+  };
+
+  /// Status terbaru dari server; QR dan nominal bayar lama dipertahankan bila jawaban tidak memuatnya.
+  EraCharge withLatest(EraCharge next) => EraCharge(
+    id: id,
+    status: next.status,
+    amount: amount,
+    qrValue: next.qrValue.isEmpty ? qrValue : next.qrValue,
+    payAmount: next.payAmount ?? payAmount,
+  );
 }

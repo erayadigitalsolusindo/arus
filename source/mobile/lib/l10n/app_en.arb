@@ -564,7 +564,7 @@
   "pendingLabelHint": "Customer name or a description",
   "pendingHold": "Hold",
   "pendingHoldTooltip": "Hold sale",
-  "pendingListTooltip": "Pending sales",
+  "pendingListTooltip": "Resume queue",
   "pendingFull": "Pending list is full (max {max}). Open or delete one first.",
   "@pendingFull": {
     "placeholders": {
@@ -600,7 +600,7 @@
       }
     }
   },
-  "pendingTitle": "Pending sales ({count}/{max})",
+  "pendingTitle": "Resume queue ({count}/{max})",
   "@pendingTitle": {
     "placeholders": {
       "count": {
@@ -632,6 +632,65 @@
   "pendingDelete": "Delete",
   "pendingDeleteAsk": "Delete Pending {no}?",
   "@pendingDeleteAsk": {
+    "placeholders": {
+      "no": {
+        "type": "int"
+      }
+    }
+  },
+  "payEraWaitBg": "Wait for payment, serve next",
+  "payEraWaitBgHint": "The cart & this QR are parked in Pending Receipts. Payment is checked automatically while the cashier screen is open; a sound plays when paid. Suggested wait limit: 10 minutes.",
+  "pendingEraParked": "Pending {no}: waiting for QRIS payment. Carry on with the next customer.",
+  "@pendingEraParked": {
+    "placeholders": {
+      "no": {
+        "type": "int"
+      }
+    }
+  },
+  "pendingEraWaiting": "Waiting for {amount}",
+  "@pendingEraWaiting": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingEraLeft": "{time} left",
+  "@pendingEraLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingEraOver": "over 10 min",
+  "pendingEraPaid": "PAID: open this receipt, it saves automatically",
+  "pendingEraDead": "QR failed/expired: open it to create a new QR",
+  "pendingEraPaidToast": "{name} paid: {amount}. Open it in Pending Receipts to save.",
+  "@pendingEraPaidToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingEraCheck": "Check payment",
+  "pendingEraCheckFailed": "Could not reach the server. Try checking again.",
+  "pendingEraNotYet": "{label}: no payment received yet.",
+  "@pendingEraNotYet": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingEraLimit": "Suggested QRIS wait limit is 10 minutes from QR creation. Pending receipts are never deleted automatically: if overdue and unpaid, delete manually.",
+  "pendingEraDeleteAsk": "Pending {no} still has a QRIS charge. If the customer already paid, the money arrives without a receipt. Delete anyway?",
+  "@pendingEraDeleteAsk": {
     "placeholders": {
       "no": {
         "type": "int"

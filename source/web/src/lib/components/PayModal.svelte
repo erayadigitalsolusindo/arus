@@ -25,8 +25,17 @@
     ondone,
     edit,
     member = null,
-    credit = null
+    credit = null,
+    onwait,
+    resume,
+    onsaved
   }: {
+    /** Nota sudah tersimpan di server (layar sukses tampil). */
+    onsaved?: () => void;
+    /** QRISGate: tunggu bayar di latar belakang — kasir parkir keranjang beserta tagihan ini lalu melayani antrean berikutnya. */
+    onwait?: (charge: EraPayCharge) => void;
+    /** Tagihan QRISGate dari nota pending yang dibuka lagi: dipakai ulang (tanpa membuat QR baru); bila sudah lunas nota langsung tersimpan. */
+    resume?: EraPayCharge;
     /** Total pratinjau (sen). Total resmi dihitung server; bila beda, server yang benar dan pembayaran divalidasi ulang. */
     total: bigint;
     /** Isi nota tanpa pembayaran. */
@@ -224,7 +233,7 @@
     try {
       eraAttempt += 1;
       const c = await erapay.create(dec(amountOf(eraM)), `${key}-q${eraAttempt}`);
-      eraCharge = c;
+      eraCharge = { ...c, started: Date.now() };
       fields[eraM.id].ref = c.id;
       eraQr = c.qr_value ? await (await import('qrcode')).toDataURL(c.qr_value, { margin: 1, width: 280 }) : '';
       eraPoll();
@@ -234,23 +243,45 @@
       eraBusy = false;
     }
   }
+  async function eraCheck() {
+    if (!eraCharge || submitting) return;
+    try {
+      const c = await erapay.get(eraCharge.id);
+      eraCharge = { ...eraCharge, ...c };
+      if (eraFinal(c.status)) {
+        clearInterval(eraTimer);
+        if (c.status === 'succeeded' && canSubmit) void submit(); // lunas -> nota tersimpan otomatis
+      }
+    } catch {
+      /* jaringan putus: coba lagi pada putaran berikutnya */
+    }
+  }
   function eraPoll() {
     clearInterval(eraTimer);
-    eraTimer = setInterval(async () => {
-      if (!eraCharge || submitting) return;
-      try {
-        const c = await erapay.get(eraCharge.id);
-        eraCharge = { ...eraCharge, ...c };
-        if (eraFinal(c.status)) {
-          clearInterval(eraTimer);
-          if (c.status === 'succeeded' && canSubmit) void submit(); // lunas -> nota tersimpan otomatis
-        }
-      } catch {
-        /* jaringan putus: coba lagi pada putaran berikutnya */
-      }
-    }, 3000);
+    eraTimer = setInterval(eraCheck, 3000);
   }
   $effect(() => () => clearInterval(eraTimer));
+  function eraWait() {
+    if (!eraCharge || !onwait) return;
+    clearInterval(eraTimer);
+    onwait($state.snapshot(eraCharge));
+  }
+  // Nota pending dibuka lagi: pasang tagihannya setelah metode & konfigurasi EraPay termuat, lalu cek langsung (bisa sudah lunas).
+  let resumed = false;
+  $effect(() => {
+    if (!resume || resumed || !methodsReady || !eraId) return;
+    resumed = true;
+    const r = resume;
+    void untrack(async () => {
+      await setMode('noncash');
+      await pick(eraId);
+      eraCharge = r;
+      fields[eraId].ref = r.id;
+      eraQr = r.qr_value && !eraFinal(r.status) ? await (await import('qrcode')).toDataURL(r.qr_value, { margin: 1, width: 280 }) : '';
+      await eraCheck();
+      if (eraCharge && !eraFinal(eraCharge.status)) eraPoll();
+    });
+  });
 
   const canSubmit = $derived(
     methodsReady && !submitting && !nonCashOver && !depositOver && (!eraPending || (eraCanForce && eraForce && eraForceApproverId !== '' && /^[0-9]{6}$/.test(eraForcePin))) &&
@@ -367,6 +398,7 @@
       submitting = false;
     }
     if (done) {
+      onsaved?.();
       const kinds = loadVoiceKinds();
       const spoken = entered.filter((m) => kinds.includes(m.kind)).reduce((s, m) => s + amountOf(m), 0n);
       if (spoken <= 0n || !speakPaid(centsToNumber(spoken))) payChime(); // tanpa suara ucapan: nada saja
@@ -577,6 +609,10 @@
                     <p class="text-[11.5px] text-[var(--text-tertiary)]">{t('pos.erapay.codeNote', { base: money(amountOf(m)) })}</p>
                   {/if}
                   <p class="text-[12px] text-[var(--text-tertiary)]">{t('pos.erapay.waiting')}</p>
+                  {#if onwait && eraCharge.pay_amount && !edit}
+                    <button type="button" class="btn btn-primary" onclick={eraWait}><i class="icon-clock me-1"></i>{t('pos.erapay.waitBg')}</button>
+                    <p class="text-[11.5px] text-[var(--text-tertiary)]">{t('pos.erapay.waitBgHint')}</p>
+                  {/if}
                   {#if eraCanForce && !eraForce}
                     <button type="button" class="btn btn-outline" onclick={() => void eraEnableForce()}>
                       <i class="icon-shield-alert me-1"></i>{t('pos.erapay.forceShow')}

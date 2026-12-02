@@ -10,6 +10,8 @@
   import { accessibleOutlets, refreshOutlets } from '#lib/outlets/store.svelte.ts';
   import { toCents, toMilli, centsToNumber, lineTotal } from '#lib/pos/money.ts';
   import { cartStorageKey, loadCart, saveCart, type CostEntry, type StoredCart, type StoredMember, type StoredSalesperson } from '#lib/pos/cart-store.ts';
+  import { erapay, eraFinal, type EraPayCharge } from '#lib/pos/erapay.ts';
+  import { payChime } from '#lib/pos/chime.ts';
   import { loadPending, savePending, nextPendingNo, pendingStorageKey, MAX_PENDING, MAX_LABEL, type PendingNote } from '#lib/pos/pending-store.ts';
   import MemberPicker from '#lib/components/MemberPicker.svelte';
   import MemberCover from '#lib/components/MemberCover.svelte';
@@ -181,10 +183,10 @@
     if (pendingKey) savePending(pendingKey, $state.snapshot(list));
   }
   /** Memarkir keranjang sekarang ke `list`; mengembalikan daftar baru + nomornya (null bila keranjang kosong). */
-  function parkInto(list: PendingNote[], label = ''): { list: PendingNote[]; no: number } | null {
+  function parkInto(list: PendingNote[], label = '', era?: EraPayCharge): { list: PendingNote[]; no: number } | null {
     if (!cart.length) return null;
     const no = nextPendingNo(list);
-    const n: PendingNote = { ...cartSnapshot(), id: crypto.randomUUID(), no, at: Date.now(), label: label.trim().slice(0, MAX_LABEL), total: fresh ? centsToNumber(grand).toFixed(2) : null };
+    const n: PendingNote = { ...cartSnapshot(), id: crypto.randomUUID(), no, at: Date.now(), label: label.trim().slice(0, MAX_LABEL), total: fresh ? centsToNumber(grand).toFixed(2) : null, ...(era ? { era } : {}) };
     return { list: [n, ...list], no };
   }
   let holdAsk = $state(false);
@@ -206,7 +208,9 @@
   }
   function openPending(n: PendingNote) {
     // Keranjang yang sedang berisi otomatis diparkir dulu (menggantikan slot nota yang dibuka).
-    const rest = pending.filter((p) => p.id !== n.id);
+    // Nota dengan tagihan QRISGate tetap di daftar sampai nota tersimpan, supaya tagihannya tidak hilang bila modal bayar ditutup.
+    const resumable = !!n.era && !editSale;
+    const rest = resumable ? pending : pending.filter((p) => p.id !== n.id);
     const parked = parkInto(rest);
     setPending(parked ? parked.list : rest);
     cart = n.lines.map((l) => ({ ...l, override: null, disc: null, discTotal: false }));
@@ -222,13 +226,96 @@
     pendingOpen = false;
     flash(parked ? t('pos.pendingOpenedSwapped', { no: n.no, saved: parked.no }) : t('pos.pendingOpened', { no: n.no }));
     searchEl?.focus();
+    if (resumable && n.era) {
+      resumeEra = { noteId: n.id, charge: n.era };
+      startPay();
+    }
   }
+  // ---------- Tunggu bayar QRISGate di latar belakang ----------
+  // QRISGate tidak punya webhook: keranjang + tagihannya diparkir, lalu status tagihan dicek berkala selama nota pending masih ada.
+  let resumeEra = $state<{ noteId: string; charge: EraPayCharge } | undefined>();
+  function waitEra(c: EraPayCharge) {
+    const base = resumeEra ? pending.filter((p) => p.id !== resumeEra!.noteId) : pending; // dibuka dari pending lalu ditunggu lagi: ganti, bukan gandakan
+    if (base.length >= MAX_PENDING) return flash(t('pos.pendingFull', { max: MAX_PENDING }));
+    const r = parkInto(base, member?.name ?? '', c);
+    if (!r) return;
+    setPending(r.list);
+    resumeEra = undefined;
+    paying = false;
+    resetCart();
+    eraFlash(t('pos.erapay.bgParked', { no: r.no }));
+  }
+  // Notifikasi QRIS tampil di atas layar (tidak menutupi tombol/tabel di bawah).
+  let eraToast = $state('');
+  let eraToastTimer: ReturnType<typeof setTimeout>;
+  function eraFlash(msg: string) {
+    eraToast = msg;
+    clearTimeout(eraToastTimer);
+    eraToastTimer = setTimeout(() => (eraToast = ''), 6000);
+  }
+  /** Batas tunggu bayar yang disarankan; hanya penanda di daftar, nota pending tidak pernah dihapus otomatis (kasir yang memutuskan). */
+  const ERA_WAIT_MS = 10 * 60_000;
+  const eraDeadline = (n: PendingNote) => (n.era?.started ?? n.at) + ERA_WAIT_MS;
+  let nowMs = $state(Date.now()); // hitung mundur di daftar pending
+  $effect(() => {
+    if (!pendingOpen) return;
+    nowMs = Date.now();
+    const id = setInterval(() => (nowMs = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+  const eraLeft = (n: PendingNote) => {
+    const s = Math.max(0, Math.ceil((eraDeadline(n) - nowMs) / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  let eraChecking = $state<string[]>([]); // id nota yang sedang dicek
+  async function checkEra(n: PendingNote, manual = false) {
+    if (!n.era || eraFinal(n.era.status) || eraChecking.includes(n.id)) return;
+    eraChecking = [...eraChecking, n.id];
+    try {
+      let c: EraPayCharge;
+      try {
+        c = await erapay.get(n.era.id);
+      } catch {
+        if (manual) eraFlash(t('pos.erapay.bgCheckFailed'));
+        return; // jaringan putus: status tidak diketahui, jangan dihapus; dicek lagi nanti
+      }
+      const no = n.label || t('pos.pendingNo', { no: n.no });
+      if (c.status === n.era.status) {
+        if (manual) eraFlash(t('pos.erapay.bgNotYet', { no }));
+        return;
+      }
+      setPending(pending.map((p) => (p.id === n.id && p.era ? { ...p, era: { ...p.era, ...c } } : p)));
+      if (c.status === 'succeeded') {
+        payChime();
+        eraFlash(t('pos.erapay.bgPaidToast', { no, amount: formatCurrency(Number(c.pay_amount ?? c.amount), 'IDR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }));
+      }
+    } finally {
+      eraChecking = eraChecking.filter((x) => x !== n.id);
+    }
+  }
+  let eraPolling = false;
+  $effect(() => {
+    if (!pending.some((p) => p.era && !eraFinal(p.era.status))) return;
+    const id = setInterval(async () => {
+      if (eraPolling) return;
+      eraPolling = true;
+      try {
+        for (const n of pending) {
+          if (paying && resumeEra?.noteId === n.id) continue; // yang sedang dibayar di modal dipoll modalnya sendiri
+          await checkEra(n);
+        }
+      } finally {
+        eraPolling = false;
+      }
+    }, 4000);
+    return () => clearInterval(id);
+  });
   function renamePending(n: PendingNote, label: string) {
     const v = label.trim().slice(0, MAX_LABEL);
     if (v !== n.label) setPending(pending.map((p) => (p.id === n.id ? { ...p, label: v } : p)));
   }
   function deletePending(n: PendingNote) {
-    if (!confirm(t('pos.pendingDeleteAsk', { no: n.no }))) return;
+    if (!confirm(n.era && n.era.status !== 'failed' && n.era.status !== 'cancelled' ? t('pos.erapay.bgDeleteAsk', { no: n.no }) : t('pos.pendingDeleteAsk', { no: n.no }))) return;
     setPending(pending.filter((p) => p.id !== n.id));
   }
 
@@ -1911,7 +1998,7 @@
 {/if}
 
 {#if paying}
-  <PayModal total={grand} edit={editSale ? { id: editSale.id, reason: editReason.trim() } : undefined} build={() => buildSale(true, true)} lineName={(i) => cart[i]?.name ?? ''} onclose={() => (paying = false)} ondone={saleDone} member={quote?.member ?? null} credit={quote?.credit ?? null} />
+  <PayModal total={grand} edit={editSale ? { id: editSale.id, reason: editReason.trim() } : undefined} build={() => buildSale(true, true)} lineName={(i) => cart[i]?.name ?? ''} onclose={() => ((paying = false), (resumeEra = undefined))} ondone={saleDone} onwait={waitEra} resume={resumeEra?.charge} onsaved={() => { if (resumeEra) setPending(pending.filter((p) => p.id !== resumeEra!.noteId)); resumeEra = undefined; }} member={quote?.member ?? null} credit={quote?.credit ?? null} />
 {/if}
 
 {#if costsOpen}
@@ -2075,6 +2162,10 @@
   </Modal>
 {/if}
 
+{#if eraToast}
+  <div role="status" aria-live="polite" class="fixed top-16 left-1/2 -translate-x-1/2 z-[200] max-w-[92vw] px-4 py-2 rounded-md text-[13px] text-white bg-[var(--color-success-600)] shadow-[var(--shadow-lg)]">{eraToast}</div>
+{/if}
+
 {#if toast}
   <div role="status" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[200] px-4 py-2 rounded-md text-[13px] text-white bg-[var(--color-danger-600)] shadow-[var(--shadow-lg)]">{toast}</div>
 {/if}
@@ -2105,6 +2196,9 @@
       <p class="py-8 text-center text-[13px] text-[var(--text-tertiary)]">{t('pos.pendingEmpty')}</p>
     {:else}
       <p class="mb-3 text-[12px] text-[var(--text-tertiary)]">{t('pos.pendingHint')}</p>
+      {#if pending.some((p) => p.era)}
+        <p class="mb-3 rounded border border-[var(--color-warning-500)]/40 px-3 py-2 text-[12px] text-[var(--color-warning-600)]"><i class="icon-clock me-1"></i>{t('pos.erapay.bgLimit')}</p>
+      {/if}
       <ul class="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
         {#each pending as n (n.id)}
           <li class="flex items-center gap-3 p-3">
@@ -2116,6 +2210,13 @@
                 {#if n.label}{t('pos.pendingNo', { no: n.no })} · {/if}{t('pos.pendingLines', { count: n.lines.length })} · {n.member ? n.member.name : t('pos.customerGeneral')}
               </div>
               <div class="text-[11.5px] text-[var(--text-tertiary)] truncate">{n.lines.slice(0, 3).map((l) => l.name).join(', ')}{n.lines.length > 3 ? ', …' : ''}</div>
+              {#if n.era}
+                {@const e = n.era}
+                <div class="text-[11.5px] font-semibold {e.status === 'succeeded' ? 'text-[var(--color-success-600)]' : eraFinal(e.status) ? 'text-[var(--color-danger-600)]' : 'text-[var(--color-warning-600)]'}">
+                  <i class="icon-qr-code me-1"></i>{e.status === 'succeeded' ? t('pos.erapay.bgPaid') : eraFinal(e.status) ? t('pos.erapay.bgDead') : t('pos.erapay.bgWaiting', { amount: formatCurrency(Number(e.pay_amount ?? e.amount), 'IDR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}
+                  {#if !eraFinal(e.status)}<span class="tabular-nums"> · {nowMs < eraDeadline(n) ? t('pos.erapay.bgLeft', { time: eraLeft(n) }) : t('pos.erapay.bgOver')}</span>{/if}
+                </div>
+              {/if}
             </div>
             <input
               class="w-32 sm:w-44 text-[12px] h-8 shrink-0 rounded border border-[var(--border-default)] bg-[var(--surface-base)] px-2"
@@ -2127,6 +2228,11 @@
               onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             />
             {#if n.total}<span class="shrink-0 font-bold tabular-nums text-[13px]">{formatCurrency(Number(n.total), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>{/if}
+            {#if n.era && !eraFinal(n.era.status)}
+              <button type="button" class="btn btn-outline btn-sm" disabled={eraChecking.includes(n.id)} onclick={() => void checkEra(n, true)}>
+                <i class="icon-refresh-cw me-1"></i>{eraChecking.includes(n.id) ? t('pos.erapay.bgChecking') : t('pos.erapay.bgCheck')}
+              </button>
+            {/if}
             <button type="button" class="btn btn-primary btn-sm" onclick={() => openPending(n)}>{t('pos.pendingOpen')}</button>
             <button type="button" class="header-icon-btn" aria-label={t('pos.pendingDelete')} title={t('pos.pendingDelete')} onclick={() => deletePending(n)}><i class="icon-trash-2 text-[15px]"></i></button>
           </li>

@@ -192,6 +192,9 @@ export type MobileDevice = {
 export type MobileDeviceFilter = { tenant_id?: string; q?: string; status?: string; seen?: string; version?: string };
 export type MobileDevicePage = { items: MobileDevice[]; next_at?: string; next_id?: string };
 export type MobileVersionCount = { app_version: string; devices: number; tenants: number; last_seen: string };
+export type PushSeverity = 'alert' | 'warning' | 'info';
+export type PushSendInput = { severity: PushSeverity; title: string; body: string; tenant_ids?: string[]; user_ids?: string[] };
+export type PushSendResult = { targets: number; sent: number; failed: number };
 export type MobileDeviceSummary = { versions: MobileVersionCount[]; latest: string; min_version: string };
 
 export type QAStatus = 'pass' | 'fail' | 'skip';
@@ -334,7 +337,9 @@ export const platformApi = {
   },
   mobileDeviceSummary: (tenantId: string) => papi<MobileDeviceSummary>(`/platform/mobile/devices/summary${tenantId ? `?tenant_id=${tenantId}` : ''}`),
   revokeMobileDevice: (id: string, revoked: boolean) => papi<void>(`/platform/mobile/devices/${id}/revoke`, { method: 'POST', body: json({ revoked }) }),
+  deleteMobileDevice: (id: string, days: number) => papi<void>(`/platform/mobile/devices/${id}?days=${days}`, { method: 'DELETE' }),
   setMobileMinVersion: (version: string) => papi<void>('/platform/mobile/min-version', { method: 'PUT', body: json({ version }) }),
+  sendPush: (input: PushSendInput) => papi<PushSendResult>('/platform/mobile/push', { method: 'POST', body: json(input) }),
   deleteApk: () => papi<void>('/platform/mobile/apk', { method: 'DELETE' }),
   tenants: (q: string, limit: number, offset: number, f: TenantFilter = {}) =>
     papi<TenantPage>(`/platform/tenants?${new URLSearchParams({ q, limit: String(limit), offset: String(offset), ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) })}`),
@@ -363,7 +368,9 @@ export const platformApi = {
   cancelDelete: (id: string) => papi<void>(`/platform/tenants/${id}/deletion`, { method: 'DELETE' }),
   /** Hapus permanen sekarang (hanya bila jatuh tempo); `confirmName` harus sama persis dengan nama tenant. */
   purgeTenant: (id: string, confirmName: string) => papi<{ deleted: boolean }>(`/platform/tenants/${id}/purge`, { method: 'POST', body: json({ confirm_name: confirmName }) }),
-  erapayStatus: (id: string) => papi<{ active: boolean; merchant_status?: string; key_configured: boolean; key_hint: string; environment: string; partner_payment?: boolean }>(`/platform/tenants/${id}/erapay`),
+  erapayStatus: (id: string) => papi<{ active: boolean; merchant_status?: string; key_configured: boolean; key_hint: string; environment: string; partner_payment?: boolean; webhook_path?: string; webhook_hint?: string }>(`/platform/tenants/${id}/erapay`),
+  erapayWebhookSave: (id: string, secret: string, password: string, code: string) => papi<{ webhook_path: string; webhook_hint: string }>(`/platform/tenants/${id}/erapay/webhook-secret`, { method: 'PUT', body: json({ secret, password, code }) }),
+  erapayWebhookRemove: (id: string, password: string, code: string) => papi<void>(`/platform/tenants/${id}/erapay/webhook-secret`, { method: 'DELETE', body: json({ password, code }) }),
   erapayPartner: (id: string, enabled: boolean) => papi<{ partner_payment: boolean }>(`/platform/tenants/${id}/erapay/partner`, { method: 'PUT', body: json({ enabled }) }),
   erapayActivate: (id: string) => papi<{ active: boolean }>(`/platform/tenants/${id}/erapay`, { method: 'POST', body: json({ owner_agreed: true }) }),
   erapaySaveKey: (id: string, apiKey: string, password: string, code: string) => papi<{ key_configured: boolean; key_hint: string }>(`/platform/tenants/${id}/erapay/key`, { method: 'PUT', body: json({ api_key: apiKey, password, code }) }),

@@ -2,6 +2,7 @@ package erapay
 
 import (
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -49,7 +50,11 @@ func (h *Handler) Routes(r chi.Router) {
 		pm := authz.Require("payment_methods", authz.ActUpdate)
 		r.With(pm).Put("/key", h.saveKey)
 		r.With(pm).Delete("/key", h.removeKey)
+		r.With(pm).Put("/webhook-secret", h.saveWebhookSecret)
+		r.With(pm).Delete("/webhook-secret", h.removeWebhookSecret)
 	})
+	// Publik (tanpa JWT): keamanannya tanda tangan HMAC dengan rahasia tenant pada URL.
+	r.Post("/webhooks/erapay/{tenant}", h.webhook)
 }
 
 func actor(r *http.Request) authz.Actor {
@@ -76,6 +81,12 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusUnprocessableEntity, "ERAPAY_REJECTED", "EraPay menolak tagihan QRIS ini.")
 	case errors.Is(err, ErrBadKey):
 		httpx.ValidationError(w, map[string]string{"api_key": "INVALID"})
+	case errors.Is(err, ErrBadWebhookSecret):
+		httpx.ValidationError(w, map[string]string{"secret": "INVALID"})
+	case errors.Is(err, ErrWebhookSignature):
+		httpx.Error(w, http.StatusUnauthorized, "INVALID_SIGNATURE", "Tanda tangan webhook tidak valid.")
+	case errors.Is(err, ErrWebhookPayload):
+		httpx.Error(w, http.StatusBadRequest, "INVALID_PAYLOAD", "Isi webhook tidak dapat dipakai.")
 	case errors.Is(err, ErrKeyInvalid):
 		httpx.Error(w, http.StatusUnprocessableEntity, "ERAPAY_KEY_INVALID", "API key ditolak EraPay (tidak dikenal, dicabut, atau kedaluwarsa).")
 	case errors.Is(err, ErrKeyScope):
@@ -210,6 +221,49 @@ func (h *Handler) saveKey(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) removeKey(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.RemoveKey(r.Context(), actor(r)); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) saveWebhookSecret(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Secret string `json:"secret"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &in, 4<<10) {
+		return
+	}
+	cfg, err := h.svc.SaveWebhookSecret(r.Context(), actor(r), in.Secret)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, cfg)
+}
+
+func (h *Handler) removeWebhookSecret(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.RemoveWebhookSecret(r.Context(), actor(r)); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// webhook menerima pengiriman EraPay. 2xx = diterima (juga untuk duplikat); 401 signature salah; 404 charge belum dikenal
+// (EraPay mencoba lagi); 5xx galat sementara (EraPay mencoba lagi).
+func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
+	tenant, err := uuid.Parse(chi.URLParam(r, "tenant"))
+	if err != nil {
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Data tidak ditemukan.")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil {
+		httpx.Error(w, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Isi webhook terlalu besar.")
+		return
+	}
+	if err := h.svc.ReceiveWebhook(r.Context(), tenant, r.Header.Get("X-EraPay-Signature"), body); err != nil {
 		h.fail(w, r, err)
 		return
 	}

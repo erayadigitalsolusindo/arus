@@ -74,6 +74,34 @@ func TestPerangkatMobile(t *testing.T) {
 		t.Fatal("versi lama seharusnya tak cocok")
 	}
 
+	// hapus: hanya yang tidak dicabut dan tidak aktif > N hari
+	del := func() error {
+		return e.app.QueryRow(ctx, `SELECT tenant_id FROM platform_device_delete($1, $2, 30)`, a.ID, list.Items[0].ID).Scan(new(uuid.UUID))
+	}
+	if err := del(); err == nil {
+		t.Fatal("perangkat yang baru aktif tidak boleh terhapus")
+	}
+	if _, err := e.admin.Exec(ctx, `UPDATE app_devices SET last_seen = now() - interval '40 days' WHERE tenant_id = $1`, f.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.admin.Exec(ctx, `UPDATE app_devices SET revoked_at = now() WHERE tenant_id = $1`, f.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := del(); err == nil {
+		t.Fatal("perangkat dicabut tidak boleh terhapus")
+	}
+	if _, err := e.admin.Exec(ctx, `UPDATE app_devices SET revoked_at = NULL WHERE tenant_id = $1`, f.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := del(); err != nil {
+		t.Fatalf("hapus perangkat lama: %v", err)
+	}
+	touch("1.0.1+2") // muncul lagi saat login berikutnya
+	list, err = e.svc.ListDevices(ctx, a, DeviceFilter{Tenant: &tid}, nil, nil)
+	if err != nil || len(list.Items) != 1 {
+		t.Fatalf("setelah hapus + touch: %+v err=%v", list, err)
+	}
+
 	var got uuid.UUID
 	if err := e.app.QueryRow(ctx, `SELECT tenant_id FROM platform_device_revoke($1, $2, true)`, a.ID, list.Items[0].ID).Scan(&got); err != nil || got != f.ID {
 		t.Fatalf("revoke tenant=%v err=%v", got, err)

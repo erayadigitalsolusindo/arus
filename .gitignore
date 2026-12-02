@@ -31,3 +31,6 @@ source/apk-uploader/dist/
 
 # hasil tangkapan tutorial (dibuat ulang oleh tools/tutorial)
 tutorial_out/
+
+# Kunci layanan Firebase (rahasia): jangan di-commit
+*-firebase-adminsdk-*.json

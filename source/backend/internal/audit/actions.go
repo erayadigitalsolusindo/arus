@@ -37,16 +37,17 @@ const (
 const (
 	EntityTenant = "tenant"
 
-	ActionPlatformImpersonate  = "platform.impersonate"
-	ActionPlatformTenantStatus = "platform.tenant_status"
-	ActionPlatformEditWindow   = "platform.tenant_edit_window" // batas hari edit/batal nota (diatur operator platform)
-	ActionPlatformTenantRename = "platform.tenant_rename"      // nama/kode (slug) tenant diganti operator platform
-	ActionPlatformTenantPlan   = "platform.tenant_plan"        // paket langganan tenant dipasang/diubah manual oleh operator platform
-	ActionPlatformERAPay       = "platform.erapay_activate"    // tenant didaftarkan ke ERAPAY oleh operator platform
-	ActionPlatformERAPayKey    = "platform.erapay_key"         // API key ERAPAY tenant dipasang oleh operator platform
-	ActionPlatformERAPayPartner = "platform.erapay_partner" // PARTNER PAYMENT (checkout hosted) tenant dinyalakan/dimatikan operator platform
-	ActionPlatformOutletGeo    = "platform.outlet_location"    // koordinat outlet diisi/diubah operator platform
-	ActionPlatformUserEmail    = "platform.user_email"         // email login pengguna tenant diganti operator platform
+	ActionPlatformImpersonate   = "platform.impersonate"
+	ActionPlatformTenantStatus  = "platform.tenant_status"
+	ActionPlatformEditWindow    = "platform.tenant_edit_window" // batas hari edit/batal nota (diatur operator platform)
+	ActionPlatformTenantRename  = "platform.tenant_rename"      // nama/kode (slug) tenant diganti operator platform
+	ActionPlatformTenantPlan    = "platform.tenant_plan"        // paket langganan tenant dipasang/diubah manual oleh operator platform
+	ActionPlatformERAPay        = "platform.erapay_activate"    // tenant didaftarkan ke ERAPAY oleh operator platform
+	ActionPlatformERAPayKey     = "platform.erapay_key"         // API key ERAPAY tenant dipasang oleh operator platform
+	ActionPlatformERAPayPartner = "platform.erapay_partner"     // PARTNER PAYMENT (checkout hosted) tenant dinyalakan/dimatikan operator platform
+	ActionPlatformERAPayWebhook = "platform.erapay_webhook"     // rahasia webhook EraPay→ARUS tenant dipasang/dihapus operator platform
+	ActionPlatformOutletGeo     = "platform.outlet_location"    // koordinat outlet diisi/diubah operator platform
+	ActionPlatformUserEmail     = "platform.user_email"         // email login pengguna tenant diganti operator platform
 )
 
 // Master pendukung katalog (Fase 3.1). Aksi `<entitas>.active` = arsip/aktifkan kembali.

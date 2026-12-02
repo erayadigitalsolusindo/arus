@@ -58,6 +58,10 @@ type Config struct {
 	EraPayProvisionToken string // shared server-to-server secret; never sent to the browser
 	EraPayKeyToken       string // secret TERPISAH untuk meminta ERAPAY menerbitkan API key tenant; kosong = fitur mati
 
+	// Push notifikasi FCM (HTTP v1): ID project Firebase + path file kunci layanan (RAHASIA, di luar repo). Kosong = push mati.
+	FCMProjectID          string
+	FCMServiceAccountFile string
+
 	// EraPayReconcile: penjadwal rekonsiliasi nota yang disimpan paksa (erapay_pending) ke EraPay.
 	// Bawaan: nyala di luar development (di dev mati agar API yang dijalankan ulang tidak menulis ke data pengguna tanpa diminta).
 	EraPayReconcile bool
@@ -89,29 +93,31 @@ func Load() (Config, error) {
 	_ = godotenv.Load()
 
 	c := Config{
-		Env:                  getenv("APP_ENV", "development"),
-		HTTPAddr:             getenv("HTTP_ADDR", ":8080"),
-		DatabaseURL:          os.Getenv("DATABASE_URL"),
-		OwnerDatabaseURL:     os.Getenv("MIGRATE_DATABASE_URL"),
-		RedisURL:             os.Getenv("REDIS_URL"),
-		JWTSecret:            os.Getenv("JWT_SECRET"),
-		TrustProxy:           os.Getenv("TRUST_PROXY") == "true",
-		UploadDir:            getenv("UPLOAD_DIR", "./data/uploads"),
-		PlatformSetupToken:   os.Getenv("PLATFORM_SETUP_TOKEN"),
-		APIBaseURL:           strings.TrimRight(getenv("API_BASE_URL", "http://localhost:8080"), "/"),
-		AIPlatformKey:        strings.TrimSpace(os.Getenv("AI_PLATFORM_KEY")),
-		AIFreeDailyLimit:     10,
-		AIHistoryKey:         strings.TrimSpace(os.Getenv("AI_HISTORY_KEY")),
-		EraPayBaseURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("ERAPAY_BASE_URL")), "/"),
-		EraPayProvisionToken: strings.TrimSpace(os.Getenv("ERAPAY_ARUS_PROVISION_TOKEN")),
-		TurnstileSecret:      strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY")),
-		EraPayKeyToken:       strings.TrimSpace(os.Getenv("ERAPAY_ARUS_KEY_TOKEN")),
-		EraPayPlatformKey:    strings.TrimSpace(os.Getenv("ERAPAY_PLATFORM_API_KEY")),
-		AppBaseURL:           strings.TrimRight(getenv("APP_BASE_URL", "http://localhost:5173"), "/"),
-		SMTPHost:             os.Getenv("SMTP_HOST"),
-		SMTPUser:             os.Getenv("SMTP_USER"),
-		SMTPPass:             os.Getenv("SMTP_PASS"),
-		SMTPFrom:             getenv("SMTP_FROM", "ACIRABA <noreply@localhost>"),
+		Env:                   getenv("APP_ENV", "development"),
+		HTTPAddr:              getenv("HTTP_ADDR", ":8080"),
+		DatabaseURL:           os.Getenv("DATABASE_URL"),
+		OwnerDatabaseURL:      os.Getenv("MIGRATE_DATABASE_URL"),
+		RedisURL:              os.Getenv("REDIS_URL"),
+		JWTSecret:             os.Getenv("JWT_SECRET"),
+		TrustProxy:            os.Getenv("TRUST_PROXY") == "true",
+		UploadDir:             getenv("UPLOAD_DIR", "./data/uploads"),
+		PlatformSetupToken:    os.Getenv("PLATFORM_SETUP_TOKEN"),
+		APIBaseURL:            strings.TrimRight(getenv("API_BASE_URL", "http://localhost:8080"), "/"),
+		AIPlatformKey:         strings.TrimSpace(os.Getenv("AI_PLATFORM_KEY")),
+		AIFreeDailyLimit:      10,
+		AIHistoryKey:          strings.TrimSpace(os.Getenv("AI_HISTORY_KEY")),
+		EraPayBaseURL:         strings.TrimRight(strings.TrimSpace(os.Getenv("ERAPAY_BASE_URL")), "/"),
+		EraPayProvisionToken:  strings.TrimSpace(os.Getenv("ERAPAY_ARUS_PROVISION_TOKEN")),
+		TurnstileSecret:       strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY")),
+		EraPayKeyToken:        strings.TrimSpace(os.Getenv("ERAPAY_ARUS_KEY_TOKEN")),
+		FCMProjectID:          strings.TrimSpace(os.Getenv("FCM_PROJECT_ID")),
+		FCMServiceAccountFile: strings.TrimSpace(os.Getenv("FCM_SERVICE_ACCOUNT_FILE")),
+		EraPayPlatformKey:     strings.TrimSpace(os.Getenv("ERAPAY_PLATFORM_API_KEY")),
+		AppBaseURL:            strings.TrimRight(getenv("APP_BASE_URL", "http://localhost:5173"), "/"),
+		SMTPHost:              os.Getenv("SMTP_HOST"),
+		SMTPUser:              os.Getenv("SMTP_USER"),
+		SMTPPass:              os.Getenv("SMTP_PASS"),
+		SMTPFrom:              getenv("SMTP_FROM", "ACIRABA <noreply@localhost>"),
 	}
 	for _, id := range strings.Split(os.Getenv("GOOGLE_CLIENT_IDS"), ",") {
 		if id = strings.TrimSpace(id); id != "" {

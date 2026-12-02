@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -23,6 +24,7 @@ import (
 const (
 	ActionDeviceRevoke     = "platform.device_revoke"
 	ActionDeviceRestore    = "platform.device_restore"
+	ActionDeviceDelete     = "platform.device_delete"
 	ActionMobileMinVersion = "platform.mobile_min_version"
 	devicePage             = 50
 )
@@ -223,6 +225,31 @@ func (h *Handler) DeviceRevoke(w http.ResponseWriter, r *http.Request) {
 		action = ActionDeviceRevoke
 	}
 	h.svc.record(r.Context(), a, action, tid, tname, map[string]any{"device_id": devID})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// DeviceDelete: DELETE /platform/mobile/devices/{id}?days=30 — hanya perangkat tidak dicabut yang tidak aktif > days hari.
+func (h *Handler) DeviceDelete(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	days, derr := strconv.Atoi(r.URL.Query().Get("days"))
+	if err != nil || derr != nil || days < 1 || days > 3650 {
+		httpx.Error(w, http.StatusBadRequest, "VALIDATION", "Perangkat atau jumlah hari tidak valid.")
+		return
+	}
+	a := actor(r)
+	var tid uuid.UUID
+	var tname, devID string
+	err = h.svc.Pool.QueryRow(r.Context(), `SELECT tenant_id, tenant_name, device_id FROM platform_device_delete($1, $2, $3)`,
+		a.ID, id, days).Scan(&tid, &tname, &devID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Perangkat tidak ditemukan, dicabut, atau belum cukup lama tidak aktif.")
+		return
+	}
+	if err != nil {
+		h.internal(w, r, "hapus perangkat gagal", err)
+		return
+	}
+	h.svc.record(r.Context(), a, ActionDeviceDelete, tid, tname, map[string]any{"device_id": devID, "inactive_days": days})
 	w.WriteHeader(http.StatusNoContent)
 }
 

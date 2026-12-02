@@ -4,7 +4,9 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
 import 'qr_viewer.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
@@ -14,6 +16,7 @@ import '../../core/money/money.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'approver_fields.dart';
+import 'pending_controller.dart';
 import 'pos_controller.dart';
 import 'pos_models.dart';
 import 'pos_repository.dart';
@@ -22,7 +25,9 @@ import 'shift_models.dart';
 
 /// Layar bayar: satu atau beberapa baris (metode + jumlah) → split bayar. Server menentukan total, kembalian,
 /// dan menegakkan aturan (non-tunai tak boleh melebihi total, shift wajib). Hasil: nota tersimpan atau null (ditutup).
-Future<SaleResult?> showPaySheet(BuildContext context) =>
+/// [resume] = nota pending QRISGate yang dibuka lagi: tagihannya dipakai ulang (tanpa QR baru) dan nota tersimpan
+/// otomatis begitu lunas.
+Future<SaleResult?> showPaySheet(BuildContext context, {PendingNote? resume}) =>
     showModalBottomSheet<SaleResult>(
       context: context,
       isScrollControlled: true,
@@ -30,7 +35,7 @@ Future<SaleResult?> showPaySheet(BuildContext context) =>
       // Tidak tertutup karena ketuk area kosong / tarik ke bawah (QRIS yang sedang dibuat bisa hilang): pakai tombol tutup.
       isDismissible: false,
       enableDrag: false,
-      builder: (_) => const _PaySheet(),
+      builder: (_) => _PaySheet(resume: resume),
     );
 
 class _PayRow {
@@ -57,7 +62,9 @@ class _PayRow {
 }
 
 class _PaySheet extends ConsumerStatefulWidget {
-  const _PaySheet();
+  const _PaySheet({this.resume});
+
+  final PendingNote? resume;
 
   @override
   ConsumerState<_PaySheet> createState() => _PaySheetState();
@@ -204,10 +211,8 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
       final checks = await Future.wait([
         for (final r in _rows)
           if (r.charge != null && !r.charge!.isFinal)
-            _eraRefresh(r).timeout(
-              const Duration(seconds: 5),
-              onTimeout: () => false,
-            ),
+            _eraRefresh(r)
+                .timeout(const Duration(seconds: 5), onTimeout: () => false),
       ]);
       if (!mounted) return;
       if (checks.any((paid) => paid)) return; // lunas: nota tersimpan otomatis
@@ -329,7 +334,59 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
       !_needCreditApproval ||
       (_creditApprover != null && RegExp(r'^\d{6}$').hasMatch(_creditPin));
 
+  // Nota pending QRISGate dibuka lagi: pasang tagihannya sekali, setelah konfigurasi EraPay termuat, lalu cek langsung (bisa sudah lunas).
+  bool _eraReady = false;
+  bool _resumed = false;
+
+  void _resumeEra(List<PayMethodInfo> methods) {
+    final note = widget.resume;
+    final charge = note?.era;
+    if (charge == null || _resumed || !_eraReady) return;
+    _resumed = true;
+    final m = methods.where((m) => m.id == _eraId).firstOrNull;
+    if (m == null) return; // EraPay tidak aktif lagi: baris bayar biasa
+    final r = _PayRow(
+      method: m,
+      amount: formatMoney(charge.amount, symbol: false),
+    )..charge = charge;
+    r.ref.text = charge.id;
+    _rows.add(r);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _eraRefresh(r);
+      if (mounted && r.charge != null && !r.charge!.isFinal) _eraPoll(r);
+    });
+  }
+
+  /// Parkir keranjang + tagihan ini di Nota Pending dan lanjut melayani antrean (QRISGate tidak punya webhook ke kasir).
+  void _eraWait(_PayRow r) {
+    final c = r.charge;
+    if (c == null || _busy) return;
+    final no = ref
+        .read(pendingProvider.notifier)
+        .holdEra(
+          c,
+          ref.read(cartProvider).member?.name ?? '',
+          replaceId: widget.resume?.id,
+          started: widget.resume?.eraStarted,
+        );
+    if (no == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).pendingFull(maxPending)),
+        ),
+      );
+      return;
+    }
+    r.timer?.cancel();
+    Navigator.of(context).pop();
+  }
+
   void _ensureDefaults(List<PayMethodInfo> methods) {
+    if (widget.resume?.era != null && !_resumed) {
+      if (!_eraReady) return; // tunggu konfigurasi EraPay (jangan keburu menambah baris tunai)
+      _resumeEra(methods);
+    }
     if (_credit || _rows.isNotEmpty || methods.isEmpty) return;
     final cash = methods.firstWhere(
       (m) => m.isCash,
@@ -413,6 +470,10 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
       if (spoken > Decimal.zero) unawaited(speakPaid(spoken.toDouble()));
       if (!mounted) return;
       ref.read(cartProvider.notifier).clear();
+      // Nota pending asal tagihan QRISGate sudah jadi transaksi: hapus dari daftar.
+      if (widget.resume != null) {
+        ref.read(pendingProvider.notifier).deleteId(widget.resume!.id);
+      }
       Navigator.of(context).pop(result);
     } on ApiError catch (e) {
       if (mounted) {
@@ -440,8 +501,10 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
     final l = AppLocalizations.of(context);
     final pal = context.pal;
     final methodsAsync = ref.watch(paymentMethodsProvider);
-    final era = ref.watch(eraPayConfigProvider).asData?.value;
+    final eraAsync = ref.watch(eraPayConfigProvider);
+    final era = eraAsync.asData?.value;
     _eraId = era?.enabled == true ? era!.methodId : null;
+    _eraReady = !eraAsync.isLoading;
     final quote = ref.watch(cartProvider.select((c) => c.quote));
     final total = quote?.total ?? Decimal.zero;
 
@@ -1047,6 +1110,22 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
               ),
             ],
           ),
+          if (!c.hosted && c.payAmount != null && _eraFresh(r) && !_busy) ...[
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: () => _eraWait(r),
+              icon: const Icon(Icons.schedule),
+              label: Text(l.payEraWaitBg),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l.payEraWaitBgHint,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: pal.textTertiary, fontSize: 11.5),
+              ),
+            ),
+          ],
           if (_eraCanForce(r)) ...[
             const SizedBox(height: 10),
             Text(

@@ -65,7 +65,8 @@ type Service struct {
 	provisioner *ProvisioningClient
 	box         *secretBox
 	methods     *paymentmethod.Service
-	requireProd bool // di luar development: hanya key production yang diterima
+	requireProd bool         // di luar development: hanya key production yang diterima
+	paid        PaidNotifier // push "QRIS lunas" ke kasir (nil = mati)
 }
 
 func NewService(pool *pgxpool.Pool, baseURL, secret string, requireProd bool, methods *paymentmethod.Service) (*Service, error) {
@@ -146,16 +147,23 @@ type Config struct {
 	Environment string     `json:"environment,omitempty"` // "sandbox" | "production"
 	// PartnerPayment: Platform Admin menyalakan tombol PARTNER PAYMENT (checkout hosted) untuk toko ini.
 	PartnerPayment bool `json:"partner_payment"`
+	// Webhook EraPay -> ARUS: path penerima untuk didaftarkan di EraPay (/v1/webhook-endpoints) dan 4 karakter terakhir rahasianya
+	// (kosong = belum dipasang; status charge hanya lewat polling).
+	WebhookPath string `json:"webhook_path,omitempty"`
+	WebhookHint string `json:"webhook_hint,omitempty"`
 }
 
 func (s *Service) Config(ctx context.Context, a authz.Actor) (Config, error) {
 	cfg := Config{ServerReady: s.baseURL != ""}
 	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT key_hint, environment, partner_payment FROM erapay_settings WHERE tenant_id = $1`, a.TenantID).Scan(&cfg.KeyHint, &cfg.Environment, &cfg.PartnerPayment)
+		err := tx.QueryRow(ctx, `SELECT key_hint, environment, partner_payment, coalesce(webhook_hint, '') FROM erapay_settings WHERE tenant_id = $1`, a.TenantID).Scan(&cfg.KeyHint, &cfg.Environment, &cfg.PartnerPayment, &cfg.WebhookHint)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		cfg.Configured = err == nil
+		if cfg.Configured {
+			cfg.WebhookPath = "/webhooks/erapay/" + a.TenantID.String()
+		}
 		var id uuid.UUID
 		err = tx.QueryRow(ctx, `SELECT m.method_id FROM erapay_methods m JOIN payment_methods p ON p.id = m.method_id AND p.active WHERE m.tenant_id = $1`, a.TenantID).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {

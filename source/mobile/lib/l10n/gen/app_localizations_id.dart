@@ -1033,7 +1033,7 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get pendingHoldTitle => 'Tunda nota';
+  String get pendingHoldTitle => 'Tahan';
 
   @override
   String get pendingLabel => 'Keterangan (opsional)';
@@ -1042,13 +1042,13 @@ class AppLocalizationsId extends AppLocalizations {
   String get pendingLabelHint => 'Nama pelanggan atau ciri-cirinya';
 
   @override
-  String get pendingHold => 'Tunda';
+  String get pendingHold => 'Tahan';
 
   @override
-  String get pendingHoldTooltip => 'Tunda nota';
+  String get pendingHoldTooltip => 'Tahan';
 
   @override
-  String get pendingListTooltip => 'Nota pending';
+  String get pendingListTooltip => 'Lanjut Antrian';
 
   @override
   String pendingFull(int max) {
@@ -1072,7 +1072,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String pendingTitle(int count, int max) {
-    return 'Nota pending ($count/$max)';
+    return 'Lanjut Antrian ($count/$max)';
   }
 
   @override
@@ -1098,6 +1098,64 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String pendingDeleteAsk(int no) {
     return 'Hapus Pending $no?';
+  }
+
+  @override
+  String get payEraWaitBg => 'Tunggu bayar, lanjut antrean';
+
+  @override
+  String get payEraWaitBgHint =>
+      'Keranjang & QR ini diparkir di Nota Pending. Status bayar dicek otomatis saat layar kasir terbuka; bunyi saat lunas. Batas tunggu yang disarankan 10 menit.';
+
+  @override
+  String pendingEraParked(int no) {
+    return 'Pending $no: menunggu pembayaran QRIS. Lanjut ke antrean berikutnya.';
+  }
+
+  @override
+  String pendingEraWaiting(String amount) {
+    return 'Menunggu bayar $amount';
+  }
+
+  @override
+  String pendingEraLeft(String time) {
+    return 'sisa $time';
+  }
+
+  @override
+  String get pendingEraOver => 'lewat 10 menit';
+
+  @override
+  String get pendingEraPaid => 'LUNAS: buka nota ini, nota tersimpan otomatis';
+
+  @override
+  String get pendingEraDead =>
+      'QR gagal/kedaluwarsa: buka untuk membuat QR baru';
+
+  @override
+  String pendingEraPaidToast(String name, String amount) {
+    return '$name lunas: $amount. Buka di Nota Pending untuk menyimpan.';
+  }
+
+  @override
+  String get pendingEraCheck => 'Cek bayar';
+
+  @override
+  String get pendingEraCheckFailed =>
+      'Gagal menghubungi server. Coba cek lagi.';
+
+  @override
+  String pendingEraNotYet(String label) {
+    return '$label: belum ada pembayaran masuk.';
+  }
+
+  @override
+  String get pendingEraLimit =>
+      'Batas tunggu bayar QRIS yang disarankan 10 menit sejak QR dibuat. Nota pending tidak dihapus otomatis: bila lewat dan belum lunas, hapus manual.';
+
+  @override
+  String pendingEraDeleteAsk(int no) {
+    return 'Pending $no masih punya tagihan QRIS. Bila pelanggan sudah membayar, uangnya masuk tanpa nota. Hapus tetap?';
   }
 
   @override

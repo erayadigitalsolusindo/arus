@@ -53,15 +53,30 @@ class PosPage extends ConsumerStatefulWidget {
   ConsumerState<PosPage> createState() => _PosPageState();
 }
 
-class _PosPageState extends ConsumerState<PosPage> {
+class _PosPageState extends ConsumerState<PosPage> with WidgetsBindingObserver {
   final _scaffold = GlobalKey<ScaffoldState>();
   bool _panelOpen =
       false; // panel kiri di layar lebar; tertutup sendiri saat halaman dibuka
   bool _shiftPrompted = false;
 
+  // Aplikasi kembali ke layar (mis. kasir mengetuk notifikasi "QRIS lunas"): cek tagihan QRISGate yang menunggu sekarang juga.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(pendingProvider.notifier).checkAll());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(cartProvider.notifier).restore();
       ref.read(pendingProvider.notifier).load();
@@ -114,8 +129,19 @@ class _PosPageState extends ConsumerState<PosPage> {
     }
   }
 
+  Future<void> _pending() async {
+    final opened = await showPendingSheet(context);
+    // Nota QRISGate yang dibuka: langsung ke layar bayar dengan tagihannya.
+    if (opened && mounted && ref.read(pendingProvider.notifier).hasResume) {
+      _pay();
+    }
+  }
+
   Future<void> _pay() async {
-    final result = await showPaySheet(context);
+    final pending = ref.read(pendingProvider.notifier);
+    // Nota pending QRISGate yang baru dibuka: layar bayar memakai ulang tagihannya.
+    final result = await showPaySheet(context, resume: pending.takeResume());
+    pending.endResume();
     if (result == null || !mounted) return;
     // Stok berubah di server: muat ulang katalog supaya angka stok di kisi tidak basi.
     ref.read(catalogVersionProvider.notifier).bump();
@@ -283,6 +309,39 @@ class _PosPageState extends ConsumerState<PosPage> {
         ? session.profile.outlet.id
         : '';
 
+    // Tunggu bayar QRISGate: parkir / lunas diberitahukan di bagian ATAS layar (tidak menutupi tombol bayar di bawah).
+    ref.listen(eraNoticeProvider, (_, e) {
+      if (e == null) return;
+      final m = ScaffoldMessenger.of(context);
+      m.hideCurrentMaterialBanner();
+      m.showMaterialBanner(
+        MaterialBanner(
+          backgroundColor: e.paid ? pal.success : pal.sunken,
+          content: Text(
+            e.paid
+                ? l.pendingEraPaidToast(
+                    e.name.isEmpty ? l.pendingNo(e.no) : e.name,
+                    formatMoney(e.amount ?? Decimal.zero),
+                  )
+                : l.pendingEraParked(e.no),
+            style: TextStyle(color: e.paid ? Colors.white : null),
+          ),
+          actions: [
+            TextButton(
+              onPressed: m.hideCurrentMaterialBanner,
+              child: Text(
+                MaterialLocalizations.of(context).closeButtonLabel,
+                style: TextStyle(color: e.paid ? Colors.white : null),
+              ),
+            ),
+          ],
+        ),
+      );
+      Timer(const Duration(seconds: 6), () {
+        if (mounted) m.hideCurrentMaterialBanner();
+      });
+    });
+
     // Cabang berganti: keranjang cabang tujuan dipulihkan (yang lama tersimpan di kuncinya sendiri), shift dimuat ulang, katalog dimuat ulang (ProductPane ber-key).
     ref.listen(sessionProvider, (prev, next) {
       if (prev is SessionSignedIn &&
@@ -312,6 +371,7 @@ class _PosPageState extends ConsumerState<PosPage> {
               child: SafeArea(
                 child: OutletPanel(
                   onClose: () => Navigator.of(context).pop(),
+                  onPending: _pending,
                   onSalesToday: () => showSalesTodayPage(context),
                   onPrinter: () => showPrinterSheet(context),
                   onCloseShift: _closeShift,
@@ -361,6 +421,7 @@ class _PosPageState extends ConsumerState<PosPage> {
                     maxWidth: 260,
                     child: OutletPanel(
                       onClose: () => setState(() => _panelOpen = false),
+                      onPending: _pending,
                       onSalesToday: () => showSalesTodayPage(context),
                       onPrinter: () => showPrinterSheet(context),
                       onCloseShift: _closeShift,
@@ -395,6 +456,7 @@ class OutletPanel extends ConsumerWidget {
   const OutletPanel({
     super.key,
     required this.onClose,
+    required this.onPending,
     required this.onSalesToday,
     required this.onPrinter,
     required this.onCloseShift,
@@ -403,6 +465,7 @@ class OutletPanel extends ConsumerWidget {
   });
 
   final VoidCallback onClose;
+  final VoidCallback onPending;
   final VoidCallback onSalesToday;
   final VoidCallback onPrinter;
   final VoidCallback onCloseShift;
@@ -491,6 +554,17 @@ class OutletPanel extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 16),
+        _PanelAction(
+          icon: Icons.pending_actions_outlined,
+          label: l.pendingListTooltip,
+          filled: true,
+          count: ref.watch(pendingProvider.select((p) => p.length)),
+          onTap: () {
+            onClose();
+            onPending();
+          },
+        ),
+        const SizedBox(height: 8),
         _PanelAction(
           icon: Icons.receipt_long,
           label: l.posSalesTodayTooltip,
@@ -1257,7 +1331,6 @@ class CartPane extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     final ctrl = ref.read(cartProvider.notifier);
     final q = cart.quote;
-    final pendingCount = ref.watch(pendingProvider.select((p) => p.length));
 
     return Column(
       children: [
@@ -1308,20 +1381,6 @@ class CartPane extends ConsumerWidget {
                     }
                   },
                 ),
-              IconButton(
-                tooltip: l.pendingListTooltip,
-                icon: Badge(
-                  isLabelVisible: pendingCount > 0,
-                  label: Text('$pendingCount'),
-                  child: const Icon(Icons.pending_actions_outlined),
-                ),
-                onPressed: () async {
-                  final opened = await showPendingSheet(context);
-                  if (opened && scrollController != null && context.mounted) {
-                    Navigator.of(context).pop();
-                  }
-                },
-              ),
             ],
           ),
         ),
@@ -1882,12 +1941,14 @@ class _PanelAction extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.filled = false,
+    this.count = 0,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool filled;
+  final int count;
 
   @override
   Widget build(BuildContext context) {
@@ -1915,6 +1976,7 @@ class _PanelAction extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (count > 0) Badge(label: Text('$count')),
               ],
             ),
           ),

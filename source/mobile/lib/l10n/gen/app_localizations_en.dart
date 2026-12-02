@@ -1046,7 +1046,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pendingHoldTooltip => 'Hold sale';
 
   @override
-  String get pendingListTooltip => 'Pending sales';
+  String get pendingListTooltip => 'Resume queue';
 
   @override
   String pendingFull(int max) {
@@ -1070,7 +1070,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pendingTitle(int count, int max) {
-    return 'Pending sales ($count/$max)';
+    return 'Resume queue ($count/$max)';
   }
 
   @override
@@ -1096,6 +1096,64 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String pendingDeleteAsk(int no) {
     return 'Delete Pending $no?';
+  }
+
+  @override
+  String get payEraWaitBg => 'Wait for payment, serve next';
+
+  @override
+  String get payEraWaitBgHint =>
+      'The cart & this QR are parked in Pending Receipts. Payment is checked automatically while the cashier screen is open; a sound plays when paid. Suggested wait limit: 10 minutes.';
+
+  @override
+  String pendingEraParked(int no) {
+    return 'Pending $no: waiting for QRIS payment. Carry on with the next customer.';
+  }
+
+  @override
+  String pendingEraWaiting(String amount) {
+    return 'Waiting for $amount';
+  }
+
+  @override
+  String pendingEraLeft(String time) {
+    return '$time left';
+  }
+
+  @override
+  String get pendingEraOver => 'over 10 min';
+
+  @override
+  String get pendingEraPaid =>
+      'PAID: open this receipt, it saves automatically';
+
+  @override
+  String get pendingEraDead => 'QR failed/expired: open it to create a new QR';
+
+  @override
+  String pendingEraPaidToast(String name, String amount) {
+    return '$name paid: $amount. Open it in Pending Receipts to save.';
+  }
+
+  @override
+  String get pendingEraCheck => 'Check payment';
+
+  @override
+  String get pendingEraCheckFailed =>
+      'Could not reach the server. Try checking again.';
+
+  @override
+  String pendingEraNotYet(String label) {
+    return '$label: no payment received yet.';
+  }
+
+  @override
+  String get pendingEraLimit =>
+      'Suggested QRIS wait limit is 10 minutes from QR creation. Pending receipts are never deleted automatically: if overdue and unpaid, delete manually.';
+
+  @override
+  String pendingEraDeleteAsk(int no) {
+    return 'Pending $no still has a QRIS charge. If the customer already paid, the money arrives without a receipt. Delete anyway?';
   }
 
   @override
