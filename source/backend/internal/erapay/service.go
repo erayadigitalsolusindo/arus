@@ -62,6 +62,7 @@ var (
 type Service struct {
 	pool        *pgxpool.Pool
 	baseURL     string // kosong = integrasi mati
+	apiBase     string // alamat publik API ARUS (untuk URL webhook)
 	provisioner *ProvisioningClient
 	box         *secretBox
 	methods     *paymentmethod.Service

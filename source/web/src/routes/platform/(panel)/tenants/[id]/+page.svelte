@@ -110,6 +110,21 @@
       /* clipboard tidak tersedia: URL tetap tampil untuk disalin manual */
     }
   }
+  async function autoWebhook() {
+    if (eraWhBusy || !eraStepOk) return;
+    eraWhBusy = true;
+    error = '';
+    try {
+      eraWhHint = (await platformApi.erapayWebhookRegister(id, eraPass, eraCode.trim())).webhook_hint;
+      await loadAudit();
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      eraPass = '';
+      eraCode = '';
+      eraWhBusy = false;
+    }
+  }
   async function saveWebhook(remove: boolean) {
     if (eraWhBusy || !eraStepOk || (!remove && !eraWhSecret.trim())) return;
     eraWhBusy = true;
@@ -196,6 +211,7 @@
       eraActive = r.active;
       eraMerchant = 'approved';
       eraKeyHint = r.key_hint;
+      eraWhHint = r.webhook_hint ?? eraWhHint;
       eraDone = true;
       await loadAudit();
     } catch (err) {
@@ -759,16 +775,22 @@
               <div class="space-y-2 border-t border-[var(--border-subtle)] pt-3">
                 <span class="block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">{t('platform.tenant.erapayWebhookLabel')}</span>
                 <p class="text-[12px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayWebhookHelp')}</p>
-                <div class="flex gap-2">
-                  <input class="field-control min-w-0 flex-1 font-mono !text-[11.5px]" readonly value={eraWhUrl} onfocus={(e) => e.currentTarget.select()} aria-label={t('platform.tenant.erapayWebhookUrl')} />
-                  <button type="button" class="btn !text-[12.5px]" onclick={copyWhUrl}>{eraWhCopied ? t('platform.tenant.erapayWebhookCopied') : t('platform.tenant.erapayWebhookCopy')}</button>
-                </div>
                 {#if eraWhHint}<p class="text-[12.5px] font-semibold text-[var(--color-success-600)]"><i class="icon-circle-check me-1"></i>{t('platform.tenant.erapayWebhookSet')} ····{eraWhHint}</p>{/if}
-                <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); void saveWebhook(false); }}>
-                  <input class="field-control min-w-0 flex-1 font-mono" type="password" autocomplete="off" placeholder={t('platform.tenant.erapayWebhookPlaceholder')} bind:value={eraWhSecret} />
-                  <button type="submit" class="btn !text-[12.5px] disabled:opacity-60" disabled={!eraWhSecret.trim() || !eraStepOk || eraWhBusy}>{eraWhBusy ? t('platform.tenant.erapayBusy') : t('platform.tenant.erapayWebhookSave')}</button>
-                </form>
+                <button type="button" class="btn !text-[12.5px] disabled:opacity-60" disabled={!eraStepOk || eraWhBusy} onclick={() => void autoWebhook()}>{eraWhBusy ? t('platform.tenant.erapayBusy') : eraWhHint ? t('platform.tenant.erapayWebhookAutoAgain') : t('platform.tenant.erapayWebhookAuto')}</button>
                 <p class="text-[11.5px] text-[var(--text-tertiary)]">{t('platform.tenant.erapayStepHelp')}</p>
+                <details class="text-[12px]">
+                  <summary class="cursor-pointer text-[var(--text-tertiary)]">{t('platform.tenant.erapayWebhookManual')}</summary>
+                  <div class="mt-2 space-y-2">
+                    <div class="flex gap-2">
+                      <input class="field-control min-w-0 flex-1 font-mono !text-[11.5px]" readonly value={eraWhUrl} onfocus={(e) => e.currentTarget.select()} aria-label={t('platform.tenant.erapayWebhookUrl')} />
+                      <button type="button" class="btn !text-[12.5px]" onclick={copyWhUrl}>{eraWhCopied ? t('platform.tenant.erapayWebhookCopied') : t('platform.tenant.erapayWebhookCopy')}</button>
+                    </div>
+                    <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); void saveWebhook(false); }}>
+                      <input class="field-control min-w-0 flex-1 font-mono" type="password" autocomplete="off" placeholder={t('platform.tenant.erapayWebhookPlaceholder')} bind:value={eraWhSecret} />
+                      <button type="submit" class="btn !text-[12.5px] disabled:opacity-60" disabled={!eraWhSecret.trim() || !eraStepOk || eraWhBusy}>{eraWhBusy ? t('platform.tenant.erapayBusy') : t('platform.tenant.erapayWebhookSave')}</button>
+                    </form>
+                  </div>
+                </details>
                 {#if eraWhHint}
                   <button type="button" class="text-[12px] text-[var(--color-danger-600)] hover:underline disabled:opacity-50" disabled={!eraStepOk || eraWhBusy} onclick={() => void saveWebhook(true)}>{t('platform.tenant.erapayWebhookRemove')}</button>
                 {/if}

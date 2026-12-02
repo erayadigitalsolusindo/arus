@@ -123,6 +123,7 @@ func (h *Handler) Routes(r chi.Router) {
 			r.Put("/platform/tenants/{id}/erapay/partner", h.ERAPayPartner)
 			r.Put("/platform/tenants/{id}/erapay/webhook-secret", h.ERAPayWebhookSecret)
 			r.Delete("/platform/tenants/{id}/erapay/webhook-secret", h.ERAPayWebhookSecretDelete)
+			r.Post("/platform/tenants/{id}/erapay/webhook", h.ERAPayWebhookRegister)
 			r.Post("/platform/tenants/{id}/erapay/key/issue", h.ERAPayIssueKey)
 			r.Post("/platform/tenants/{id}/erapay/quickstart", h.ERAPayQuickstart)
 			r.Get("/platform/tenants/{id}/deletion", h.GetDeleteSchedule)

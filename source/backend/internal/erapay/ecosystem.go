@@ -501,6 +501,45 @@ func (c *ProvisioningClient) tenantDo(ctx context.Context, method string, tenant
 	return resp.StatusCode, nil
 }
 
+// RegisterWebhook mendaftarkan URL penerima webhook merchant di EraPay (idempoten; panggilan ulang memutar rahasia).
+// Mengembalikan rahasia whsec_… (jangan dicatat di log).
+func (c *ProvisioningClient) RegisterWebhook(ctx context.Context, tenantID uuid.UUID, hookURL string) (string, error) {
+	body, _ := json.Marshal(map[string]string{"url": hookURL})
+	var out struct {
+		Secret string `json:"secret"`
+	}
+	status, err := c.tenantDo(ctx, http.MethodPost, tenantID, "/webhook-endpoint", body, &out)
+	switch {
+	case err != nil:
+		return "", err
+	case status == http.StatusNotFound:
+		return "", ErrEcosystemSSO
+	case status != http.StatusOK || out.Secret == "":
+		return "", ErrUnavailable
+	}
+	return out.Secret, nil
+}
+
+// WithAPIBase memasang alamat publik API ARUS (tanpa slash akhir) untuk membentuk URL webhook yang didaftarkan di EraPay.
+func (s *Service) WithAPIBase(u string) *Service {
+	s.apiBase = strings.TrimRight(strings.TrimSpace(u), "/")
+	return s
+}
+
+// RegisterWebhookForTenant: jalur Platform Admin. Mendaftarkan endpoint di EraPay lalu langsung menyimpan rahasianya;
+// rahasia tidak pernah keluar dari server. Butuh API key tenant terpasang.
+// shortcut: bila penyimpanan gagal setelah EraPay memutar rahasia, rahasia lama di ARUS sudah tidak cocok; ulangi langkah ini.
+func (s *Service) RegisterWebhookForTenant(ctx context.Context, tenant uuid.UUID) (Config, error) {
+	if s.provisioner == nil || s.apiBase == "" {
+		return Config{}, ErrEcosystemNotConfigured
+	}
+	secret, err := s.provisioner.RegisterWebhook(ctx, tenant, s.apiBase+"/webhooks/erapay/"+tenant.String())
+	if err != nil {
+		return Config{}, err
+	}
+	return s.SaveWebhookSecretForTenant(ctx, tenant, secret)
+}
+
 // ListenerLink meminta tautan erapaylistener://setup (memuat rahasia; jangan dicatat di log) untuk tenant.
 func (c *ProvisioningClient) ListenerLink(ctx context.Context, tenantID uuid.UUID) (string, error) {
 	var out struct {

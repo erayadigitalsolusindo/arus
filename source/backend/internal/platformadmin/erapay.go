@@ -24,6 +24,7 @@ type ERAPay interface {
 	ConfigForTenant(ctx context.Context, tenant uuid.UUID) (erapay.Config, error)
 	SetPartnerPaymentForTenant(ctx context.Context, tenant uuid.UUID, on bool) (erapay.Config, error)
 	SaveWebhookSecretForTenant(ctx context.Context, tenant uuid.UUID, secret string) (erapay.Config, error)
+	RegisterWebhookForTenant(ctx context.Context, tenant uuid.UUID) (erapay.Config, error)
 	RemoveWebhookSecretForTenant(ctx context.Context, tenant uuid.UUID) error
 	EnableQRISGateForTenant(ctx context.Context, tenant uuid.UUID) error
 }
@@ -119,6 +120,39 @@ func (h *Handler) ERAPayWebhookSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.recordERAPay(r.Context(), a, id, ActionERAPayWebhook, audit.ActionPlatformERAPayWebhook, map[string]any{"webhook_hint": cfg.WebhookHint, "removed": false}); err != nil {
+		h.Log.Error("audit erapay gagal", "err", err)
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"webhook_path": cfg.WebhookPath, "webhook_hint": cfg.WebhookHint})
+}
+
+// ERAPayWebhookRegister: POST /platform/tenants/{id}/erapay/webhook. Satu tombol: ARUS mendaftarkan endpoint webhook di
+// EraPay dan menyimpan rahasianya sendiri (tanpa tempel manual). Aman diulang (rahasia diputar).
+func (h *Handler) ERAPayWebhookRegister(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &in, 2<<10) {
+		return
+	}
+	a := actor(r)
+	if !h.stepUp(w, r, a, in.Password, in.Code) {
+		return
+	}
+	if h.ERAPay == nil {
+		h.erapayFail(w, r, erapay.ErrEcosystemNotConfigured)
+		return
+	}
+	cfg, err := h.ERAPay.RegisterWebhookForTenant(r.Context(), id)
+	if err != nil {
+		h.erapayFail(w, r, err)
+		return
+	}
+	if err := h.svc.recordERAPay(r.Context(), a, id, ActionERAPayWebhook, audit.ActionPlatformERAPayWebhook, map[string]any{"webhook_hint": cfg.WebhookHint, "removed": false, "via": "auto"}); err != nil {
 		h.Log.Error("audit erapay gagal", "err", err)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"webhook_path": cfg.WebhookPath, "webhook_hint": cfg.WebhookHint})
@@ -360,7 +394,18 @@ func (h *Handler) ERAPayQuickstart(w http.ResponseWriter, r *http.Request) {
 		h.erapayFail(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"active": st.Active, "merchant_status": "approved", "key_configured": cfg.Configured, "key_hint": cfg.KeyHint, "environment": cfg.Environment})
+	// Webhook otomatis: gagal di sini tidak menggagalkan penyiapan (rekonsiliasi berkala tetap jalan); tombol webhook bisa diulang.
+	if cfg.WebhookHint == "" {
+		if wc, err := h.ERAPay.RegisterWebhookForTenant(r.Context(), id); err != nil {
+			h.Log.Warn("quickstart: daftar webhook EraPay gagal", "tenant", id, "err", err)
+		} else {
+			cfg = wc
+			if err := h.svc.recordERAPay(r.Context(), a, id, ActionERAPayWebhook, audit.ActionPlatformERAPayWebhook, map[string]any{"webhook_hint": cfg.WebhookHint, "removed": false, "via": "quickstart"}); err != nil {
+				h.Log.Error("audit erapay gagal", "err", err)
+			}
+		}
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"active": st.Active, "merchant_status": "approved", "key_configured": cfg.Configured, "key_hint": cfg.KeyHint, "environment": cfg.Environment, "webhook_hint": cfg.WebhookHint})
 }
 
 func (s *Service) recordERAPay(ctx context.Context, a Actor, tenantID uuid.UUID, action, auditAction string, details map[string]any) error {

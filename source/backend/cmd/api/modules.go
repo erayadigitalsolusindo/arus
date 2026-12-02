@@ -159,7 +159,7 @@ func mountModules(r chi.Router, d appDeps) error {
 	if err != nil {
 		return err
 	}
-	eraSvc.WithProvisioningToken(d.Cfg.EraPayProvisionToken).WithKeyToken(d.Cfg.EraPayKeyToken)
+	eraSvc.WithProvisioningToken(d.Cfg.EraPayProvisionToken).WithKeyToken(d.Cfg.EraPayKeyToken).WithAPIBase(d.Cfg.APIBaseURL)
 	platformHandler.ERAPay = eraSvc // rute platform sudah terpasang; handler membaca field ini saat request
 	// Push FCM: tanpa FCM_PROJECT_ID + FCM_SERVICE_ACCOUNT_FILE pendaftaran token tetap diterima tetapi tidak ada yang dikirim.
 	fcm, err := push.NewFCM(d.Cfg.FCMProjectID, d.Cfg.FCMServiceAccountFile)

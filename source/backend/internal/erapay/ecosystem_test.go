@@ -226,6 +226,36 @@ func TestProvisioningClientListenerLink(t *testing.T) {
 	}
 }
 
+func TestProvisioningClientRegisterWebhook(t *testing.T) {
+	tenant := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+	status, body := http.StatusOK, `{"id":"e1","secret":"whsec_abc"}`
+	var gotPath, gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		gotPath, gotBody = r.URL.Path, string(raw)
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	c := NewProvisioningClient(srv.URL, "provision-token")
+	if _, err := c.RegisterWebhook(t.Context(), tenant, "https://api.x/webhooks/erapay/t"); !errors.Is(err, ErrEcosystemNotConfigured) {
+		t.Fatalf("tanpa token key harus mati: %v", err)
+	}
+	c.keyToken = "key-token"
+	secret, err := c.RegisterWebhook(t.Context(), tenant, "https://api.x/webhooks/erapay/t")
+	if err != nil || secret != "whsec_abc" || gotPath != "/v1/integrations/arus/tenants/"+tenant.String()+"/webhook-endpoint" || gotBody != `{"url":"https://api.x/webhooks/erapay/t"}` {
+		t.Fatalf("ok: %q %v %s %s", secret, err, gotPath, gotBody)
+	}
+	status = http.StatusNotFound
+	if _, err := c.RegisterWebhook(t.Context(), tenant, "u"); !errors.Is(err, ErrEcosystemSSO) {
+		t.Fatalf("404: %v", err)
+	}
+	status = http.StatusBadRequest
+	if _, err := c.RegisterWebhook(t.Context(), tenant, "u"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("400: %v", err)
+	}
+}
+
 func TestProvisioningClientEnableQRISGate(t *testing.T) {
 	tenant := uuid.MustParse("11111111-1111-4111-8111-111111111111")
 	status, body := http.StatusOK, `{"active":true}`
