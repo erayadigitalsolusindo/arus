@@ -827,6 +827,25 @@ class PosRepository {
     return '${r.data!['result']}';
   });
 
+  /// Tanya EraPay status satu tagihan sekarang (`POST /payments/erapay/charges/{id}/check`); nota tidak diubah.
+  Future<void> checkEraCharge(String chargeId) => _guard(() async {
+    await _dio.post<void>('/payments/erapay/charges/$chargeId/check');
+  });
+
+  /// Penyetuju mengonfirmasi lunas manual (`POST /sales/{id}/erapay/confirm`, PIN penyetuju qris_force).
+  Future<void> confirmEraSale(
+    String saleId, {
+    required String approverId,
+    required String pin,
+  }) => _guard(() async {
+    await _dio.post<Map<String, dynamic>>(
+      '/sales/$saleId/erapay/confirm',
+      data: {
+        'approval': {'user_id': approverId, 'pin': pin},
+      },
+    );
+  });
+
   /// Batalkan nota (`POST /sales/{id}/void`): izin hapus + alasan + PIN penyetuju; stok/poin/kupon dibalik di server.
   Future<void> voidSale(
     String id, {

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
 
+	"aciraba/internal/approval"
 	"aciraba/internal/audit"
 	"aciraba/internal/authz"
 	gen "aciraba/internal/gen"
@@ -178,6 +179,39 @@ func (s *Service) CheckEraPay(ctx context.Context, a authz.Actor, saleID uuid.UU
 		return "", err
 	}
 	return (&EraPayReconciler{svc: s, pool: s.pool}).process(ctx, t)
+}
+
+// ConfirmEraPay = penyetuju (PIN, izin qris_force) menyatakan pembayaran QRIS nota ini sudah masuk walau EraPay belum
+// memutuskan: penanda "perlu dicek" dihapus sehingga rekonsiliasi otomatis tidak lagi memeriksa/membatalkannya.
+// Selisih uang ARUS vs EraPay tetap tampil di laporan; siapa yang menyetujui dicatat di audit.
+func (s *Service) ConfirmEraPay(ctx context.Context, a authz.Actor, saleID uuid.UUID, in *ApprovalIn) error {
+	if s.approvals == nil || in == nil {
+		return approval.ErrPinRequired
+	}
+	return db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		var docNo string
+		var outlet uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT doc_no, outlet_id FROM sales
+			WHERE tenant_id = $1 AND id = $2 AND outlet_id = $3 AND erapay_pending AND status = 'completed' AND superseded_by IS NULL
+			FOR UPDATE`, a.TenantID, saleID, a.OutletID).Scan(&docNo, &outlet)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotEditable
+		}
+		if err != nil {
+			return err
+		}
+		ap, err := s.approvals.VerifyFor(ctx, tx, a, approval.ModuleQrisForce, outlet, in.UserID, in.PIN)
+		if err != nil {
+			return err
+		}
+		if _, err := gen.New(tx).SalesClearEraPayPending(ctx, gen.SalesClearEraPayPendingParams{TenantID: a.TenantID, ID: saleID}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{
+			Action: audit.ActionSaleEraPayManual, Entity: audit.EntitySale, EntityID: saleID.String(),
+			Details: map[string]any{"doc_no": docNo, "approver_id": ap.ID.String(), "approver": ap.Name},
+		})
+	})
 }
 
 // voidUnpaid membatalkan nota yang ternyata tidak lunas di EraPay; stok dikembalikan persis seperti batal manual

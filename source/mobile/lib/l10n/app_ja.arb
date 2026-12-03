@@ -127,7 +127,7 @@
   "payEraExpired": "QRの有効期限が切れました。新しいQRを作成してください。",
   "payEraCancelled": "支払いがキャンセルされました。新しいQRを作成してください。",
   "payEraNeedPaid": "QRを作成し、支払い完了を待ってください。",
-  "payEraForceShow": "EraPayに接続できない場合は強制保存",
+  "payEraForceShow": "EraPayが応答しない場合は強制保存",
   "payEraForceHint": "強制保存: 伝票は保存され「EraPayでの確認が必要」とマークされ、自動的に照合されます。未払いの場合は取消しされ、在庫が戻ります。オーナー/スーパーバイザーの承認が必要です。",
   "payEraPendingTitle": "QRIS支払いがまだ未確認です",
   "payEraPendingNotice": "伝票は「EraPayでの確認が必要」とマークされ、自動的に照合されます。未払いの場合は自動的に取消しされ、在庫が戻ります。",
@@ -658,7 +658,7 @@
   "pendingLabelHint": "お客様名または特徴",
   "pendingHold": "保留",
   "pendingHoldTooltip": "ノートを保留",
-  "pendingListTooltip": "保留中のノート",
+  "pendingListTooltip": "待機中の取引",
   "pendingFull": "保留リストがいっぱいです（最大 {max}）。先に1つ開くか削除してください。",
   "@pendingFull": {
     "placeholders": {
@@ -694,7 +694,7 @@
       }
     }
   },
-  "pendingTitle": "保留中のノート（{count}/{max}）",
+  "pendingTitle": "待機中の取引（{count}/{max}）",
   "@pendingTitle": {
     "placeholders": {
       "count": {
@@ -1530,5 +1530,12 @@
   "reportSumGrandTotal": "売上合計",
   "saleBtnPrint": "印刷",
   "saleBtnVoid": "取消",
-  "reportCustomRange": "期間を指定"
+  "reportCustomRange": "期間を指定",
+  "setCheck": "確認",
+  "setConfirm": "成功を確定",
+  "setConfirmTitle": "支払い成功を確定しますか？",
+  "setConfirmBody": "EraPayを待たずに手動で支払い済みにします。承認者のPINが必要で、監査ログに記録されます。",
+  "setConfirmDo": "確定",
+  "setConfirmed": "支払い済みにしました。",
+  "setChecked": "EraPayの状態を更新しました。"
 }

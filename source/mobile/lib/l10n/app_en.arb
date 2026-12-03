@@ -106,7 +106,7 @@
   "payEraExpired": "QR expired. Create a new QR.",
   "payEraCancelled": "Payment cancelled. Create a new QR.",
   "payEraNeedPaid": "Create the QR and wait for the payment.",
-  "payEraForceShow": "EraPay unreachable? Force save",
+  "payEraForceShow": "EraPay not responding? Force save",
   "payEraForceHint": "Force save: the sale is saved and flagged \"check with EraPay\", then reconciled automatically. If it turns out unpaid, the sale is voided and stock restored. Owner/Supervisor approval required.",
   "payEraPendingTitle": "QRIS payment not verified yet",
   "payEraPendingNotice": "The sale is flagged \"check with EraPay\" and reconciled automatically. If it turns out unpaid, the sale is voided automatically and stock restored.",
@@ -564,7 +564,7 @@
   "pendingLabelHint": "Customer name or a description",
   "pendingHold": "Hold",
   "pendingHoldTooltip": "Hold sale",
-  "pendingListTooltip": "Resume queue",
+  "pendingListTooltip": "Waiting transactions",
   "pendingFull": "Pending list is full (max {max}). Open or delete one first.",
   "@pendingFull": {
     "placeholders": {
@@ -600,7 +600,7 @@
       }
     }
   },
-  "pendingTitle": "Resume queue ({count}/{max})",
+  "pendingTitle": "Waiting transactions ({count}/{max})",
   "@pendingTitle": {
     "placeholders": {
       "count": {
@@ -1408,5 +1408,12 @@
   "reportSumGrandTotal": "Total sales",
   "saleBtnPrint": "Print",
   "saleBtnVoid": "Void",
-  "reportCustomRange": "Custom dates"
+  "reportCustomRange": "Custom dates",
+  "setCheck": "Check",
+  "setConfirm": "Confirm success",
+  "setConfirmTitle": "Confirm payment succeeded?",
+  "setConfirmBody": "The sale is marked paid manually without waiting for EraPay. Needs an approver PIN and is recorded in the audit log.",
+  "setConfirmDo": "Confirm",
+  "setConfirmed": "Sale marked as paid.",
+  "setChecked": "Status refreshed from EraPay."
 }

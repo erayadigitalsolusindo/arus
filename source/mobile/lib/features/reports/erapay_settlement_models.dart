@@ -17,6 +17,8 @@ class SettlementRow {
     required this.outlet,
     required this.cashier,
     required this.docNo,
+    this.saleId = '',
+    this.needsCheck = false,
   });
 
   final String chargeId;
@@ -38,6 +40,10 @@ class SettlementRow {
   final String cashier;
   final String docNo;
 
+  /// Nota tertaut + ditandai simpan-paksa yang belum dikonfirmasi lunas.
+  final String saleId;
+  final bool needsCheck;
+
   bool get needsAttention =>
       state == 'orphan' || state == 'refund' || state == 'unpaid';
 
@@ -55,6 +61,8 @@ class SettlementRow {
     outlet: '${j['outlet'] ?? ''}',
     cashier: '${j['cashier'] ?? ''}',
     docNo: '${j['doc_no'] ?? ''}',
+    saleId: '${j['sale_id'] ?? ''}',
+    needsCheck: j['needs_check'] == true,
   );
 }
 

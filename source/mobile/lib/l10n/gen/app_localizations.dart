@@ -739,7 +739,7 @@ abstract class AppLocalizations {
   /// No description provided for @payEraForceShow.
   ///
   /// In id, this message translates to:
-  /// **'EraPay tidak dapat dihubungi? Simpan paksa'**
+  /// **'EraPay tidak merespon? Simpan paksa'**
   String get payEraForceShow;
 
   /// No description provided for @payEraForceHint.
@@ -1915,7 +1915,7 @@ abstract class AppLocalizations {
   /// No description provided for @pendingListTooltip.
   ///
   /// In id, this message translates to:
-  /// **'Lanjut Antrian'**
+  /// **'Transaksi Tunggu'**
   String get pendingListTooltip;
 
   /// No description provided for @pendingFull.
@@ -1945,7 +1945,7 @@ abstract class AppLocalizations {
   /// No description provided for @pendingTitle.
   ///
   /// In id, this message translates to:
-  /// **'Lanjut Antrian ({count}/{max})'**
+  /// **'Transaksi Tunggu ({count}/{max})'**
   String pendingTitle(int count, int max);
 
   /// No description provided for @pendingHint.
@@ -3751,7 +3751,7 @@ abstract class AppLocalizations {
   /// No description provided for @setCheck.
   ///
   /// In id, this message translates to:
-  /// **'Cek ke EraPay'**
+  /// **'Cek'**
   String get setCheck;
 
   /// No description provided for @setChecking.
@@ -5085,6 +5085,42 @@ abstract class AppLocalizations {
   /// In id, this message translates to:
   /// **'Pilih tanggal'**
   String get reportCustomRange;
+
+  /// No description provided for @setConfirm.
+  ///
+  /// In id, this message translates to:
+  /// **'Konfirmasi Sukses'**
+  String get setConfirm;
+
+  /// No description provided for @setConfirmTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Konfirmasi pembayaran sukses?'**
+  String get setConfirmTitle;
+
+  /// No description provided for @setConfirmBody.
+  ///
+  /// In id, this message translates to:
+  /// **'Nota ditandai lunas secara manual tanpa menunggu EraPay. Perlu PIN penyetuju dan tercatat di log audit.'**
+  String get setConfirmBody;
+
+  /// No description provided for @setConfirmDo.
+  ///
+  /// In id, this message translates to:
+  /// **'Konfirmasi'**
+  String get setConfirmDo;
+
+  /// No description provided for @setConfirmed.
+  ///
+  /// In id, this message translates to:
+  /// **'Nota ditandai lunas.'**
+  String get setConfirmed;
+
+  /// No description provided for @setChecked.
+  ///
+  /// In id, this message translates to:
+  /// **'Status diperbarui dari EraPay.'**
+  String get setChecked;
 }
 
 class _AppLocalizationsDelegate

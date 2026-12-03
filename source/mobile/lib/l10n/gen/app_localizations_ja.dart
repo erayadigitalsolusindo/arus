@@ -350,7 +350,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get payEraNeedPaid => 'QRを作成し、支払い完了を待ってください。';
 
   @override
-  String get payEraForceShow => 'EraPayに接続できない場合は強制保存';
+  String get payEraForceShow => 'EraPayが応答しない場合は強制保存';
 
   @override
   String get payEraForceHint =>
@@ -1021,7 +1021,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get pendingHoldTooltip => 'ノートを保留';
 
   @override
-  String get pendingListTooltip => '保留中のノート';
+  String get pendingListTooltip => '待機中の取引';
 
   @override
   String pendingFull(int max) {
@@ -1045,7 +1045,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String pendingTitle(int count, int max) {
-    return '保留中のノート（$count/$max）';
+    return '待機中の取引（$count/$max）';
   }
 
   @override
@@ -2035,7 +2035,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get setTitle => 'EraPay 精算';
 
   @override
-  String get setCheck => 'EraPay に確認';
+  String get setCheck => '確認';
 
   @override
   String get setChecking => 'EraPay に確認中...';
@@ -2735,4 +2735,23 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get reportCustomRange => '期間を指定';
+
+  @override
+  String get setConfirm => '成功を確定';
+
+  @override
+  String get setConfirmTitle => '支払い成功を確定しますか？';
+
+  @override
+  String get setConfirmBody =>
+      'EraPayを待たずに手動で支払い済みにします。承認者のPINが必要で、監査ログに記録されます。';
+
+  @override
+  String get setConfirmDo => '確定';
+
+  @override
+  String get setConfirmed => '支払い済みにしました。';
+
+  @override
+  String get setChecked => 'EraPayの状態を更新しました。';
 }

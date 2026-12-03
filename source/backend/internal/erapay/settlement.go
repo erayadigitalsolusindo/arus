@@ -3,10 +3,12 @@ package erapay
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
@@ -48,6 +50,8 @@ type SettlementRow struct {
 	Cashier    string    `json:"cashier"`
 	DocNo      string    `json:"doc_no,omitempty"`
 	SaleStatus string    `json:"sale_status,omitempty"`
+	SaleID     string    `json:"sale_id,omitempty"`
+	NeedsCheck bool      `json:"needs_check"` // nota disimpan paksa & belum dikonfirmasi lunas
 }
 
 type SettlementTotals struct {
@@ -164,7 +168,7 @@ func (s *Service) Settlement(ctx context.Context, a authz.Actor, from, to string
 	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT c.id, coalesce(c.erapay_payment_id, ''), coalesce(c.gateway, ''), c.status, c.amount, c.created_at,
-			       coalesce(o.name, ''), coalesce(u.name, ''), s.id, coalesce(s.doc_no, ''), coalesce(s.status, '')
+			       coalesce(o.name, ''), coalesce(u.name, ''), s.id, coalesce(s.doc_no, ''), coalesce(s.status, ''), coalesce(s.erapay_pending, false)
 			FROM erapay_charges c
 			JOIN outlets o ON o.tenant_id = c.tenant_id AND o.id = c.outlet_id
 			LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.created_by
@@ -182,7 +186,7 @@ func (s *Service) Settlement(ctx context.Context, a authz.Actor, from, to string
 			var amount decimal.Decimal
 			var saleID *uuid.UUID
 			if err := rows.Scan(&r.ChargeID, &r.PaymentID, &r.Gateway, &r.Status, &amount, &r.CreatedAt,
-				&r.Outlet, &r.Cashier, &saleID, &r.DocNo, &r.SaleStatus); err != nil {
+				&r.Outlet, &r.Cashier, &saleID, &r.DocNo, &r.SaleStatus, &r.NeedsCheck); err != nil {
 				return err
 			}
 			if len(res.Data) >= settlementLimit {
@@ -190,6 +194,10 @@ func (s *Service) Settlement(ctx context.Context, a authz.Actor, from, to string
 				break
 			}
 			r.State = stateOf(r.Status, saleID, r.SaleStatus)
+			if saleID != nil {
+				r.SaleID = saleID.String()
+			}
+			r.NeedsCheck = r.NeedsCheck && r.SaleStatus == "completed"
 			r.Amount = amount.StringFixed(2)
 			r.ArusAmount, r.EraAmount = "0.00", "0.00"
 			if saleID != nil && r.SaleStatus == "completed" {
@@ -279,4 +287,49 @@ func (h *Handler) settlement(w http.ResponseWriter, r *http.Request) {
 	default:
 		httpx.JSON(w, http.StatusOK, res)
 	}
+}
+
+// CheckCharge menanyakan satu tagihan ke EraPay sekarang dan menyimpan statusnya; tidak mengubah atau membatalkan nota.
+// EraPay tidak terjangkau → ErrUnavailable.
+func (s *Service) CheckCharge(ctx context.Context, a authz.Actor, chargeID uuid.UUID) error {
+	var paymentID string
+	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT coalesce(erapay_payment_id, '') FROM erapay_charges
+			WHERE tenant_id = $1 AND id = $2 AND outlet_id = ANY($3)`, a.TenantID, chargeID, outletIDs(a)).Scan(&paymentID)
+	})
+	if err != nil || paymentID == "" {
+		return ErrNotFound
+	}
+	cl, err := s.client(ctx, a.TenantID)
+	if err != nil || cl == nil {
+		return err
+	}
+	pay, err := cl.Get(ctx, paymentID)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	_, err = s.store(ctx, a.TenantID, chargeID, pay)
+	return err
+}
+
+func outletIDs(a authz.Actor) []uuid.UUID {
+	ids := []uuid.UUID{a.OutletID}
+	for id := range a.Outlets {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// checkCharge: POST /payments/erapay/charges/{id}/check (izin sales_reports.view).
+func (h *Handler) checkCharge(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Data tidak ditemukan.")
+		return
+	}
+	if err := h.svc.CheckCharge(r.Context(), actor(r), id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

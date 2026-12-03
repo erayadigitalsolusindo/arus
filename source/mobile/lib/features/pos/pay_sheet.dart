@@ -1133,14 +1133,21 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
               style: TextStyle(color: pal.textTertiary, fontSize: 11.5),
             ),
             if (!_eraForceOn)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: pal.accent,
+                    side: BorderSide(color: pal.accent, width: 1.5),
+                  ),
                   onPressed: _busy || r.eraBusy
                       ? null
                       : () => setState(() => _eraForceOn = true),
                   icon: const Icon(Icons.warning_amber, size: 18),
-                  label: Text(l.payEraForceShow),
+                  label: Text(
+                    l.payEraForceShow,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
           ],

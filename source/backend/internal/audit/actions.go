@@ -142,6 +142,7 @@ const (
 	ActionSaleEraPayForce  = "sale.erapay_force"  // nota disimpan dengan penanda "perlu dicek EraPay" (approval PIN)
 	ActionSaleEraPayPaid   = "sale.erapay_paid"   // rekonsiliasi: pembayaran ternyata lunas → penanda dihapus
 	ActionSaleEraPayUnpaid = "sale.erapay_unpaid" // rekonsiliasi: pembayaran tidak lunas → nota dibatalkan (stok kembali)
+	ActionSaleEraPayManual = "sale.erapay_manual" // penyetuju mengonfirmasi lunas secara manual (PIN) → penanda dihapus
 )
 
 const (

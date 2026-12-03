@@ -8,7 +8,9 @@ import '../../core/api/api_error.dart';
 import '../../core/money/money.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../pos/approver_fields.dart';
 import '../pos/pos_repository.dart';
+import '../pos/shift_models.dart';
 import 'erapay_settlement_models.dart';
 
 /// Settlement EraPay (izin `sales_reports.view`): uang menurut ARUS vs uang menurut EraPay per transaksi QRIS, lengkap
@@ -281,7 +283,7 @@ class _EraSettlementPageState extends ConsumerState<EraSettlementPage> {
                     ),
                   )
                 else
-                  for (final r in rows) _RowCard(row: r),
+                  for (final r in rows) _RowCard(row: r, onChanged: _load),
                 if (d.truncated)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -403,7 +405,9 @@ class _Summary extends StatelessWidget {
 }
 
 class _RowCard extends StatelessWidget {
-  const _RowCard({required this.row});
+  const _RowCard({required this.row, required this.onChanged});
+
+  final VoidCallback onChanged;
 
   final SettlementRow row;
 
@@ -580,8 +584,6 @@ class _RowCard extends StatelessWidget {
                           _Meta(Icons.person_outline, row.cashier),
                         if (row.outlet.isNotEmpty)
                           _Meta(Icons.storefront_outlined, row.outlet),
-                        if (row.gateway.isNotEmpty)
-                          _Meta(Icons.hub_outlined, row.gateway.toUpperCase()),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -635,12 +637,136 @@ class _RowCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    _RowActions(row: row, onChanged: onChanged),
                   ],
                 ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Tombol "Cek" (tanya EraPay sekarang) dan "Konfirmasi Sukses" (tandai nota lunas manual, wajib PIN penyetuju).
+class _RowActions extends ConsumerStatefulWidget {
+  const _RowActions({required this.row, required this.onChanged});
+
+  final SettlementRow row;
+  final VoidCallback onChanged;
+
+  @override
+  ConsumerState<_RowActions> createState() => _RowActionsState();
+}
+
+class _RowActionsState extends ConsumerState<_RowActions> {
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function() job, String done) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      await job();
+      messenger.showSnackBar(SnackBar(content: Text(done)));
+      widget.onChanged();
+    } on ApiError catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message(l))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirm() async {
+    final l = AppLocalizations.of(context);
+    Approver? approver;
+    var pin = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(l.setConfirmTitle),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l.setConfirmBody),
+                const SizedBox(height: 12),
+                ApproverFields(
+                  purpose: 'qris_force',
+                  onChanged: (a, p) => setS(() {
+                    approver = a;
+                    pin = p;
+                  }),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
+            ),
+            FilledButton(
+              onPressed: approver == null || pin.isEmpty
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+              child: Text(l.setConfirmDo),
+            ),
+          ],
+        ),
+      ),
+    );
+    final chosen = approver;
+    if (ok != true || chosen == null || !mounted) return;
+    await _run(
+      () => ref
+          .read(posRepositoryProvider)
+          .confirmEraSale(widget.row.saleId, approverId: chosen.id, pin: pin),
+      l.setConfirmed,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final pal = context.pal;
+    final row = widget.row;
+    final canCheck = row.state == 'waiting' && row.paymentId.isNotEmpty;
+    final canConfirm = row.needsCheck && row.saleId.isNotEmpty;
+    if (!canCheck && !canConfirm) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          if (canCheck)
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _run(
+                        () => ref
+                            .read(posRepositoryProvider)
+                            .checkEraCharge(row.chargeId),
+                        l.setChecked,
+                      ),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text(l.setCheck),
+              ),
+            ),
+          if (canCheck && canConfirm) const SizedBox(width: 8),
+          if (canConfirm)
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: pal.success),
+                onPressed: _busy ? null : _confirm,
+                icon: const Icon(Icons.check_circle_outline, size: 18),
+                label: Text(l.setConfirm),
+              ),
+            ),
+        ],
       ),
     );
   }

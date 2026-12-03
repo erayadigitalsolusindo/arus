@@ -563,6 +563,7 @@ class OutletPanel extends ConsumerWidget {
           icon: Icons.notifications_outlined,
           label: l.notifTitle,
           count: ref.watch(inboxUnreadProvider),
+          outline: context.pal.success,
           onTap: () {
             onClose();
             showInboxSheet(context, ref);
@@ -1957,6 +1958,7 @@ class _PanelAction extends StatelessWidget {
     required this.onTap,
     this.filled = false,
     this.count = 0,
+    this.outline,
   });
 
   final IconData icon;
@@ -1964,13 +1966,19 @@ class _PanelAction extends StatelessWidget {
   final VoidCallback onTap;
   final bool filled;
   final int count;
+  final Color? outline;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     return Material(
       color: filled ? pal.primarySoft : Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: outline == null
+            ? BorderSide.none
+            : BorderSide(color: outline!, width: 1.5),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,

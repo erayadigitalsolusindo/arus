@@ -57,6 +57,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.With(authz.Require(Module, authz.ActView)).Get("/{id}/receipt", h.Receipt)
 		r.With(authz.Require(Module, authz.ActView)).Post("/{id}/receipt/reprint", h.Reprint)
 		r.With(authz.Require(Module, authz.ActView)).Post("/{id}/erapay/check", h.CheckEraPay)
+		r.With(authz.Require(Module, authz.ActView)).Post("/{id}/erapay/confirm", h.ConfirmEraPay)
 		r.With(authz.Require(Module, authz.ActUpdate)).Put("/{id}", h.Edit)
 		r.With(authz.Require(Module, authz.ActUpdate)).Post("/{id}/quote", h.QuoteEdit)
 		r.With(authz.Require(Module, authz.ActDelete)).Post("/{id}/void", h.Void)
@@ -164,6 +165,26 @@ func (h *Handler) CheckEraPay(w http.ResponseWriter, r *http.Request) {
 		h.changed(actor(r), actor(r).OutletID)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"result": res})
+}
+
+// ConfirmEraPay: POST /sales/{id}/erapay/confirm {approval:{user_id,pin}} — konfirmasi lunas manual oleh penyetuju.
+func (h *Handler) ConfirmEraPay(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Data tidak ditemukan.")
+		return
+	}
+	var req struct {
+		Approval *ApprovalIn `json:"approval"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &req, 4<<10) {
+		return
+	}
+	if err := h.svc.ConfirmEraPay(r.Context(), actor(r), id, req.Approval); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"result": EraPayPaid})
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {

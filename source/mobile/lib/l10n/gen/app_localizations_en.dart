@@ -357,7 +357,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get payEraNeedPaid => 'Create the QR and wait for the payment.';
 
   @override
-  String get payEraForceShow => 'EraPay unreachable? Force save';
+  String get payEraForceShow => 'EraPay not responding? Force save';
 
   @override
   String get payEraForceHint =>
@@ -1046,7 +1046,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pendingHoldTooltip => 'Hold sale';
 
   @override
-  String get pendingListTooltip => 'Resume queue';
+  String get pendingListTooltip => 'Waiting transactions';
 
   @override
   String pendingFull(int max) {
@@ -1070,7 +1070,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pendingTitle(int count, int max) {
-    return 'Resume queue ($count/$max)';
+    return 'Waiting transactions ($count/$max)';
   }
 
   @override
@@ -2080,7 +2080,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setTitle => 'EraPay settlement';
 
   @override
-  String get setCheck => 'Check with EraPay';
+  String get setCheck => 'Check';
 
   @override
   String get setChecking => 'Checking with EraPay...';
@@ -2807,4 +2807,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reportCustomRange => 'Custom dates';
+
+  @override
+  String get setConfirm => 'Confirm success';
+
+  @override
+  String get setConfirmTitle => 'Confirm payment succeeded?';
+
+  @override
+  String get setConfirmBody =>
+      'The sale is marked paid manually without waiting for EraPay. Needs an approver PIN and is recorded in the audit log.';
+
+  @override
+  String get setConfirmDo => 'Confirm';
+
+  @override
+  String get setConfirmed => 'Sale marked as paid.';
+
+  @override
+  String get setChecked => 'Status refreshed from EraPay.';
 }

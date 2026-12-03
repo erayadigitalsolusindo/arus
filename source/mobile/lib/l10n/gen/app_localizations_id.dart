@@ -357,7 +357,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get payEraNeedPaid => 'Buat QR dan tunggu pembayaran diterima.';
 
   @override
-  String get payEraForceShow => 'EraPay tidak dapat dihubungi? Simpan paksa';
+  String get payEraForceShow => 'EraPay tidak merespon? Simpan paksa';
 
   @override
   String get payEraForceHint =>
@@ -1048,7 +1048,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get pendingHoldTooltip => 'Tahan';
 
   @override
-  String get pendingListTooltip => 'Lanjut Antrian';
+  String get pendingListTooltip => 'Transaksi Tunggu';
 
   @override
   String pendingFull(int max) {
@@ -1072,7 +1072,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String pendingTitle(int count, int max) {
-    return 'Lanjut Antrian ($count/$max)';
+    return 'Transaksi Tunggu ($count/$max)';
   }
 
   @override
@@ -2085,7 +2085,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get setTitle => 'Settlement EraPay';
 
   @override
-  String get setCheck => 'Cek ke EraPay';
+  String get setCheck => 'Cek';
 
   @override
   String get setChecking => 'Mengecek ke EraPay...';
@@ -2808,4 +2808,23 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get reportCustomRange => 'Pilih tanggal';
+
+  @override
+  String get setConfirm => 'Konfirmasi Sukses';
+
+  @override
+  String get setConfirmTitle => 'Konfirmasi pembayaran sukses?';
+
+  @override
+  String get setConfirmBody =>
+      'Nota ditandai lunas secara manual tanpa menunggu EraPay. Perlu PIN penyetuju dan tercatat di log audit.';
+
+  @override
+  String get setConfirmDo => 'Konfirmasi';
+
+  @override
+  String get setConfirmed => 'Nota ditandai lunas.';
+
+  @override
+  String get setChecked => 'Status diperbarui dari EraPay.';
 }
