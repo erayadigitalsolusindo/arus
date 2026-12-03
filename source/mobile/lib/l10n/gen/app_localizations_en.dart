@@ -2645,6 +2645,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'EraPay Listener is not installed. Download it from the EraPay dashboard (Integrations).';
 
   @override
+  String get listenerActive => 'Listener active';
+
+  @override
+  String listenerStale(int minutes) {
+    return 'Listener not detected for $minutes min. Open the Listener app on the store phone.';
+  }
+
+  @override
   String get listenerDownload => 'Download EraPay Listener';
 
   @override

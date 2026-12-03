@@ -51,6 +51,10 @@ class ListenerTile extends ConsumerWidget {
     if (q == null || !q.active) return const SizedBox.shrink();
     final l = AppLocalizations.of(context);
     final pal = context.pal;
+    // Denyut tiap ~60 dtk; tanpa denyut >3 menit = Listener mati/tertidur. null = tidak dipantau (Listener lama): tanpa peringatan.
+    final seen = q.listenerSeenAt;
+    final silent = seen == null ? null : DateTime.now().difference(seen);
+    final stale = silent != null && silent.inMinutes >= 3;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -61,16 +65,20 @@ class ListenerTile extends ConsumerWidget {
             borderRadius: BorderRadius.circular(12),
           ),
           leading: Icon(
-            Icons.notifications_active_outlined,
-            color: pal.primary,
+            stale ? Icons.warning_amber_rounded : Icons.notifications_active_outlined,
+            color: stale ? pal.danger : pal.primary,
           ),
           title: Text(
             l.listenerTitle,
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           subtitle: Text(
-            l.listenerSubtitle,
-            style: TextStyle(fontSize: 12, color: pal.textTertiary),
+            stale
+                ? l.listenerStale(silent.inMinutes)
+                : silent != null
+                ? l.listenerActive
+                : l.listenerSubtitle,
+            style: TextStyle(fontSize: 12, color: stale ? pal.danger : pal.textTertiary),
           ),
           onTap: () => _open(context, ref),
         ),

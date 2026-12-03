@@ -2646,6 +2646,14 @@ class AppLocalizationsId extends AppLocalizations {
       'EraPay Listener belum terpasang. Unduh dari dashboard EraPay (Integrasi).';
 
   @override
+  String get listenerActive => 'Listener aktif';
+
+  @override
+  String listenerStale(int minutes) {
+    return 'Listener tidak terdeteksi $minutes menit. Buka aplikasi Listener di HP toko.';
+  }
+
+  @override
   String get listenerDownload => 'Unduh EraPay Listener';
 
   @override

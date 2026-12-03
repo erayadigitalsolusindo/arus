@@ -2578,6 +2578,14 @@ class AppLocalizationsJa extends AppLocalizations {
       'EraPay Listener が未インストールです。EraPay ダッシュボード(連携)からダウンロードしてください。';
 
   @override
+  String get listenerActive => 'Listener 稼働中';
+
+  @override
+  String listenerStale(int minutes) {
+    return 'Listener が $minutes 分間検出されていません。店舗の端末で Listener アプリを開いてください。';
+  }
+
+  @override
   String get listenerDownload => 'EraPay Listener をダウンロード';
 
   @override

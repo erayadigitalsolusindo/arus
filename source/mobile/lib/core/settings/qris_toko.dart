@@ -21,12 +21,16 @@ class QrisToko {
     this.hasQris = false,
     this.name = '',
     this.payload = '',
+    this.listenerSeenAt,
   });
 
   final bool active;
   final bool hasQris;
   final String name;
   final String payload;
+
+  /// Terakhir EraPay menerima denyut dari app Listener; null = belum pernah (atau Listener/EraPay versi lama).
+  final DateTime? listenerSeenAt;
 }
 
 final qrisTokoProvider = FutureProvider.autoDispose<QrisToko>((ref) async {
@@ -41,6 +45,7 @@ final qrisTokoProvider = FutureProvider.autoDispose<QrisToko>((ref) async {
       hasQris: j['has_qris'] == true,
       name: '${j['qris_name'] ?? ''}',
       payload: '${j['qris_payload'] ?? ''}',
+      listenerSeenAt: DateTime.tryParse('${j['listener_seen_at'] ?? ''}'),
     );
   } on DioException {
     return const QrisToko();

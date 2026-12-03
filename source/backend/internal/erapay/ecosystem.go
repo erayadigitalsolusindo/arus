@@ -400,6 +400,8 @@ type QRISGateInfo struct {
 	HasQRIS     bool   `json:"has_qris"`
 	QRISName    string `json:"qris_name,omitempty"`
 	QRISPayload string `json:"qris_payload,omitempty"`
+	// ListenerSeenAt: denyut terakhir app EraPay Listener di HP toko (nil = belum pernah).
+	ListenerSeenAt *time.Time `json:"listener_seen_at"`
 }
 
 // QRISGate membaca status QRIS statis tenant dan apakah jalurnya ke QRISGate (GET, token key).

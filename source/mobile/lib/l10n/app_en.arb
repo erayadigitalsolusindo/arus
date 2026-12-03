@@ -1356,6 +1356,15 @@
   "listenerTitle": "EraPay Listener",
   "listenerSubtitle": "Install or open it; settings are filled in automatically",
   "listenerNotInstalled": "EraPay Listener is not installed. Download it from the EraPay dashboard (Integrations).",
+  "listenerActive": "Listener active",
+  "listenerStale": "Listener not detected for {minutes} min. Open the Listener app on the store phone.",
+  "@listenerStale": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "listenerDownload": "Download EraPay Listener",
   "updateWaitingWifi": "Waiting for Wi-Fi to download the update…",
   "updateUseData": "Download using mobile data",

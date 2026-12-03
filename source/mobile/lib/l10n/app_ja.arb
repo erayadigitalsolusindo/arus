@@ -1478,6 +1478,15 @@
   "listenerTitle": "EraPay Listener",
   "listenerSubtitle": "インストールまたは起動すると設定が自動入力されます",
   "listenerNotInstalled": "EraPay Listener が未インストールです。EraPay ダッシュボード(連携)からダウンロードしてください。",
+  "listenerActive": "Listener 稼働中",
+  "listenerStale": "Listener が {minutes} 分間検出されていません。店舗の端末で Listener アプリを開いてください。",
+  "@listenerStale": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "listenerDownload": "EraPay Listener をダウンロード",
   "updateWaitingWifi": "Wi-Fi 接続を待っています…",
   "updateUseData": "モバイルデータで更新をダウンロード",

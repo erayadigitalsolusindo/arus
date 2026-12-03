@@ -4768,6 +4768,18 @@ abstract class AppLocalizations {
   /// **'EraPay Listener belum terpasang. Unduh dari dashboard EraPay (Integrasi).'**
   String get listenerNotInstalled;
 
+  /// No description provided for @listenerActive.
+  ///
+  /// In id, this message translates to:
+  /// **'Listener aktif'**
+  String get listenerActive;
+
+  /// No description provided for @listenerStale.
+  ///
+  /// In id, this message translates to:
+  /// **'Listener tidak terdeteksi {minutes} menit. Buka aplikasi Listener di HP toko.'**
+  String listenerStale(int minutes);
+
   /// No description provided for @listenerDownload.
   ///
   /// In id, this message translates to:
