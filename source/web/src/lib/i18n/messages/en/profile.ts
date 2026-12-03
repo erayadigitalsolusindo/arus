@@ -70,6 +70,7 @@ const profile: Messages['profile'] = {
     title: 'Change password',
     subtitle: 'Use a unique password you do not use anywhere else.',
     current: 'Current password',
+    currentHint: 'Accounts created by a platform admin start with the password SayaCintaIndonesia1945 (if never changed).',
     next: 'New password',
     confirm: 'Repeat new password',
     show: 'Show password',

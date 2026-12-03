@@ -68,6 +68,7 @@ export default {
     title: 'Ganti password',
     subtitle: 'Gunakan password unik yang tidak dipakai di layanan lain.',
     current: 'Password saat ini',
+    currentHint: 'Akun yang dibuat admin platform memakai password awal SayaCintaIndonesia1945 (bila belum pernah diganti).',
     next: 'Password baru',
     confirm: 'Ulangi password baru',
     show: 'Tampilkan password',

@@ -70,6 +70,7 @@ const profile: Messages['profile'] = {
     title: 'パスワードの変更',
     subtitle: '他のサービスで使っていない固有のパスワードを使用してください。',
     current: '現在のパスワード',
+    currentHint: 'プラットフォーム管理者が作成したアカウントの初期パスワードは SayaCintaIndonesia1945 です（未変更の場合）。',
     next: '新しいパスワード',
     confirm: '新しいパスワード（確認）',
     show: 'パスワードを表示',

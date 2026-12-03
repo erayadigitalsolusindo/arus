@@ -559,6 +559,7 @@
                   <span class="font-semibold">{t('profile.security.current')}</span>
                   <input class={inputCls} type={showPw ? 'text' : 'password'} bind:value={current} autocomplete="current-password" aria-invalid={!!pwErr.current_password} />
                   {#if pwErr.current_password}<span class="text-[12px] text-[var(--color-danger-600)]">{fieldMessage(pwErr.current_password)}</span>{/if}
+                  <span class="block text-[12px] text-[var(--text-secondary)] mt-1">{t('profile.security.currentHint')}</span>
                 </label>
                 <label class="block text-[13px]">
                   <span class="font-semibold">{t('profile.security.next')}</span>

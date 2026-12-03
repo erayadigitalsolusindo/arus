@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "343887003917",
-    "project_id": "aciraba-forums-1540136522966",
-    "storage_bucket": "aciraba-forums-1540136522966.firebasestorage.app"
+    "project_number": "458520677587",
+    "project_id": "arus-bd5a3",
+    "storage_bucket": "arus-bd5a3.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:343887003917:android:f80839f2d5b918a4d6b044",
+        "mobilesdk_app_id": "1:458520677587:android:0772293b6c1a10630f1826",
         "android_client_info": {
           "package_name": "id.co.erayadigital.arus"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAcTs5p8NIdPiguuiLvPtmXsm90kJ0O-ck"
+          "current_key": "AIzaSyC0f0JNBQG7Kh_yNW_-SbnCnvyzO-68tl4"
         }
       ],
       "services": {
