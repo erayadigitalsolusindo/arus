@@ -53,7 +53,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.With(limit).Get("/public/s/{slug}", h.page)
 	r.With(limit).Get("/s/{slug}", h.page)
 	r.With(limit).Get("/public/domain-root", h.domainRoot)
-	r.With(limit).Get("/public/outlet-map", h.outletMap)
+	r.With(limit).Get("/public/s-map", h.outletMap)
 	r.With(limit).Get("/public/s/{slug}/style.css", h.style)
 	r.With(limit).Get("/public/s/{slug}/img/{id}", h.image)
 

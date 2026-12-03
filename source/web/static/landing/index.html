@@ -470,7 +470,7 @@ function css(h){var l=document.createElement('link');l.rel='stylesheet';l.href=h
 function js(s){return new Promise(function(ok,no){var e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
 function start(){
 css(LV+'leaflet.min.css');css(LC+'MarkerCluster.min.css');
-Promise.all([js(LV+'leaflet.min.js'),fetch(API+'/public/outlet-map').then(function(x){if(!x.ok)throw 0;return x.json()})]).then(function(a){return js(LC+'leaflet.markercluster.min.js').then(function(){return a[1]})}).then(function(pts){
+Promise.all([js(LV+'leaflet.min.js'),fetch(API+'/public/s-map').then(function(x){if(!x.ok)throw 0;return x.json()})]).then(function(a){return js(LC+'leaflet.markercluster.min.js').then(function(){return a[1]})}).then(function(pts){
 var map=L.map(box,{scrollWheelZoom:false,worldCopyJump:true,zoomSnap:.25}).setView([-2.5,118],4);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap'}).addTo(map);
 function theme(){box.classList.toggle('dk',dark())}
