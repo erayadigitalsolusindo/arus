@@ -242,9 +242,13 @@ nav .w{height:80px}.logo img{height:56px}
 @media(prefers-reduced-motion:reduce){#peta .mapbox{transition:none;opacity:1;transform:none}.pin,.pin:after{animation:none}}
 .mltog{position:absolute;top:12px;right:12px;z-index:501;display:flex;gap:8px;align-items:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font:600 13px var(--b);cursor:pointer;box-shadow:0 6px 20px -8px rgba(0,0,0,.45)}
 .mltog i{font-style:normal;transition:transform .3s}.mltog[aria-expanded=false] i{transform:rotate(-90deg)}
-.mlist{position:absolute;top:56px;right:12px;bottom:12px;z-index:500;width:min(310px,calc(100% - 24px));background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:12px;overflow:auto;opacity:0;visibility:hidden;transform:translateX(24px);transition:opacity .3s,transform .3s,visibility .3s}
+.mlist{position:absolute;top:56px;right:12px;bottom:12px;z-index:500;width:min(310px,calc(100% - 24px));background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;opacity:0;visibility:hidden;transform:translateX(24px);transition:opacity .3s,transform .3s,visibility .3s}
 .mlist.open{opacity:1;visibility:visible;transform:none}
-.mlist ul{list-style:none;margin:0;padding:6px}
+.mlist ul{list-style:none;margin:0;padding:6px;overflow:auto;flex:1}
+.mlist input{margin:10px 10px 4px;padding:9px 12px;border:1px solid var(--line);border-radius:99px;background:var(--bg);color:var(--ink);font:400 13px var(--b);min-width:0}
+.mlist input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.mlist .tn{border-left:2px solid var(--line);margin:0 0 4px 14px}.mlist .tn button{padding:6px 10px}.mlist .tn b{font:600 13px var(--b)}
+.mlist .th b{color:var(--acc)}.mapstat small{display:block;font-size:12px;color:var(--mute)}
 .mlist button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 10px;color:var(--ink);font:400 13px/1.4 var(--b);cursor:pointer}
 .mlist button:hover,.mlist button:focus-visible{background:var(--bg2)}
 .mlist b{display:block;font:700 14px var(--h)}.mlist span{display:block;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -410,9 +414,9 @@ nav .w{height:80px}.logo img{height:56px}
 
 <section class="alt" id="peta"><div class="w">
 <div class="sh"><h2>UMKM yang sudah berjalan bersama ARUS</h2><p>Sebaran toko terdaftar di seluruh Indonesia. Lokasi diambil dari login terakhir, jadi tetap akurat untuk kasir yang berpindah-pindah (portable).</p></div>
-<div class="mapbox"><div id="umap" role="img" aria-label="Peta sebaran UMKM terdaftar di ARUS"></div><div class="mapstat" id="mapstat" hidden><b id="mapn">0</b>outlet aktif</div>
-<button type="button" class="mltog" id="mltog" aria-expanded="true" aria-controls="mlist">Daftar outlet <i>▾</i></button>
-<aside class="mlist open" id="mlist" aria-label="Daftar outlet"><ul id="mlul"></ul></aside></div>
+<div class="mapbox"><div id="umap" role="img" aria-label="Peta sebaran UMKM terdaftar di ARUS"></div><div class="mapstat" id="mapstat" hidden><b id="mapn">0</b>tenant aktif<small id="mapo"></small></div>
+<button type="button" class="mltog" id="mltog" aria-expanded="true" aria-controls="mlist">Daftar tenant <i>▾</i></button>
+<aside class="mlist open" id="mlist" aria-label="Daftar tenant"><input type="search" id="mlq" placeholder="Cari tenant, pemilik, outlet, alamat" aria-label="Cari tenant atau outlet" autocomplete="off"><ul id="mlul"></ul></aside></div>
 </div></section>
 
 <section class="deep"><div class="scene"><div class="rays"></div></div>
@@ -460,7 +464,7 @@ var SK='<svg viewBox="0 0 320 130" aria-hidden="true"><g class="tail"><path d="M
 function sk(par,c){var d=document.createElement('div');d.className='swim '+c;d.innerHTML=SK;par.appendChild(d)}
 sk(sc,'sk1');sk(sc,'sk2');sk(sea,'sk3');
 for(var i=0;i<26;i++){var b=document.createElement('span'),z=4+Math.random()*12;b.className='bub';b.style.cssText='left:'+(Math.random()*100)+'%;width:'+z+'px;height:'+z+'px;--t:'+(7+Math.random()*9)+'s;--dl:-'+(Math.random()*14)+'s;--dx:'+((Math.random()-.5)*60)+'px';sc.appendChild(b)}})();
-(function(){document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;var id=a.getAttribute('href').slice(1);var t=id==='top'||!id?document.body:document.getElementById(id);if(!t)return;e.preventDefault();var nav=document.querySelector('nav'),off=nav?nav.offsetHeight:0;var y=id==='top'?0:t.getBoundingClientRect().top+scrollY-off;scrollTo({top:y,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});try{history.replaceState(null,'',location.pathname+location.search)}catch(x){}})})();
+(function(){document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a||a.closest('.leaflet-container'))return;var id=a.getAttribute('href').slice(1);var t=id==='top'||!id?document.body:document.getElementById(id);if(!t)return;e.preventDefault();var nav=document.querySelector('nav'),off=nav?nav.offsetHeight:0;var y=id==='top'?0:t.getBoundingClientRect().top+scrollY-off;scrollTo({top:y,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});try{history.replaceState(null,'',location.pathname+location.search)}catch(x){}})})();
 (function(){var D=[{l:'Kasir',i:[['kasir-keranjang','Kasir: pilih barang, keranjang dan total terhitung langsung oleh server.'],['kasir-klasik','Tampilan kasir klasik ala aplikasi desktop, lengkap dengan tombol pintasan.'],['kasir-barang','Katalog barang dengan stok dan harga di setiap kartu.']]},{l:'Dasbor & stok',i:[['dasbor','Dasbor toko: pemeriksaan harian otomatis, penjualan, dan perbandingan.'],['daftar-item','Daftar item dengan stok per bucket, harga jual, dan harga rata-rata.'],['stok-opname','Stok opname: sesi, selisih, dan nilainya tercatat rapi.']]},{l:'Laporan keuangan',i:[['laba-rugi','Laporan laba rugi dari jurnal yang sudah diposting.'],['jurnal-umum','Jurnal umum lengkap dengan baris debit dan kredit.'],['entri-jurnal','Entri jurnal, termasuk draf otomatis dari penjualan harian.']]}];
 var tb=document.getElementById('shottabs'),th=document.getElementById('shotthumbs'),im=document.getElementById('shotimg'),cp=document.getElementById('shotcap');
 var T=0,K=0,timer=0,paused=false,rm=matchMedia('(prefers-reduced-motion: reduce)').matches,bar=document.getElementById('shotbar'),stage=document.getElementById('shotstage'),DUR=4500;
@@ -492,18 +496,27 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribu
 function theme(){box.classList.toggle('dk',dark())}
 theme();new MutationObserver(theme).observe(r,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);
 var cl=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:55,iconCreateFunction:function(c){var n=c.getChildCount();return L.divIcon({html:'<div class="mc" style="width:'+(n>99?44:36)+'px;height:'+(n>99?44:36)+'px">'+n+'</div>',className:'',iconSize:[40,40]})}});
-var total=pts.length,IB=[[-11.2,94.8],[6.2,141.2]];
-function pop(p){var d=document.createElement('div');d.className='pp';function row(c,t){if(!t)return;var e=document.createElement('div');e.className=c;e.textContent=t;d.appendChild(e)}row('pn',p.outlet);row('pt',p.tenant);row('po','Pemilik: '+p.owner);row('pa',p.address);return d}
+var total=0,IB=[[-11.2,94.8],[6.2,141.2]];
+function pop(p){var d=document.createElement('div');d.className='pp';function row(c,t){if(!t)return;var e=document.createElement('div');e.className=c;e.textContent=t;d.appendChild(e)}row('pn',p.outlet);row('pt','Milik tenant: '+p.tenant);row('po','Pemilik: '+p.owner);row('pa',p.address);return d}
 var MK=[];
 pts.forEach(function(p,i){var ic=L.divIcon({className:'',html:'<div class="pin" style="animation-delay:'+(.5+Math.min(i,40)*.07)+'s"></div>',iconSize:[14,14],iconAnchor:[7,14]});var m=L.marker([p.lat,p.lng],{icon:ic,keyboard:false});m.bindTooltip(p.outlet);m.bindPopup(pop(p),{maxWidth:260});MK.push(m);cl.addLayer(m)});
 map.addLayer(cl);map.fitBounds(IB,{padding:[10,10]});
-var pl=document.getElementById('mlist'),pb=document.getElementById('mltog'),ul=document.getElementById('mlul'),CAP=200;
+var pl=document.getElementById('mlist'),pb=document.getElementById('mltog'),ul=document.getElementById('mlul'),CAP=100;
 function tg(o){pl.classList.toggle('open',o);pb.setAttribute('aria-expanded',o)}
 pb.onclick=function(){tg(!pl.classList.contains('open'))};
-pts.slice(0,CAP).forEach(function(p,i){var li=document.createElement('li'),b=document.createElement('button'),n=document.createElement('b'),a=document.createElement('span'),o=document.createElement('span');b.type='button';n.textContent=p.outlet;a.textContent=p.tenant+(p.owner?' · '+p.owner:'');o.textContent=p.address;b.append(n,a);if(p.address)b.append(o);
-b.onclick=function(){if(innerWidth<760)tg(false);cl.zoomToShowLayer(MK[i],function(){map.setView(MK[i].getLatLng(),Math.max(map.getZoom(),11));MK[i].openPopup()})};li.appendChild(b);ul.appendChild(li)});
-if(pts.length>CAP){var mo=document.createElement('li');mo.className='more';mo.textContent='dan '+(pts.length-CAP)+' outlet lainnya di peta';ul.appendChild(mo)}
+var G={};pts.forEach(function(p,i){var k=p.tenant+'|'+p.owner;(G[k]=G[k]||{t:p.tenant,o:p.owner,i:[]}).i.push(i)});var GL=Object.keys(G).map(function(k){return G[k]});
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e}
+function go(i){if(innerWidth<760)tg(false);cl.zoomToShowLayer(MK[i],function(){map.setView(MK[i].getLatLng(),Math.max(map.getZoom(),11));MK[i].openPopup()})}
+function render(q){q=q.trim().toLowerCase();ul.textContent='';var n=0;
+GL.forEach(function(g){if(n>=CAP)return;var gh=(g.t+' '+g.o).toLowerCase().indexOf(q)>=0,ix=g.i.filter(function(i){return gh||(pts[i].outlet+' '+pts[i].address).toLowerCase().indexOf(q)>=0});if(!ix.length)return;n++;
+var li=el('li'),b=el('button','th');b.type='button';b.append(el('b','',g.t),el('span','',(g.o?'Pemilik: '+g.o+' · ':'')+g.i.length+' outlet'));
+b.onclick=function(){if(innerWidth<760)tg(false);map.closePopup();map.fitBounds(L.latLngBounds(g.i.map(function(i){return MK[i].getLatLng()})),{padding:[60,60],maxZoom:13})};li.appendChild(b);
+var sub=el('ul','tn');sub.style.cssText='padding:0;margin:0 0 4px 14px';ix.forEach(function(i){var sl=el('li'),sb=el('button');sb.type='button';sb.append(el('b','',pts[i].outlet));if(pts[i].address)sb.append(el('span','',pts[i].address));sb.onclick=function(){go(i)};sl.appendChild(sb);sub.appendChild(sl)});li.appendChild(sub);ul.appendChild(li)});
+if(!n)ul.appendChild(el('li','more','Tidak ditemukan'));else if(n>=CAP&&GL.length>CAP)ul.appendChild(el('li','more','Persempit pencarian untuk melihat tenant lainnya'))}
+document.getElementById('mlq').oninput=function(){render(this.value)};render('');
+document.getElementById('mapo').textContent=pts.length+' outlet';
 if(innerWidth<760)tg(false);
+total=GL.length;
 var Home=L.Control.extend({options:{position:'topleft'},onAdd:function(){var b=L.DomUtil.create('div','leaflet-bar'),a=L.DomUtil.create('a','',b);a.href='#';a.title='Pusatkan ke Indonesia';a.setAttribute('aria-label','Pusatkan ke Indonesia');a.innerHTML='&#9737;';a.style.cssText='font-size:18px;line-height:30px;text-align:center';L.DomEvent.disableClickPropagation(b);L.DomEvent.on(a,'click',function(e){L.DomEvent.preventDefault(e);map.closePopup();map.fitBounds(IB,{padding:[10,10]})});return b}});map.addControl(new Home());
 map.on('focus',function(){map.scrollWheelZoom.enable()});map.on('blur',function(){map.scrollWheelZoom.disable()});
 box.parentNode.classList.add('in');setTimeout(function(){map.invalidateSize();map.fitBounds(IB,{padding:[10,10],animate:false})},950);var mn=document.getElementById('mapn'),t0=performance.now();document.getElementById('mapstat').hidden=false;
