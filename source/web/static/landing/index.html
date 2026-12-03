@@ -219,6 +219,25 @@ nav .w{height:80px}.logo img{height:56px}
 .lic .grid{grid-template-columns:repeat(2,1fr)}.lic .card h3 i{color:var(--acc)}.lic .note{margin-top:20px;font-size:13.5px;color:var(--mute);max-width:760px}.lic .note a{color:var(--acc)}@media(max-width:700px){.lic .grid{grid-template-columns:1fr}}
 .rside .pills{text-align:center;margin-bottom:26px}.rside .pill{margin:0 4px 8px}
 .faq{max-width:760px}.faq details{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 20px;margin-bottom:10px}.faq summary{cursor:pointer;font:600 17px var(--h);padding:16px 0}.faq summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px}.faq details p{margin:0 0 16px;color:var(--mute);font-size:15.5px}
+#peta .sh{max-width:760px;margin:0 auto 44px;text-align:center}
+#peta .mapbox{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg2);box-shadow:0 24px 50px -28px rgba(7,52,102,.45);opacity:0;transform:translateY(36px) scale(.985);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.7,.2,1)}
+#peta .mapbox.in{opacity:1;transform:none}
+#umap{height:min(62vh,480px);min-height:320px;background:var(--bg2);z-index:0}
+#umap .leaflet-tile-pane{filter:saturate(.45) hue-rotate(-12deg) brightness(1.03)}
+#umap.dk .leaflet-tile-pane{filter:invert(1) hue-rotate(198deg) saturate(.55) brightness(.82) contrast(.92)}
+#umap .leaflet-control-attribution{background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--mute);font-size:10px}
+#umap .leaflet-control-attribution a{color:var(--acc)}
+#umap .leaflet-bar a{background:var(--card);color:var(--ink);border-color:var(--line)}
+#umap .leaflet-tooltip{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none;font:600 12px var(--b)}
+#umap .leaflet-tooltip:before{display:none}
+@keyframes pinpop{0%{transform:rotate(-45deg) scale(0) translate(0,-40px);opacity:0}70%{transform:rotate(-45deg) scale(1.25)}100%{transform:rotate(-45deg) scale(1);opacity:1}}
+@keyframes ring{0%{transform:scale(.6);opacity:.7}100%{transform:scale(3.2);opacity:0}}
+.pin{animation:pinpop .7s cubic-bezier(.2,.8,.3,1.2) both;position:relative;width:14px;height:14px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--acc);border:2px solid var(--card);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 25%,transparent)}
+.mc{display:grid;place-items:center;border-radius:50%;background:var(--acc);color:var(--accink);font:700 13px var(--h);border:3px solid var(--card);box-shadow:0 0 0 6px color-mix(in srgb,var(--acc) 25%,transparent)}
+.pin:after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--acc);animation:ring 2.4s ease-out infinite;animation-delay:inherit}
+@media(prefers-reduced-motion:reduce){#peta .mapbox{transition:none;opacity:1;transform:none}.pin,.pin:after{animation:none}}
+.mapstat{position:absolute;left:14px;bottom:14px;z-index:500;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;font:500 13px var(--b);color:var(--mute)}
+.mapstat b{display:block;font:800 26px/1.1 var(--h);color:var(--acc)}
 </style>
 </head>
 <body>
@@ -375,6 +394,11 @@ nav .w{height:80px}.logo img{height:56px}
 </div>
 </div></section>
 
+<section class="alt" id="peta"><div class="w">
+<div class="sh"><h2>UMKM yang sudah berjalan bersama ARUS</h2><p>Sebaran toko terdaftar di seluruh Indonesia. Lokasi diambil dari login terakhir, jadi tetap akurat untuk kasir yang berpindah-pindah (portable).</p></div>
+<div class="mapbox"><div id="umap" role="img" aria-label="Peta sebaran UMKM terdaftar di ARUS"></div><div class="mapstat" id="mapstat" hidden><b id="mapn">0</b>outlet aktif</div></div>
+</div></section>
+
 <section class="deep"><div class="scene"><div class="rays"></div></div>
 <div class="w cta">
 <h2>Siap membawa toko Anda ke ARUS Keberuntungan?</h2>
@@ -436,6 +460,29 @@ document.getElementById('shotnext').onclick=function(){show(T,(K+1)%D[T].i.lengt
 document.addEventListener('visibilitychange',function(){if(document.hidden){clearTimeout(timer)}else play()});
 var vis=new IntersectionObserver(function(es){if(es[0].isIntersecting){if(!paused)play()}else clearTimeout(timer)},{threshold:.3});vis.observe(stage);
 tab(0)})();
+</script>
+<script>
+(function(){var box=document.getElementById('umap');if(!box)return;
+var LV='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/',LC='https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/';
+var dev=/^(localhost|127\.0\.0\.1)$/.test(location.hostname),API=dev?'http://localhost:8080':'';
+var r=document.documentElement;function dark(){var t=r.getAttribute('data-theme');return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches}
+function css(h){var l=document.createElement('link');l.rel='stylesheet';l.href=h;document.head.appendChild(l)}
+function js(s){return new Promise(function(ok,no){var e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
+function start(){
+css(LV+'leaflet.min.css');css(LC+'MarkerCluster.min.css');
+Promise.all([js(LV+'leaflet.min.js'),fetch(API+'/public/outlet-map').then(function(x){if(!x.ok)throw 0;return x.json()})]).then(function(a){return js(LC+'leaflet.markercluster.min.js').then(function(){return a[1]})}).then(function(pts){
+var map=L.map(box,{scrollWheelZoom:false,worldCopyJump:true,zoomSnap:.25}).setView([-2.5,118],4);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap'}).addTo(map);
+function theme(){box.classList.toggle('dk',dark())}
+theme();new MutationObserver(theme).observe(r,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);
+var cl=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:55,iconCreateFunction:function(c){var n=c.getChildCount();return L.divIcon({html:'<div class="mc" style="width:'+(n>99?44:36)+'px;height:'+(n>99?44:36)+'px">'+n+'</div>',className:'',iconSize:[40,40]})}});
+var total=0;
+pts.forEach(function(p,i){total+=p.n;var ic=L.divIcon({className:'',html:'<div class="pin" style="animation-delay:'+(.5+Math.min(i,40)*.07)+'s"></div>',iconSize:[14,14],iconAnchor:[7,14]});var m=L.marker([p.lat,p.lng],{icon:ic,keyboard:false});m.bindTooltip(p.n+' outlet di area ini');cl.addLayer(m)});
+map.addLayer(cl);map.fitBounds([[-11.2,94.8],[6.2,141.2]],{padding:[10,10]});
+map.on('focus',function(){map.scrollWheelZoom.enable()});map.on('blur',function(){map.scrollWheelZoom.disable()});
+box.parentNode.classList.add('in');setTimeout(function(){map.invalidateSize();map.fitBounds([[-11.2,94.8],[6.2,141.2]],{padding:[10,10],animate:false})},950);var mn=document.getElementById('mapn'),t0=performance.now();document.getElementById('mapstat').hidden=false;
+(function f(t){var q=Math.min((t-t0)/1800,1);mn.textContent=Math.round(total*(1-Math.pow(1-q,3))).toLocaleString('id-ID');if(q<1)requestAnimationFrame(f)})(t0)}).catch(function(){box.closest('section').hidden=true})}
+new IntersectionObserver(function(es,io){if(es[0].isIntersecting){io.disconnect();start()}},{rootMargin:'300px'}).observe(box)})();
 </script>
 </body>
 </html>
