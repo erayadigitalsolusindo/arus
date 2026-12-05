@@ -75,7 +75,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() {
 		for _, tid := range []uuid.UUID{e.tenant, e.other} {
 			for _, tbl := range []string{"audit_log", "cash_movements", "cash_shift_flows", "cash_shift_counts", "cash_shifts", "cash_shift_counters", "sale_payments", "sale_lines",
-				"sales", "sale_counters", "payment_methods", "stock_movements", "stock_balances", "items", "units", "user_outlets", "users", "roles", "outlets"} {
+				"sales", "sale_counters", "sales_daily_method_summary", "sales_daily_summary", "payment_methods", "stock_movements", "stock_balances", "items", "units", "user_outlets", "users", "roles", "outlets"} {
 				_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tid)
 			}
 			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tid)

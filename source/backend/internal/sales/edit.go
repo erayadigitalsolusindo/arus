@@ -25,6 +25,7 @@ import (
 	"aciraba/internal/platform/db"
 	"aciraba/internal/platform/httpx"
 	"aciraba/internal/platform/sanitize"
+	reportsales "aciraba/internal/reports/sales"
 	"aciraba/internal/stock"
 	"aciraba/internal/voucher"
 	"aciraba/internal/wallet"
@@ -195,6 +196,9 @@ func (s *Service) Void(ctx context.Context, a authz.Actor, id uuid.UUID, in Void
 		if err := reverseEffects(ctx, tx, q, a, orig); err != nil {
 			return err
 		}
+		if err := reportsales.ReverseSale(ctx, tx, a.TenantID, id); err != nil {
+			return err
+		}
 		n, err := q.SalesMarkVoid(ctx, gen.SalesMarkVoidParams{TenantID: a.TenantID, ID: id, Reason: pgtype.Text{String: reason, Valid: true},
 			VoidedBy: pgtype.UUID{Bytes: a.UserID, Valid: a.UserID != uuid.Nil}})
 		if err != nil {
@@ -202,6 +206,9 @@ func (s *Service) Void(ctx context.Context, a authz.Actor, id uuid.UUID, in Void
 		}
 		if n != 1 {
 			return ErrNotEditable
+		}
+		if err := reportsales.ApplyVoid(ctx, tx, a.TenantID, id); err != nil {
+			return err
 		}
 		return audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: audit.ActionSaleVoid, Entity: audit.EntitySale, EntityID: id.String(),
 			Details: map[string]any{"doc_no": orig.DocNo, "reason": reason, "total": orig.Total.String(), "approver_id": ap.ID.String(), "approver": ap.Name}})

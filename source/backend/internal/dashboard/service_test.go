@@ -65,7 +65,7 @@ func newEnv(t *testing.T) *env {
 	e.owner = authz.Actor{TenantID: e.tenant, UserID: user, OutletID: e.outlet, Name: "Bu Owner", Perms: authz.ParseStored([]byte(`{"*":true}`)),
 		Outlets: map[uuid.UUID]bool{e.outlet: true}}
 	t.Cleanup(func() {
-		for _, tbl := range []string{"audit_log", "sale_payments", "sale_lines", "sales", "sale_counters", "payment_methods", "stock_movements", "stock_balances",
+		for _, tbl := range []string{"audit_log", "sale_payments", "sale_lines", "sales", "sale_counters", "sales_daily_method_summary", "sales_daily_summary", "payment_methods", "stock_movements", "stock_balances",
 			"items", "units", "user_outlets", "users", "roles", "outlets"} {
 			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, e.tenant)
 		}

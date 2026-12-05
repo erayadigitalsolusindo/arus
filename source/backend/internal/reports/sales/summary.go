@@ -121,12 +121,13 @@ func adjustDaily(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a saleAgg, si
 	for _, m := range a.methods {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO sales_daily_method_summary AS d
-			    (tenant_id, outlet_id, day, cashier_id, method_id, amount_net, fee, surcharge)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			    (tenant_id, outlet_id, day, cashier_id, method_id, amount_net, fee, surcharge, sale_count)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1)
 			ON CONFLICT (tenant_id, outlet_id, day, cashier_id, method_id) DO UPDATE SET
 			    amount_net = d.amount_net + $6 * $9,
 			    fee        = d.fee        + $7 * $9,
-			    surcharge  = d.surcharge  + $8 * $9`,
+			    surcharge  = d.surcharge  + $8 * $9,
+			    sale_count = d.sale_count + $9`,
 			tenant, a.outlet, a.day.Time, a.cashier, m.methodID,
 			m.amountNet, m.fee, m.surch, sign); err != nil {
 			return err

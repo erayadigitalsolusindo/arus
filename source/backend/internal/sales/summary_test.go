@@ -75,6 +75,32 @@ func methodAmounts(t *testing.T, e *env, day string) map[string]string {
 	return out
 }
 
+func methodSaleCounts(t *testing.T, e *env, day string) map[string]int {
+	t.Helper()
+	rows, err := e.admin.Query(context.Background(), `
+		SELECT pm.kind, m.sale_count FROM sales_daily_method_summary m
+		JOIN payment_methods pm ON pm.tenant_id = m.tenant_id AND pm.id = m.method_id
+		WHERE m.tenant_id = $1 AND m.outlet_id = $2 AND m.day = $3::date AND m.cashier_id = $4`,
+		e.tenant, e.outlet, day, e.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var kind string
+		var n int
+		if err := rows.Scan(&kind, &n); err != nil {
+			t.Fatal(err)
+		}
+		out[kind] = n
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 func byDate(t *testing.T, e *env, day string) (saleCount, voidCount, retCount int, total, paid, retTotal string, methods map[string]string) {
 	t.Helper()
 	res, err := reportsales.NewService(e.app).ByDate(context.Background(),
@@ -127,6 +153,9 @@ func TestDailySummaryCreateVoidAndReport(t *testing.T) {
 	if m := methodAmounts(t, e, day); m["cash"] != "25000.00" || m["debit"] != "5000.00" {
 		t.Errorf("metode = %v, want cash=25000 debit=5000", m)
 	}
+	if c := methodSaleCounts(t, e, day); c["cash"] != 2 || c["debit"] != 1 {
+		t.Errorf("jumlah nota per metode = %v, want cash=2 debit=1", c)
+	}
 	if sc, vc, rc, total, paid, rt, m := byDate(t, e, day); sc != 2 || vc != 0 || rc != 0 ||
 		total != "30000.00" || paid != "30000.00" || rt != "0.00" || m["cash"] != "25000.00" || m["debit"] != "5000.00" {
 		t.Errorf("laporan: sc=%d vc=%d rc=%d total=%s paid=%s ret=%s m=%v", sc, vc, rc, total, paid, rt, m)
@@ -140,6 +169,9 @@ func TestDailySummaryCreateVoidAndReport(t *testing.T) {
 	wantDaily(t, summaryOf(t, e, day), dailyRow{saleCount: 1, voidCount: 1,
 		subtotal: "10000.00", discount: "0.00", total: "10000.00", paidNet: "10000.00",
 		receivable: "0.00", voidTotal: "20000.00", retTotal: "0.00"})
+	if c := methodSaleCounts(t, e, day); c["cash"] != 1 || c["debit"] != 0 {
+		t.Errorf("jumlah nota per metode setelah void = %v, want cash=1 debit=0", c)
+	}
 	if sc, vc, _, total, paid, _, m := byDate(t, e, day); sc != 1 || vc != 1 ||
 		total != "10000.00" || paid != "10000.00" || m["cash"] != "10000.00" || m["debit"] != "" {
 		t.Errorf("laporan setelah void: sc=%d vc=%d total=%s paid=%s m=%v", sc, vc, total, paid, m)

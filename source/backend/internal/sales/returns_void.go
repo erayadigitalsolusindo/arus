@@ -13,6 +13,7 @@ import (
 	"aciraba/internal/authz"
 	"aciraba/internal/member"
 	"aciraba/internal/platform/db"
+	reportsales "aciraba/internal/reports/sales"
 	"aciraba/internal/wallet"
 )
 
@@ -114,6 +115,9 @@ func (s *Service) VoidSaleReturn(ctx context.Context, a authz.Actor, id uuid.UUI
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrSaleReturnInactive
+		}
+		if err := reportsales.ReverseReturn(ctx, tx, a.TenantID, id); err != nil {
+			return err
 		}
 		return audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: audit.ActionSaleReturnVoid, Entity: audit.EntitySaleReturn,
 			EntityID: id.String(), Details: map[string]any{"doc_no": docNo, "sale_id": saleRef.String(), "reason": reason,

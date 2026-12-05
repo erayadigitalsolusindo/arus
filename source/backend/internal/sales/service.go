@@ -37,6 +37,7 @@ import (
 	"aciraba/internal/paymentmethod"
 	"aciraba/internal/platform/db"
 	"aciraba/internal/platform/sanitize"
+	reportsales "aciraba/internal/reports/sales"
 	"aciraba/internal/receivable"
 	"aciraba/internal/shift"
 	"aciraba/internal/stock"
@@ -1154,6 +1155,9 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 	}
 	if ed != nil {
 		// Nota lama resmi digantikan; baris kunci FOR UPDATE sudah dipegang pemanggil, jadi tepat satu baris berubah.
+		if uerr := reportsales.ReverseSale(ctx, tx, a.TenantID, ed.orig.ID); uerr != nil {
+			return uerr
+		}
 		if n, uerr := q.SalesMarkSuperseded(ctx, gen.SalesMarkSupersededParams{TenantID: a.TenantID, ID: ed.orig.ID, SupersededBy: pgtype.UUID{Bytes: hdr.ID, Valid: true}}); uerr != nil {
 			return uerr
 		} else if n != 1 {
@@ -1227,6 +1231,9 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 				return &StockError{ItemID: ins.ItemID, SKU: info.row.Sku, Name: info.row.Name}
 			}
 		}
+		return err
+	}
+	if err := reportsales.ApplySale(ctx, tx, a.TenantID, hdr.ID); err != nil {
 		return err
 	}
 	if len(overrides) > 0 {

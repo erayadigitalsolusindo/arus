@@ -17,6 +17,7 @@ import (
 	"aciraba/internal/authz"
 	gen "aciraba/internal/gen"
 	"aciraba/internal/platform/db"
+	reportsales "aciraba/internal/reports/sales"
 )
 
 // EraPayReconciler = penjadwal rekonsiliasi nota yang disimpan paksa (erapay_pending) ke EraPay. Tiap beberapa menit ia
@@ -231,6 +232,9 @@ func (s *EraPayReconciler) voidUnpaid(ctx context.Context, tx pgx.Tx, q *gen.Que
 	if err := reverseEffects(ctx, tx, q, actor, orig); err != nil {
 		return err
 	}
+	if err := reportsales.ReverseSale(ctx, tx, t.tenant, t.saleID); err != nil {
+		return err
+	}
 	n, err := q.SalesMarkVoid(ctx, gen.SalesMarkVoidParams{TenantID: t.tenant, ID: t.saleID,
 		Reason: pgtype.Text{String: "tidak lunas di EraPay (rekonsiliasi otomatis)", Valid: true}})
 	if err != nil {
@@ -238,6 +242,9 @@ func (s *EraPayReconciler) voidUnpaid(ctx context.Context, tx pgx.Tx, q *gen.Que
 	}
 	if n != 1 {
 		return nil
+	}
+	if err := reportsales.ApplyVoid(ctx, tx, t.tenant, t.saleID); err != nil {
+		return err
 	}
 	const reason = "tidak lunas di EraPay (rekonsiliasi otomatis)"
 	if err := audit.Record(ctx, tx, audit.FromActor(actor), audit.Entry{

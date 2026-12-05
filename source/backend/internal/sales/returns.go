@@ -25,6 +25,7 @@ import (
 	"aciraba/internal/member"
 	"aciraba/internal/platform/db"
 	"aciraba/internal/platform/sanitize"
+	reportsales "aciraba/internal/reports/sales"
 	"aciraba/internal/stock"
 	"aciraba/internal/wallet"
 )
@@ -658,6 +659,9 @@ func (s *Service) CreateSaleReturn(ctx context.Context, a authz.Actor, key strin
 			}
 		}
 		if err := applySaleReturnStock(ctx, tx, a, sale.outletID, returnID, docNo, calc.lines, false); err != nil {
+			return err
+		}
+		if err := reportsales.ApplyReturn(ctx, tx, a.TenantID, returnID); err != nil {
 			return err
 		}
 		if sale.hasMember {
