@@ -40,10 +40,10 @@
         plugins: {
           legend: { position: 'bottom', labels: { color: txt, boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { size: 11 } } },
           tooltip: {
-            itemSort: (a, b) => b.parsed.y - a.parsed.y,
+            itemSort: (a, b) => (b.parsed.y ?? 0) - (a.parsed.y ?? 0),
             callbacks: {
-              label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y)}`,
-              footer: (items) => (stacked && items.length > 1 ? 'Total: ' + fmt(items.reduce((a, i) => a + i.parsed.y, 0)) : '')
+              label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y ?? 0)}`,
+              footer: (items) => (stacked && items.length > 1 ? 'Total: ' + fmt(items.reduce((a, i) => a + (i.parsed.y ?? 0), 0)) : '')
             }
           }
         }
