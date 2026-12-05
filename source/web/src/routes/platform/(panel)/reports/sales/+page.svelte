@@ -7,6 +7,7 @@
   import Modal from '#lib/components/Modal.svelte';
   import StatCard from '#lib/platform/StatCard.svelte';
   import LineChart from '#lib/platform/LineChart.svelte';
+  import StackedChart from '#lib/platform/StackedChart.svelte';
   import { relativeTime } from '#lib/platform/relative.ts';
 
   // Uang platform selalu Rupiah (nilai transaksi tenant), tanpa desimal.
@@ -124,14 +125,18 @@
     return m;
   });
   const seriesOf = (id: string) => days.map((d) => byTenant.get(id)?.get(d) ?? 0);
-  // Total semua tenant yang lolos filter (dalam cakupan admin, karena server sudah menyaring).
-  const globalSeries = $derived.by(() => {
-    const s = days.map(() => 0);
-    for (const r of sales) {
-      const m = byTenant.get(r.tenant_id);
-      if (m) days.forEach((d, i) => (s[i] += m.get(d) ?? 0));
+  // Tumpukan: 8 tenant teratas (menurut metrik terpilih, lolos filter) + "Lainnya"; server sudah menyaring cakupan admin.
+  const PALETTE = ['#6366f1', '#16a34a', '#f59e0b', '#0ea5e9', '#ec4899', '#8b5cf6', '#14b8a6', '#ef4444'];
+  const stackSets = $derived.by(() => {
+    const rows = sales.map((r) => ({ r, s: seriesOf(r.tenant_id) })).filter((x) => x.s.some((v) => v > 0));
+    rows.sort((a, b) => b.s.reduce((p, v) => p + v, 0) - a.s.reduce((p, v) => p + v, 0));
+    const out = rows.slice(0, 8).map((x, i) => ({ label: x.r.name, data: x.s, color: PALETTE[i] }));
+    if (rows.length > 8) {
+      const rest = days.map(() => 0);
+      for (const x of rows.slice(8)) x.s.forEach((v, i) => (rest[i] += v));
+      out.push({ label: t('platform.reports.chartOthers'), data: rest, color: '#94a3b8' });
     }
-    return s;
+    return out;
   });
 
   async function loadSales() {
@@ -327,7 +332,7 @@
     {#if loading}
       <div class="h-[220px] rounded-lg bg-[var(--surface-sunken)] animate-pulse"></div>
     {:else}
-      {#key metric + from + to + sales.length}<LineChart values={globalSeries} labels={dayLabels} fmt={fmtMetric} />{/key}
+      <StackedChart labels={dayLabels} sets={stackSets} fmt={fmtMetric} />
     {/if}
   </div>
 
@@ -498,7 +503,7 @@
                     </div>
                     <div class="rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-3.5 mb-4">
                       <p class="text-[12px] font-semibold mb-2">{t('platform.reports.chartTrend')} · {t(metric === 'revenue' ? 'platform.reports.chartRevenue' : 'platform.reports.chartCount')}</p>
-                      {#key metric + from + to}<LineChart values={seriesOf(r.tenant_id)} labels={dayLabels} fmt={fmtMetric} />{/key}
+                      <StackedChart labels={dayLabels} sets={[{ label: r.name, data: seriesOf(r.tenant_id), color: '#6366f1' }]} fmt={fmtMetric} stacked={false} height={200} />
                     </div>
                     {#if detail}
                       {@const d = detail}
