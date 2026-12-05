@@ -292,6 +292,8 @@ export const platformApi = {
     papi<{ items: SalesReportRow[]; from: string; to: string }>(`/platform/reports/sales?${new URLSearchParams({ from, to })}`),
   salesPayments: (from: string, to: string) =>
     papi<{ items: { tenant_id: string; kind: SalesDetail['payments'][number]['kind']; erapay: boolean; sales_count: number; amount: string }[] }>(`/platform/reports/sales/payments?${new URLSearchParams({ from, to })}`).then((r) => r.items),
+  salesDaily: (from: string, to: string) =>
+    papi<{ items: { tenant_id: string; day: string; sales_count: number; revenue: string }[] }>(`/platform/reports/sales/daily?${new URLSearchParams({ from, to })}`).then((r) => r.items),
   salesDetail: (id: string, from: string, to: string) =>
     papi<SalesDetail>(`/platform/reports/sales/${id}/detail?${new URLSearchParams({ from, to })}`),
   salesMonthly: (id: string) => papi<{ items: SalesMonth[] }>(`/platform/reports/sales/${id}/monthly`).then((r) => r.items),

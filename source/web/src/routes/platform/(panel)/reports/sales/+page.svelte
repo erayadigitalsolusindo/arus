@@ -6,6 +6,7 @@
   import DateRange from '#lib/components/DateRange.svelte';
   import Modal from '#lib/components/Modal.svelte';
   import StatCard from '#lib/platform/StatCard.svelte';
+  import LineChart from '#lib/platform/LineChart.svelte';
   import { relativeTime } from '#lib/platform/relative.ts';
 
   // Uang platform selalu Rupiah (nilai transaksi tenant), tanpa desimal.
@@ -102,11 +103,44 @@
     return { label: t('platform.reports.stFlat'), cls: 'badge-neutral' };
   }
 
+  // ---- Grafik harian ----
+  let daily = $state<Awaited<ReturnType<typeof platformApi.salesDaily>>>([]);
+  let metric = $state<'revenue' | 'count'>('revenue');
+  const days = $derived.by(() => {
+    const out: string[] = [];
+    for (let t0 = Date.parse(from), end = Date.parse(to); t0 <= end && out.length < 367; t0 += DAY) out.push(new Date(t0).toISOString().slice(0, 10));
+    return out;
+  });
+  const dayLabels = $derived(days.map((d) => formatDate(d)));
+  const fmtMetric = (n: number) => (metric === 'revenue' ? rp(n) : formatNumber(n));
+  // Peta tenant → (hari → nilai) menurut metrik terpilih.
+  const byTenant = $derived.by(() => {
+    const m = new Map<string, Map<string, number>>();
+    for (const x of daily) {
+      let d = m.get(x.tenant_id);
+      if (!d) m.set(x.tenant_id, (d = new Map()));
+      d.set(x.day, metric === 'revenue' ? Number(x.revenue) : x.sales_count);
+    }
+    return m;
+  });
+  const seriesOf = (id: string) => days.map((d) => byTenant.get(id)?.get(d) ?? 0);
+  // Total semua tenant yang lolos filter (dalam cakupan admin, karena server sudah menyaring).
+  const globalSeries = $derived.by(() => {
+    const s = days.map(() => 0);
+    for (const r of sales) {
+      const m = byTenant.get(r.tenant_id);
+      if (m) days.forEach((d, i) => (s[i] += m.get(d) ?? 0));
+    }
+    return s;
+  });
+
   async function loadSales() {
     loading = true;
     error = '';
     try {
-      all = (await platformApi.salesReport(from, to)).items;
+      const [rep, dly] = await Promise.all([platformApi.salesReport(from, to), platformApi.salesDaily(from, to)]);
+      all = rep.items;
+      daily = dly;
       openId = null;
     } catch (err) {
       error = errorMessage(err);
@@ -280,6 +314,23 @@
     <StatCard label={t('platform.reports.change')} value={g === null ? '—' : fmtPct(g)} icon={g !== null && g < 0 ? 'trending-down' : 'trending-up'} tone={g !== null && g < 0 ? 'danger' : 'success'} hint={rp(totals.prev)} />
   </div>
 
+  <div class="surface-card">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h2 class="text-[13px] font-bold">{t('platform.reports.chartGlobal')}</h2>
+      <div class="inline-flex p-0.5 rounded-lg bg-[var(--surface-sunken)]" role="group">
+        {#each [['revenue', 'platform.reports.chartRevenue'], ['count', 'platform.reports.chartCount']] as const as [k, label] (k)}
+          <button type="button" aria-pressed={metric === k} onclick={() => (metric = k)}
+            class="h-7 px-3 rounded-md text-[12px] font-medium transition {metric === k ? 'bg-[var(--surface-card)] shadow-sm text-[var(--color-primary-700)] font-semibold' : 'text-[var(--text-secondary)]'}">{t(label)}</button>
+        {/each}
+      </div>
+    </div>
+    {#if loading}
+      <div class="h-[220px] rounded-lg bg-[var(--surface-sunken)] animate-pulse"></div>
+    {:else}
+      {#key metric + from + to + sales.length}<LineChart values={globalSeries} labels={dayLabels} fmt={fmtMetric} />{/key}
+    {/if}
+  </div>
+
   {#if !loading && top.length > 0}
     <button type="button" onclick={openPodium}
       class="group w-full flex items-center gap-3 rounded-xl px-4 py-3 text-start text-white shadow-sm hover:shadow-md transition-shadow"
@@ -399,7 +450,7 @@
 
   <div class="surface-card !p-0 overflow-hidden">
     <div class="overflow-x-auto scroll-thin">
-      <table class="w-full text-[12.5px] min-w-[980px]">
+      <table class="w-full text-[12.5px] min-w-[1080px]">
         <thead>
           <tr class="text-[11px] uppercase tracking-wider text-[var(--text-tertiary)] bg-[var(--surface-sunken)]">
             <th class="{th} text-start" scope="col">{t('platform.reports.tenant')}</th>
@@ -407,6 +458,7 @@
             <th class="{th} text-end" scope="col">{t('platform.reports.outlets')}</th>
             <th class="{th} text-end" scope="col">{t('platform.reports.notes')}</th>
             <th class="{th} text-end" scope="col">{t('platform.reports.revenue')}</th>
+            <th class="{th} text-start w-28" scope="col">{t('platform.reports.chartTrend')}</th>
             <th class="{th} text-end" scope="col">{t('platform.reports.avg')}</th>
             <th class="{th} text-end" scope="col">{t('platform.reports.growth')}</th>
             <th class="{th} text-end" scope="col">{t('platform.reports.activeDays')}</th>
@@ -415,9 +467,9 @@
         </thead>
         <tbody>
           {#if loading}
-            <tr><td colspan="9" class="px-4 py-3"><div class="h-7 rounded-lg bg-[var(--surface-sunken)] animate-pulse"></div></td></tr>
+            <tr><td colspan="10" class="px-4 py-3"><div class="h-7 rounded-lg bg-[var(--surface-sunken)] animate-pulse"></div></td></tr>
           {:else if sales.length === 0}
-            <tr><td colspan="9" class="px-4 py-10 text-center text-[var(--text-tertiary)]">{t('platform.reports.empty')}</td></tr>
+            <tr><td colspan="10" class="px-4 py-10 text-center text-[var(--text-tertiary)]">{t('platform.reports.empty')}</td></tr>
           {:else}
             {#each sales as r (r.tenant_id)}
               {@const st = status(r)}
@@ -431,6 +483,7 @@
                 <td class="px-4 py-2.5 text-end tabular-nums">{r.outlet_count}</td>
                 <td class="px-4 py-2.5 text-end tabular-nums">{formatNumber(r.sales_count)}</td>
                 <td class="px-4 py-2.5 text-end tabular-nums font-semibold">{rp(Number(r.revenue))}</td>
+                <td class="px-4 py-2.5 w-28">{#key metric + from + to}<LineChart compact values={seriesOf(r.tenant_id)} color={gr !== null && gr < 0 ? '#f59e0b' : '#16a34a'} />{/key}</td>
                 <td class="px-4 py-2.5 text-end tabular-nums">{r.sales_count ? rp(Number(r.revenue) / r.sales_count) : '—'}</td>
                 <td class="px-4 py-2.5 text-end tabular-nums font-semibold {gr === null ? '' : gr < 0 ? 'text-[var(--color-danger-600)]' : 'text-[var(--color-success-600)]'}">{gr === null ? '—' : fmtPct(gr)}</td>
                 <td class="px-4 py-2.5 text-end tabular-nums">{r.active_days}</td>
@@ -438,10 +491,14 @@
               </tr>
               {#if openId === r.tenant_id}
                 <tr class="bg-[var(--surface-sunken)]">
-                  <td colspan="9" class="px-4 py-4">
+                  <td colspan="10" class="px-4 py-4">
                     <div class="flex items-center justify-between gap-3 mb-3">
                       <p class="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">{t('platform.reports.detail')}</p>
                       <a href="/platform/tenants/{r.tenant_id}" class="text-[12px] text-[var(--color-primary-700)] hover:underline">{r.name} →</a>
+                    </div>
+                    <div class="rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-3.5 mb-4">
+                      <p class="text-[12px] font-semibold mb-2">{t('platform.reports.chartTrend')} · {t(metric === 'revenue' ? 'platform.reports.chartRevenue' : 'platform.reports.chartCount')}</p>
+                      {#key metric + from + to}<LineChart values={seriesOf(r.tenant_id)} labels={dayLabels} fmt={fmtMetric} />{/key}
                     </div>
                     {#if detail}
                       {@const d = detail}

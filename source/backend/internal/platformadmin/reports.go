@@ -226,6 +226,46 @@ func (h *Handler) SalesPayments(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": out})
 }
 
+// SalesDaily: GET /platform/reports/sales/daily?from&to — omzet per tenant per hari (WIB), disaring cakupan admin.
+func (h *Handler) SalesDaily(w http.ResponseWriter, r *http.Request) {
+	a, _ := ActorFrom(r.Context())
+	from, to, ok := salesRange(w, r)
+	if !ok {
+		return
+	}
+	rows, err := h.svc.Pool.Query(r.Context(), `SELECT tenant_id, day, sales_count, revenue FROM platform_report_sales_daily($1, $2, $3)`, a.ID, from, to)
+	if err != nil {
+		h.internal(w, r, "penjualan harian tenant gagal", err)
+		return
+	}
+	defer rows.Close()
+	type row struct {
+		TenantID   uuid.UUID `json:"tenant_id"`
+		Day        string    `json:"day"` // YYYY-MM-DD
+		SalesCount int64     `json:"sales_count"`
+		Revenue    string    `json:"revenue"`
+	}
+	out := []row{}
+	for rows.Next() {
+		var x row
+		var d time.Time
+		var rev decimal.Decimal
+		if err := rows.Scan(&x.TenantID, &d, &x.SalesCount, &rev); err != nil {
+			h.internal(w, r, "penjualan harian tenant gagal", err)
+			return
+		}
+		if a.Allows(x.TenantID) {
+			x.Day, x.Revenue = d.Format("2006-01-02"), rev.StringFixed(2)
+			out = append(out, x)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		h.internal(w, r, "penjualan harian tenant gagal", err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
 // SalesDetail: GET /platform/reports/sales/{id}/detail?from&to (JSON dari platform_report_sales_detail).
 func (h *Handler) SalesDetail(w http.ResponseWriter, r *http.Request) {
 	a, _ := ActorFrom(r.Context())
