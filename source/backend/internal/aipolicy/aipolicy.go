@@ -29,7 +29,7 @@ var toolDomain = map[string]string{
 	"receivables_summary": DomainDebts, "payables_summary": DomainDebts,
 	"purchases_summary":   DomainPurchases,
 	"cash_shifts_summary": DomainCash, "petty_cash_summary": DomainCash, "list_petty_cash": DomainCash,
-	"accounting_balances": DomainAccounting,
+	"accounting_balances": DomainAccounting, "journal_mismatch_check": DomainAccounting,
 }
 
 // DomainTools = daftar tool per domain (urut nama), untuk ditampilkan di panel platform.

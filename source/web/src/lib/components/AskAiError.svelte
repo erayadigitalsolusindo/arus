@@ -37,12 +37,22 @@
     open = !open;
     if (open && !asked) {
       asked = true;
-      // Diminta menjawab dalam 3 bagian agar pengguna bisa langsung memutuskan (AI tidak mengeksekusi apa pun, hanya menyarankan).
+      // Format 3 bagian hanya untuk balasan pertama ini; susulan dijawab natural (lihat instruksi di akhir) agar tidak
+      // mengulang template yang sama saat pengguna minta sesuatu yang spesifik (mis. "tolong betulkan").
       const q =
         `Pengguna aplikasi akuntansi/kasir melihat pesan error berikut${context ? ' di halaman "' + context + '"' : ''} dan tidak tahu artinya. ` +
         'Jawab singkat dalam bahasa yang sama dengan error ini, dalam 3 bagian: ' +
-        '(1) apa penyebabnya, (2) langkah konkret untuk memperbaikinya di aplikasi ini, (3) tutup dengan satu pertanyaan singkat yang meminta pengguna memutuskan langkah mana yang mau diambil (ingat: kamu hanya menyarankan, pengguna yang mengerjakan dan memutuskan).\n\n' +
-        `Pesan error:\n${message}`;
+        '(1) apa penyebabnya, (2) langkah konkret untuk memperbaikinya di aplikasi ini, (3) tutup dengan satu pertanyaan singkat yang meminta pengguna memutuskan langkah mana yang mau diambil. ' +
+        'Bila error ini menyebut jurnal tidak seimbang dan ada tanggal/outlet yang bisa disimpulkan, panggil dulu tool journal_mismatch_check ' +
+        'untuk rentang tanggal itu dan sebutkan nomor nota spesifik yang menyebabkannya (bukan cuma bilang "tidak seimbang" secara umum); ' +
+        'bila tool itu tidak menemukan nota janggal, katakan begitu.\n\n' +
+        `Pesan error:\n${message}\n\n` +
+        '(Format 3 bagian di atas hanya untuk balasan ini. Untuk setiap pesan susulan setelah ini, jawab natural seperti ' +
+        'obrolan biasa sesuai yang ditanya/diminta pengguna, tidak perlu mengulang format itu. Kamu tidak bisa mengedit atau ' +
+        'menyimpan data aplikasi ini secara langsung -- jika pengguna memintamu melakukan sesuatu di aplikasi (mis. "betulkan", ' +
+        '"buatkan", "simpan"), katakan dengan jelas bahwa kamu tidak bisa melakukannya, lalu tuntun langkah-langkah persis yang ' +
+        'perlu pengguna klik/isi sendiri -- untuk jurnal draf tidak seimbang karena nota yang janggal, itu artinya: koreksi nota ' +
+        'tersebut (atau catatan pembayarannya), lalu klik "Generate Auto Drafts" lagi agar draf jurnalnya dihitung ulang.)';
       void send([{ role: 'user', content: q }]);
     }
   }

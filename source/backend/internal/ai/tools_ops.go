@@ -359,6 +359,39 @@ func toolListPettyCash() tool {
 
 // ---- Akuntansi ----
 
+// toolJournalMismatch: nota penjualan completed yang pembayarannya tidak cocok dengan total nota (selisih > Rp1, di luar
+// toleransi pembulatan yang sudah ditangani server) -- dipakai AI untuk menunjuk nota mana yang membuat draf jurnal
+// otomatis gagal seimbang, bukan hanya bilang "tidak seimbang" secara umum. Baru mencakup sumber sales_daily.
+func toolJournalMismatch() tool {
+	return tool{
+		name: "journal_mismatch_check", module: "general_ledger",
+		desc: "Find completed sales invoices in a date range whose payments don't reconcile with the invoice total (paid - change + receivable vs subtotal - discount + tax + other_cost), off by more than Rp1 (beyond normal rounding). " +
+			"Use this when a \"jurnal tidak seimbang\" / unbalanced auto-journal error names a date: it names the exact invoice(s) causing it. Currently covers the sales_daily source only.",
+		schema: schema(map[string]any{"from": pFrom, "to": pTo, "outlet_id": pOutlet}),
+		run: func(e *env, p params) (any, error) {
+			from, to, outs, err := e.window(p)
+			if err != nil {
+				return nil, err
+			}
+			rows, tr, err := e.rows(`WITH pay AS (
+					SELECT s.doc_no, o.name AS outlet, (s.created_at AT TIME ZONE o.timezone)::date AS tgl,
+					       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.other_cost, s.change, s.receivable,
+					       coalesce((SELECT sum(p.amount) FROM sale_payments p WHERE p.tenant_id = s.tenant_id AND p.sale_id = s.id), 0) AS paid
+					FROM sales s JOIN outlets o ON o.tenant_id = s.tenant_id AND o.id = s.outlet_id
+					WHERE `+saleWin+`
+				), mismatch AS (
+					SELECT doc_no, outlet, tgl,
+					       (paid - change + receivable) - (subtotal - discount + tax_store + tax_gov + other_cost) AS off
+					FROM pay
+				)
+				SELECT doc_no, outlet, tgl, off AS mismatch FROM mismatch
+				WHERE abs(off) > 1
+				ORDER BY abs(off) DESC`, e.a.TenantID, outs, from, to)
+			return result(rows, tr, nil), err
+		},
+	}
+}
+
 func toolAccounting() tool {
 	return tool{
 		name: "accounting_balances", module: "general_ledger",
@@ -427,6 +460,6 @@ func registry() []tool {
 		toolListOutlets(), toolSalesSummary(), toolTopItems(), toolSalesByCategory(), toolReturnsSummary(), toolMemberOverview(),
 		toolStockOverview(), toolStockItems(), toolSlowMoving(), toolOpnameSummary(),
 		toolReceivables(), toolPayables(), toolPurchasesSummary(),
-		toolCashShifts(), toolPettyCash(), toolListPettyCash(), toolAccounting(),
+		toolCashShifts(), toolPettyCash(), toolListPettyCash(), toolAccounting(), toolJournalMismatch(),
 	}
 }
