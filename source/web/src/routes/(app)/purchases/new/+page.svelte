@@ -13,6 +13,7 @@
   import DatePicker from '#lib/components/DatePicker.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import PurchaseModal from '#lib/components/PurchaseModal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   type Row = DraftRow;
 
@@ -393,9 +394,7 @@
     </div>
   {/if}
   {#if formError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{formError}</span>
-    </div>
+    <ErrorAlert message={formError} />
   {/if}
   {#if editId}
     <div class="space-y-2 rounded-lg border border-[var(--color-primary-500)]/40 bg-[var(--color-primary)]/5 p-3">

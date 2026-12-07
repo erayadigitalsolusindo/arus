@@ -9,6 +9,7 @@
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import MarkdownEditor from '#lib/components/MarkdownEditor.svelte';
   import MarkdownView from '#lib/components/MarkdownView.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const PAGE = 20;
 
@@ -233,9 +234,7 @@
       </div>
 
       {#if formError}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{formError}</span>
-        </div>
+        <ErrorAlert message={formError} />
       {/if}
 
       <div class="flex justify-end pt-1">
@@ -247,9 +246,7 @@
   {/if}
 
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('stock.conversion.form.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('stock.conversion.form.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">

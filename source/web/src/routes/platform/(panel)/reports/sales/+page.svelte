@@ -5,6 +5,7 @@
   import { errorMessage } from '#lib/i18n/errors.ts';
   import DateRange from '#lib/components/DateRange.svelte';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import StatCard from '#lib/platform/StatCard.svelte';
   import LineChart from '#lib/platform/LineChart.svelte';
   import StackedChart from '#lib/platform/StackedChart.svelte';
@@ -233,7 +234,7 @@
 </div>
 
 {#if error}
-  <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+  <ErrorAlert message={error} />
 {/if}
 
   <div class="surface-card !p-0 overflow-hidden">

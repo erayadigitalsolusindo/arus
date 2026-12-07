@@ -22,6 +22,7 @@
   import { focusOnMount } from '#lib/focus.ts';
   import WalletHistory from '#lib/components/WalletHistory.svelte';
   import WalletCashModal from '#lib/components/WalletCashModal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { memberDeposits, type WalletEntry } from '#lib/wallet/api.ts';
 
   let { member }: { member: Member | null } = $props();
@@ -386,9 +387,7 @@
     </div>
   {/if}
   {#if error}
-    <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{error}</span>
-    </div>
+    <ErrorAlert message={error} />
   {/if}
   {#if notice}
     <div role="status" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-success">
@@ -737,9 +736,7 @@
   <Modal title={t('members.points.adjustTitle')} onclose={() => (adjusting = false)}>
     <form class="space-y-3.5" onsubmit={submitAdjust} novalidate>
       {#if adjError}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{adjError}</span>
-        </div>
+        <ErrorAlert message={adjError} />
       {/if}
       <p class={hintClass}>{t('members.points.adjustHint')}</p>
       <div>

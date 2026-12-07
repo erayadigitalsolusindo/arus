@@ -16,6 +16,7 @@
   import Select from '#lib/components/Select.svelte';
   import Combobox, { type Option } from '#lib/components/Combobox.svelte';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { accessibleOutlets, refreshOutlets } from '#lib/outlets/store.svelte.ts';
   import { lookup } from '#lib/catalog/api.ts';
   import { iam } from '#lib/iam/api.ts';
@@ -282,9 +283,7 @@
   </section>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span>
-    </div>
+    <ErrorAlert message={error} />
   {/if}
 
   {#if result?.truncated}

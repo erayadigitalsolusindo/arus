@@ -13,6 +13,7 @@
   import Combobox from '#lib/components/Combobox.svelte';
   import AuthImage from '#lib/components/AuthImage.svelte';
   import ImageLightbox, { type Slide } from '#lib/components/ImageLightbox.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const PAGE = 20;
 
@@ -178,9 +179,7 @@
     </div>
   {/if}
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('items.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('items.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">

@@ -18,6 +18,7 @@
   import VoidSaleModal from '#lib/components/VoidSaleModal.svelte';
   import SaleReturnModal from '#lib/components/SaleReturnModal.svelte';
   import SaleQrisStatus from '#lib/components/SaleQrisStatus.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { can, session } from '#lib/auth/session.svelte.ts';
   import { sales as api, PAY_METHODS, type SaleDetail } from '#lib/sales/api.ts';
   import { t, tryT, formatCurrency, formatNumber, formatDate, formatDateTime } from '#lib/i18n/index.ts';
@@ -180,7 +181,7 @@
     </header>
 
     {#if error}
-      <div class="p-5"><div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('sales.detail.loadFailed')} {error}</span></div></div>
+      <div class="p-5"><ErrorAlert message={`${t('sales.detail.loadFailed')} ${error}`} /></div>
     {:else if !d}
       <div class="space-y-3 p-5" aria-busy="true">
         <div class="grid grid-cols-3 gap-3">{#each [0, 1, 2] as i (i)}<div class="h-[68px] animate-pulse rounded-xl bg-[var(--surface-sunken)]"></div>{/each}</div>

@@ -2,6 +2,7 @@
   import Select from '#lib/components/Select.svelte';
   import { later } from '#lib/debounce.svelte.ts';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { ApiError, API_URL } from '#lib/api/client.ts';
   import { paymentMethods as api, type FeeBearer, type PaymentKind, type PaymentMethod, isWalletKind } from '#lib/catalog/api.ts';
   import { accounting, type Account } from '#lib/accounting/api.ts';
@@ -336,9 +337,7 @@
           <i class="icon-lock text-[13px] mt-px shrink-0"></i><span>{t('catalog.paymentMethods.era.help')}</span>
         </p>
         {#if eraError}
-          <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-            <i class="icon-circle-alert text-[14px] shrink-0 mt-px"></i><span>{eraError}</span>
-          </div>
+          <ErrorAlert message={eraError} />
         {/if}
       </form>
       {#if era.configured && whUrl}
@@ -377,9 +376,7 @@
     </div>
   {/if}
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('catalog.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('catalog.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">
@@ -458,9 +455,7 @@
   <Modal title={ed.id ? t('catalog.paymentMethods.edit') : t('catalog.paymentMethods.add')} onclose={() => (editor = null)}>
     <form class="space-y-3.5" onsubmit={save} novalidate>
       {#if ed.error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{ed.error}</span>
-        </div>
+        <ErrorAlert message={ed.error} />
       {/if}
 
       {#if !ed.id}

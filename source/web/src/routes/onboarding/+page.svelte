@@ -8,6 +8,7 @@
   import { t } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
   import AuthCard from '#lib/components/AuthCard.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const stepKeys = ['email', 'coa', 'ready', 'done'] as const;
   type Step = (typeof stepKeys)[number];
@@ -174,7 +175,7 @@
         </button>
       </div>
     {/if}
-    {#if error}<p role="alert" class="text-[12.5px] mt-3 badge-danger rounded-lg px-3 py-2">{error}</p>{/if}
+    {#if error}<ErrorAlert message={error} />{/if}
   </div>
 
   <div class="mt-4 pt-4 flex items-center justify-between gap-3 border-t border-[var(--border-subtle,rgba(128,128,128,.25))]">

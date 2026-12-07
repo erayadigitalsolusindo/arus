@@ -8,6 +8,7 @@
   import { errorMessage } from '#lib/i18n/errors.ts';
   import DateRange from '#lib/components/DateRange.svelte';
   import Select from '#lib/components/Select.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   let from = $state('');
   let to = $state('');
@@ -148,9 +149,7 @@
   </section>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('items.priceReport.loadFailed')} {error}</span>
-    </div>
+    <ErrorAlert message={`${t('items.priceReport.loadFailed')} ${error}`} />
   {/if}
 
   <section class="surface-card !p-0 overflow-hidden transition-opacity {loading ? 'opacity-60' : ''}" aria-busy={loading}>

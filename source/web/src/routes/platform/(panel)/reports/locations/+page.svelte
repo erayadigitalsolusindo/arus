@@ -4,6 +4,7 @@
   import { t, formatNumber } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
   import OutletMap from '#lib/platform/OutletMap.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const sel = 'h-8 px-2 rounded-md border border-[var(--border-default)] bg-[var(--surface-base)] text-[12.5px]';
 
@@ -139,7 +140,7 @@
 </div>
 
 {#if error}
-  <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+  <ErrorAlert message={error} />
 {/if}
 
 <div class="space-y-1.5">

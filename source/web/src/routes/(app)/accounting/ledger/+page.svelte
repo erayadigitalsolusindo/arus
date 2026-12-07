@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import Combobox from '#lib/components/Combobox.svelte';
   import DateRange from '#lib/components/DateRange.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { accounting, todayISO, type Account, type LedgerRow } from '#lib/accounting/api.ts';
   import { session } from '#lib/auth/session.svelte.ts';
   import { t, formatCurrency } from '#lib/i18n/index.ts';
@@ -90,7 +91,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+    <ErrorAlert message={error} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">

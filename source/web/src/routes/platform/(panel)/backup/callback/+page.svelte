@@ -5,6 +5,7 @@
   import { platformApi } from '#lib/platform/api.ts';
   import { t } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   // Halaman tujuan pengalihan OAuth Google: menukar kode lewat API lalu kembali ke halaman Backup.
   let status = $state<'work' | 'ok' | 'fail'>('work');
@@ -38,7 +39,7 @@
   {:else if status === 'ok'}
     <p class="text-[13px]">{t('platform.backup.cbOk')}</p>
   {:else}
-    <p role="alert" class="text-[13px] badge-danger rounded-lg px-3 py-2">{t('platform.backup.cbFail')} {message}</p>
+    <ErrorAlert message={`${t('platform.backup.cbFail')} ${message}`} />
     <a class="btn btn-outline !text-[12.5px]" href="/platform/backup">{t('platform.backup.cbBack')}</a>
   {/if}
 </div>

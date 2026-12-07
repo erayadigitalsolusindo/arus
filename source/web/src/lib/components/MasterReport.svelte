@@ -5,6 +5,7 @@
   import { errorMessage } from '#lib/i18n/errors.ts';
   import { apiBlob } from '#lib/api/client.ts';
   import Select from '#lib/components/Select.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import type { MessageKey } from '#lib/i18n/types.ts';
 
   // Satu komponen untuk tiga laporan master; rute hanya pembungkus (pola sama dengan PosScreen).
@@ -161,9 +162,7 @@
   </section>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span>
-    </div>
+    <ErrorAlert message={error} />
   {/if}
 
   <section class="surface-card !p-0 overflow-hidden transition-opacity {loading ? 'opacity-60' : ''}" aria-busy={loading}>

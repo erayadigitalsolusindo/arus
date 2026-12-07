@@ -9,6 +9,7 @@
   import { t, formatNumber } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
   import MemberCover from '#lib/components/MemberCover.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const PAGE = 20;
 
@@ -113,9 +114,7 @@
     </div>
   {/if}
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('members.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('members.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">

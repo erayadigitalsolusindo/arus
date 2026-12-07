@@ -4,6 +4,7 @@
   import Modal from '#lib/components/Modal.svelte';
   import DateRange from '#lib/components/DateRange.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { ApiError } from '#lib/api/client.ts';
   import { vouchers as api, voucherState, type Voucher, type VoucherKind, type VoucherState } from '#lib/vouchers/api.ts';
   import { can } from '#lib/auth/session.svelte.ts';
@@ -235,9 +236,7 @@
     </div>
   {/if}
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('catalog.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('catalog.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">
@@ -332,9 +331,7 @@
   <Modal wide title={ed.id ? t('vouchers.edit') : t('vouchers.add')} onclose={() => (editor = null)}>
     <form class="space-y-3.5" onsubmit={save} novalidate>
       {#if ed.error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{ed.error}</span>
-        </div>
+        <ErrorAlert message={ed.error} />
       {/if}
 
       <div class="grid gap-3.5 sm:grid-cols-2">

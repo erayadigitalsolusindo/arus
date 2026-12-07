@@ -4,6 +4,7 @@
   import DateRange from '#lib/components/DateRange.svelte';
   import Select from '#lib/components/Select.svelte';
   import SaleReturnModal from '#lib/components/SaleReturnModal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { salesReturns, type SaleReturnList, type SaleReturnRow } from '#lib/sales/returns.ts';
   import { can, session } from '#lib/auth/session.svelte.ts';
   import { t, formatCurrency, formatDate, formatDateTime, formatNumber } from '#lib/i18n/index.ts';
@@ -83,9 +84,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('sales.returnFlow.loadFailed')} {error}</span>
-    </div>
+    <ErrorAlert message={`${t('sales.returnFlow.loadFailed')} ${error}`} />
   {/if}
 
   <section class="surface-card !p-0 overflow-hidden">

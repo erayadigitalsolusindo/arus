@@ -6,6 +6,7 @@
   import { t } from '#lib/i18n/index.ts';
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
   import AuthCard from '#lib/components/AuthCard.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   let available = $state<boolean | null>(null);
   let setupToken = $state('');
@@ -66,9 +67,7 @@
     <p class="text-[12.5px] mt-1 mb-4 text-tertiary">{t('platform.setup.subtitle')}</p>
     <form class="space-y-3.5" onsubmit={submit} novalidate>
       {#if error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{error}</span>
-        </div>
+        <ErrorAlert message={error} />
       {/if}
       {#each [{ id: 'stoken', key: 'setup_token', label: 'platform.setup.token', type: 'password', value: 'setupToken' }, { id: 'sname', key: 'name', label: 'platform.setup.name', type: 'text', value: 'name' }, { id: 'semail', key: 'email', label: 'platform.setup.email', type: 'email', value: 'email' }, { id: 'spass', key: 'password', label: 'platform.setup.password', type: 'password', value: 'password' }] as f (f.id)}
         <div>

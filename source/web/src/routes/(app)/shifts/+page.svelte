@@ -5,6 +5,7 @@
   import Switch from '#lib/components/Switch.svelte';
   import ShiftDetailModal from '#lib/components/ShiftDetailModal.svelte';
   import ShiftCloseModal from '#lib/components/ShiftCloseModal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { shifts as api, type ShiftListRow } from '#lib/shift/api.ts';
   import { can, session } from '#lib/auth/session.svelte.ts';
   import { t, formatCurrency, formatDateTime } from '#lib/i18n/index.ts';
@@ -87,9 +88,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span>
-    </div>
+    <ErrorAlert message={error} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">

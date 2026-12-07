@@ -26,6 +26,7 @@
   import DateRange from '#lib/components/DateRange.svelte';
   import Select from '#lib/components/Select.svelte';
   import Combobox, { type Option } from '#lib/components/Combobox.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { accessibleOutlets, refreshOutlets } from '#lib/outlets/store.svelte.ts';
 
   let { view }: { view: PurchaseReportView } = $props();
@@ -312,9 +313,7 @@
   </section>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span>
-    </div>
+    <ErrorAlert message={error} />
   {/if}
 
   {#if (view === 'invoice' || view === 'detail') && summary && summary.purchase_count + summary.void_count > 0}

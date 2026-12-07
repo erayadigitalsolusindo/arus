@@ -5,6 +5,7 @@
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
   import { checkPassword } from '#lib/validation.ts';
   import AuthCard from '#lib/components/AuthCard.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   // Token ada di fragmen URL (#token=...): tidak ikut terkirim ke server atau header Referer. Disimpan di memori
   // lalu fragmen dihapus dari bilah alamat/riwayat.
@@ -77,9 +78,7 @@
     <p class="text-[12.5px] mt-1.5 text-center text-tertiary">{t('account.reset.subtitle')}</p>
     <form class="space-y-4 mt-5" onsubmit={submit} novalidate>
       {#if error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{error}</span>
-        </div>
+        <ErrorAlert message={error} />
       {/if}
       <div>
         <label for="pw" class="text-[11.5px] font-semibold uppercase tracking-wide text-tertiary">{t('account.reset.password')}</label>

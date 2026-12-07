@@ -7,6 +7,7 @@
   import Turnstile from '#lib/components/Turnstile.svelte';
   import { captchaHeaders, captchaOn } from '#lib/captcha.ts';
   import AuthCard from '#lib/components/AuthCard.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   let email = $state('');
   let password = $state('');
@@ -97,10 +98,7 @@
 
   <form class="space-y-4" onsubmit={submit} novalidate>
     {#if lockedSeconds > 0 || error}
-      <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-        <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i>
-        <span>{lockedSeconds > 0 ? t('errors.ACCOUNT_LOCKED', { count: Math.ceil(lockedSeconds / 60) }) : error}</span>
-      </div>
+      <ErrorAlert message={lockedSeconds > 0 ? t('errors.ACCOUNT_LOCKED', { count: Math.ceil(lockedSeconds / 60) }) : error} />
     {/if}
     {#if mfaToken}
       <p class="text-[12.5px] text-tertiary">{t('platform.login.mfaPrompt')}</p>

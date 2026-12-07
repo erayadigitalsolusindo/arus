@@ -5,6 +5,7 @@
   import SettleModal from '#lib/components/SettleModal.svelte';
   import ReceivableModal from '#lib/components/ReceivableModal.svelte';
   import ReceivableOpeningModal from '#lib/components/ReceivableOpeningModal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { receivables as api, type Receivable, type ReceivableFilter, type ReceivableSummary } from '#lib/receivables/api.ts';
   import { can } from '#lib/auth/session.svelte.ts';
   import { t, formatCurrency, formatDate, formatNumber } from '#lib/i18n/index.ts';
@@ -86,9 +87,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('receivables.loadFailed')} {error}</span>
-    </div>
+    <ErrorAlert message={`${t('receivables.loadFailed')} ${error}`} />
   {/if}
 
   {#if summary}

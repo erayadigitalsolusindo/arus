@@ -1,5 +1,6 @@
 <script lang="ts">
   import Select from '#lib/components/Select.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { onMount } from 'svelte';
   import { fly } from 'svelte/transition';
   import { platformApi, type PlatformAuditItem } from '#lib/platform/api.ts';
@@ -183,7 +184,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+    <ErrorAlert message={error} />
   {/if}
 
   <!-- Konsol log -->

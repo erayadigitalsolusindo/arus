@@ -4,6 +4,7 @@
   import { session } from '#lib/auth/session.svelte.ts';
   import { t } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   // Persetujuan connector Claude (OAuth). Parameter berasal dari klien lewat /oauth/authorize; server memeriksa ulang
   // klien + redirect_uri persis saat menyetujui, jadi halaman ini tidak pernah mengalihkan ke alamat sembarang.
@@ -64,9 +65,7 @@
       </ul>
 
       {#if error}
-        <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span>
-        </div>
+        <ErrorAlert message={error} />
       {/if}
 
       <div class="flex flex-wrap items-center gap-2">

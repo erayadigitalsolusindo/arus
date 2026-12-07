@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import Combobox from '#lib/components/Combobox.svelte';
   import MonthPicker from '#lib/components/MonthPicker.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { ApiError } from '#lib/api/client.ts';
   import { accounting, todayISO, type Account, type BankReconciliation } from '#lib/accounting/api.ts';
   import { can } from '#lib/auth/session.svelte.ts';
@@ -170,7 +171,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+    <ErrorAlert message={error} />
   {/if}
 
   <!-- Pilih akun + bulan -->

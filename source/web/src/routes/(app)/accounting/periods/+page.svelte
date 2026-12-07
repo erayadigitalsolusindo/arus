@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { accounting, todayISO, type Journal, type Period } from '#lib/accounting/api.ts';
   import { can } from '#lib/auth/session.svelte.ts';
   import { t, formatDateTime } from '#lib/i18n/index.ts';
@@ -122,7 +123,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+    <ErrorAlert message={error} />
   {/if}
 
   <!-- Ringkasan -->

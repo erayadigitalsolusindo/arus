@@ -21,6 +21,7 @@
   import ItemImages, { type PendingImage } from '#lib/components/ItemImages.svelte';
   import WholesaleTiers, { type TierRow, type OutletTierSet, MAX_TIERS } from '#lib/components/WholesaleTiers.svelte';
   import ItemUnits, { type UnitRow, MAX_UNITS } from '#lib/components/ItemUnits.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   type Outlet = { id: string; name: string };
   let { item, outlets }: { item: Item | null; outlets: Outlet[] } = $props();
@@ -346,9 +347,7 @@
 
 <form class="space-y-4" onsubmit={save} novalidate>
   {#if error}
-    <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{error}</span>
-    </div>
+    <ErrorAlert message={error} />
   {/if}
   {#if restored}
     <div role="status" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-info">

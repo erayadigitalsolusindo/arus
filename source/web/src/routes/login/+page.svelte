@@ -16,6 +16,7 @@
   import { googleEnabled, initGoogleForHost, PENDING_KEY } from '#lib/auth/google.ts';
   import { erayaEnabled, putErayaPending, startEraya, takeErayaPending } from '#lib/auth/eraya.ts';
   import Turnstile from '#lib/components/Turnstile.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { captchaHeaders, captchaOn } from '#lib/captcha.ts';
 
   // Respons login: sesi penuh, atau tantangan 2FA bila akun memakai TOTP (belum ada sesi).
@@ -237,9 +238,7 @@
             <p class="text-[12.5px] text-tertiary">{t('auth.mfa.subtitle')}</p>
           </div>
           {#if lockedText || mfaError}
-            <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-              <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{lockedText || mfaError}</span>
-            </div>
+            <ErrorAlert message={lockedText || mfaError} />
           {/if}
           <div>
             <label for="mfa-code" class="text-[11.5px] font-semibold uppercase tracking-wide text-tertiary">{t('auth.mfa.code')}</label>
@@ -273,10 +272,7 @@
 
       <form class="space-y-4" onsubmit={submit} novalidate>
         {#if lockedText || formError}
-          <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger {attemptsLeft === 1 ? 'font-semibold' : ''}">
-            <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i>
-            <span>{lockedText || formError}</span>
-          </div>
+          <ErrorAlert message={lockedText || formError} />
         {/if}
 
         <div>

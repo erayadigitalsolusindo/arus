@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Select from '#lib/components/Select.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { accounting, type Account, type Mapping } from '#lib/accounting/api.ts';
   import { can } from '#lib/auth/session.svelte.ts';
   import { t, type MessageKey } from '#lib/i18n/index.ts';
@@ -92,7 +93,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+    <ErrorAlert message={error} />
   {/if}
   {#if notice}
     <div role="status" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-success"><i class="icon-check text-[14px] shrink-0"></i><span>{notice}</span></div>

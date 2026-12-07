@@ -9,6 +9,7 @@
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
   import { checkName, checkEmail, checkPhone, checkPassword } from '#lib/validation.ts';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   type Field = 'name' | 'email' | 'phone' | 'password' | 'role_id' | 'outlet_ids';
   type Editor = {
@@ -200,9 +201,7 @@
   {/if}
 
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('iam.users.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('iam.users.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">
@@ -252,9 +251,7 @@
   <Modal title={ed.id ? t('iam.users.edit') : t('iam.users.add')} onclose={() => (editor = null)}>
     <form class="space-y-3.5" onsubmit={save} novalidate>
       {#if ed.error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{ed.error}</span>
-        </div>
+        <ErrorAlert message={ed.error} />
       {/if}
 
       <div>
@@ -325,9 +322,7 @@
   <Modal title="{t('iam.users.resetPassword')} · {r.user.name}" onclose={() => (reset = null)}>
     <form class="space-y-3.5" onsubmit={savePassword} novalidate>
       {#if r.error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{r.error}</span>
-        </div>
+        <ErrorAlert message={r.error} />
       {/if}
       <div>
         <label for="u-newpw" class={labelClass}>{t('iam.users.newPassword')}</label>

@@ -6,6 +6,7 @@
   import Modal from '#lib/components/Modal.svelte';
   import WalletHistory from '#lib/components/WalletHistory.svelte';
   import WalletCashModal from '#lib/components/WalletCashModal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { supplierCredits as api, type CreditRow, type WalletAccount } from '#lib/wallet/api.ts';
   import { can, session } from '#lib/auth/session.svelte.ts';
   import { t, formatCurrency } from '#lib/i18n/index.ts';
@@ -79,9 +80,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('supplierCredits.loadFailed')} {error}</span>
-    </div>
+    <ErrorAlert message={`${t('supplierCredits.loadFailed')} ${error}`} />
   {/if}
 
   <section class="surface-card !p-0 overflow-hidden">

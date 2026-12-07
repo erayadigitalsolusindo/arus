@@ -6,6 +6,7 @@
   import { platformApi, type DeleteSchedule, type TenantDetail, type TenantAuditItem, type TenantPlan, type PlanRow } from '#lib/platform/api.ts';
   import Select from '#lib/components/Select.svelte';
   import DatePicker from '#lib/components/DatePicker.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { startImpersonation } from '#lib/auth/session.svelte.ts';
   import { t, tryT, formatDate, formatDateTime, formatNumber } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
@@ -490,7 +491,7 @@
 <a href="/platform/tenants" class="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-tertiary)] hover:text-[var(--color-primary-600)]"><i class="icon-arrow-left text-[13px]"></i>{t('platform.tenant.back')}</a>
 
 {#if error}
-  <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+  <ErrorAlert message={error} />
 {/if}
 
 {#snippet usageRow(label: string, used: number, limit: number | null)}

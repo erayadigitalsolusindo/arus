@@ -7,6 +7,7 @@
   import { errorMessage } from '#lib/i18n/errors.ts';
   import Modal from '#lib/components/Modal.svelte';
   import Select from '#lib/components/Select.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const PAGE = 25;
 
@@ -177,9 +178,7 @@
   </div>
 
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('stock.count.list.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('stock.count.list.loadFailed')} ${loadError}`} />
   {/if}
 
   <!-- Daftar dokumen -->
@@ -271,9 +270,7 @@
       </div>
       <p class="text-[11.5px] leading-relaxed text-[var(--text-tertiary)]">{t('stock.count.create.hint')}</p>
       {#if formError}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{formError}</span>
-        </div>
+        <ErrorAlert message={formError} />
       {/if}
       <div class="flex justify-end gap-2">
         <button type="button" class="btn !text-[12.5px]" onclick={() => (creating = false)}>{t('common.close')}</button>

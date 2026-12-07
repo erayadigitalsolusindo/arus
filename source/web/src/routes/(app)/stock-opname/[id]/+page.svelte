@@ -12,6 +12,7 @@
   import Modal from '#lib/components/Modal.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import MarkdownView from '#lib/components/MarkdownView.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const id = page.params.id as string;
   const STEP = 200;
@@ -236,9 +237,7 @@
 
 <main class="p-4 lg:p-6 space-y-3 max-w-[1400px] mx-auto w-full">
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('stock.count.detail.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('stock.count.detail.loadFailed')} ${loadError}`} />
   {:else if loading || !doc}
     <div class="space-y-3 animate-pulse" aria-busy="true">
       <div class="h-14 rounded-xl bg-[var(--surface-sunken)]"></div>

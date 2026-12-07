@@ -10,6 +10,7 @@
   import Modal from '#lib/components/Modal.svelte';
   import ReceiptDesigner from '#lib/components/ReceiptDesigner.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { refreshOutlets } from '#lib/outlets/store.svelte.ts';
 
   // Zona waktu Indonesia; zona lain dapat ditambah di sini tanpa mengubah backend (divalidasi lewat tzdata).
@@ -186,9 +187,7 @@
     </div>
   {/if}
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('outlets.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('outlets.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">
@@ -241,9 +240,7 @@
   <Modal title={ed.id ? t('outlets.edit') : t('outlets.add')} onclose={() => (editor = null)}>
     <form class="space-y-3.5" onsubmit={save} novalidate>
       {#if ed.error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{ed.error}</span>
-        </div>
+        <ErrorAlert message={ed.error} />
       {/if}
 
       <div>

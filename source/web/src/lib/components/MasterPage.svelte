@@ -10,6 +10,7 @@
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
   import { checkName } from '#lib/validation.ts';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { focusOnMount } from '#lib/focus.ts';
 
   let {
@@ -154,9 +155,7 @@
     </div>
   {/if}
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('catalog.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('catalog.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">
@@ -226,9 +225,7 @@
   <Modal title={ed.id ? editLabel : addLabel} onclose={() => (editor = null)}>
     <form class="space-y-3.5" onsubmit={save} novalidate>
       {#if ed.error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{ed.error}</span>
-        </div>
+        <ErrorAlert message={ed.error} />
       {/if}
       <div>
         <label for="m-name" class={labelClass}>{t('catalog.name')}</label>

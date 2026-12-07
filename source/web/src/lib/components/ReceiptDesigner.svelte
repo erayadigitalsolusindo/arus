@@ -3,6 +3,7 @@
   // Pratinjau = receiptHtml() yang sama dengan cetak lewat browser, jadi tata letak/pemotongan teks sesuai kenyataan.
   import { onMount } from 'svelte';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { outlets as api, type Outlet } from '#lib/outlets/api.ts';
   import { can } from '#lib/auth/session.svelte.ts';
   import { t } from '#lib/i18n/index.ts';
@@ -171,7 +172,7 @@
   <div class="space-y-3">
     <p class="text-[12px] text-[var(--text-tertiary)]">{t('outlets.design.hint')}</p>
     {#if error}
-      <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{error}</span></div>
+      <ErrorAlert message={error} />
     {/if}
     {#if testMsg}
       <div role="status" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-success"><i class="icon-circle-check text-[14px] shrink-0"></i><span>{testMsg}</span></div>

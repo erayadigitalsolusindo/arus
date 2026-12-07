@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '#lib/api/client.ts';
   import Select from '#lib/components/Select.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { salesReturns, type SaleReturnChoice, type SaleReturnInput, type SaleReturnQuote, type SaleReturnSource } from '#lib/sales/returns.ts';
   import { paymentMethodsLookup, type PaymentMethod } from '#lib/catalog/api.ts';
   import { session } from '#lib/auth/session.svelte.ts';
@@ -229,7 +230,7 @@
     </div>
   {/if}
 
-  {#if loadError}<div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{loadError}</span></div>{/if}
+  {#if loadError}<ErrorAlert message={loadError} />{/if}
 
   {#if !source}
     <section class="surface-card !p-0 overflow-hidden">

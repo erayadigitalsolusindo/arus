@@ -6,6 +6,7 @@
   import { t, formatDateTime } from '#lib/i18n/index.ts';
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import Avatar from '#lib/platform/Avatar.svelte';
   import StatusPill from '#lib/platform/StatusPill.svelte';
   import { relativeTime } from '#lib/platform/relative.ts';
@@ -150,7 +151,7 @@
 </div>
 
 {#if error}
-  <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+  <ErrorAlert message={error} />
 {/if}
 {#if notice}
   <div role="status" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-success"><i class="icon-check text-[14px] shrink-0"></i><span>{notice}</span></div>
@@ -213,7 +214,7 @@
   <Modal title={form.mode === 'create' ? t('platform.admins.add') : form.mode === 'role' ? `${t('platform.access.changeRole')}: ${form.target?.name}` : `${t('platform.admins.resetPassword')}: ${form.target?.name}`} onclose={() => (form = null)}>
     <form class="space-y-3.5" onsubmit={submit} novalidate>
       {#if form.error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{form.error}</span></div>
+        <ErrorAlert message={form.error} />
       {/if}
       {#if form.mode === 'create'}
         <div>
@@ -258,7 +259,7 @@
     <form class="space-y-3.5" onsubmit={submitDelete} novalidate>
       <p class="text-[12.5px] text-[var(--text-secondary)]">{t('platform.admins.deleteWarn')}</p>
       {#if del.error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{del.error}</span></div>
+        <ErrorAlert message={del.error} />
       {/if}
       <input type="password" class={inputClass} autocomplete="current-password" placeholder={t('platform.tenant.erapayPassword')} bind:value={del.password} />
       <input class="{inputClass} font-mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder={t('platform.tenant.erapayTotp')} bind:value={del.code} />

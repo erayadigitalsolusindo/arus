@@ -3,6 +3,7 @@
   import { t, formatNumber } from '#lib/i18n/index.ts';
   import { tryT } from '#lib/i18n/i18n.svelte.ts';
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const MAX_BYTES = 5 << 20;
 
@@ -107,9 +108,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span>
-    </div>
+    <ErrorAlert message={error} />
   {/if}
 
   {#if result}

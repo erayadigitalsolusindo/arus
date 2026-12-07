@@ -3,6 +3,7 @@
   import { later } from '#lib/debounce.svelte.ts';
   import Select from '#lib/components/Select.svelte';
   import SaleDetailDrawer from '#lib/components/SaleDetailDrawer.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { sales as api, PAY_METHODS, type SaleAllRow, type SaleAllSummary } from '#lib/sales/api.ts';
   import { can, session } from '#lib/auth/session.svelte.ts';
   import { outletScope, supportAllOutlets } from '#lib/outlets/store.svelte.ts';
@@ -115,9 +116,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('sales.loadFailed')} {error}</span>
-    </div>
+    <ErrorAlert message={`${t('sales.loadFailed')} ${error}`} />
   {/if}
 
   {#if summary}

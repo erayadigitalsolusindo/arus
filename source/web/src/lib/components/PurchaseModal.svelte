@@ -2,6 +2,7 @@
   // Rincian satu faktur pembelian: header, baris (qty per bucket, diskon, HPP baris dan HPP rata-rata sesudah), biaya lain, total, hutang.
   import { onMount } from 'svelte';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { purchases, type Purchase } from '#lib/purchases/api.ts';
   import { t, tryT, formatCurrency, formatDate, formatDateTime, formatNumber } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
@@ -52,7 +53,7 @@
 
 <Modal title={p ? t('purchases.modal.title', { doc: p.doc_no }) : t('purchases.detail')} {onclose} wide>
   {#if error}
-    <div role="alert" class="rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">{error}</div>
+    <ErrorAlert message={error} />
   {:else if !p}
     <p class="py-10 text-center text-[var(--text-tertiary)]">…</p>
   {:else}

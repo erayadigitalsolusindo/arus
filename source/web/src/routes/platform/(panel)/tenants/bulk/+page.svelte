@@ -4,6 +4,7 @@
   import { errorMessage } from '#lib/i18n/errors.ts';
   import type { MessageKey } from '#lib/i18n/types.ts';
   import StatCard from '#lib/platform/StatCard.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const CHUNK = 100; // batas server per permintaan; file lebih besar dikirim bertahap
   const DEFAULT_PASSWORD = 'SayaCintaIndonesia1945';
@@ -240,7 +241,7 @@
       ></textarea>
     </details>
 
-    {#if error}<div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>{/if}
+    {#if error}<ErrorAlert message={error} />{/if}
   </div>
 
   <div class="surface-card p-5 sm:p-6 space-y-4 text-[12.5px]">

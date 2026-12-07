@@ -9,6 +9,7 @@
   import { ApiError } from '#lib/api/client.ts';
   import Modal from '#lib/components/Modal.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const PAGE = 20;
   const BUCKET_STATS: [Bucket, string][] = [
@@ -211,9 +212,7 @@
     </div>
   {/if}
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('stock.opening.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('stock.opening.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">
@@ -292,9 +291,7 @@
       <DatePicker id="start-date" bind:value={locking.date} clearable={false} />
     </div>
     {#if locking.error}
-      <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 mt-3 text-[12.5px] badge-danger">
-        <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{locking.error}</span>
-      </div>
+      <ErrorAlert message={locking.error} />
     {/if}
     <div class="flex items-center gap-2 mt-5">
       <button type="button" class="btn btn-outline !text-[12.5px] flex-1" onclick={() => (locking = null)}>{t('stock.opening.lock.cancel')}</button>

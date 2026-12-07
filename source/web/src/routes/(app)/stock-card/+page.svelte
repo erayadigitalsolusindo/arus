@@ -7,6 +7,7 @@
   import Combobox, { type Option } from '#lib/components/Combobox.svelte';
   import DateRange from '#lib/components/DateRange.svelte';
   import Select from '#lib/components/Select.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   let itemId = $state('');
   let itemLabel = $state('');
@@ -173,9 +174,7 @@
   </section>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('stock.card.loadFailed')} {error}</span>
-    </div>
+    <ErrorAlert message={`${t('stock.card.loadFailed')} ${error}`} />
   {/if}
 
   {#if !itemId}

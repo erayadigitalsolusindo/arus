@@ -6,6 +6,7 @@
   import DateRange from '#lib/components/DateRange.svelte';
   import Select from '#lib/components/Select.svelte';
   import JournalModal from '#lib/components/JournalModal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import Modal from '#lib/components/Modal.svelte';
   import { accounting, todayISO, type GenerateResult, type JournalSummary } from '#lib/accounting/api.ts';
   import { can, session } from '#lib/auth/session.svelte.ts';
@@ -190,7 +191,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+    <ErrorAlert message={error} context={t('accounting.journals.docTitle')} />
   {/if}
 
   {#if notice}
@@ -346,7 +347,7 @@
       <p class="text-[12.5px] text-[var(--text-secondary)]">{t('accounting.journals.genHint')}</p>
       <DateRange bind:from={gen.from} bind:to={gen.to} ariaLabel={t('accounting.journals.range')} />
       {#if gen.error}
-        <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{gen.error}</span></div>
+        <ErrorAlert message={gen.error} context={t('accounting.journals.genTitle')} />
       {/if}
       {#if gen.result}
         <div role="status" class="rounded-lg px-3 py-2.5 text-[12.5px] badge-success">

@@ -6,6 +6,7 @@
   import AiOrb from '#lib/components/AiOrb.svelte';
   import AiThinking from '#lib/components/AiThinking.svelte';
   import AiHistory from '#lib/components/AiHistory.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { ai, type ActionStatus, type AiSettings, type ChatImage, type ChatMessage, type Connection, type PendingAction, type Provider, type ToolCall } from '#lib/ai/api.ts';
   import { IMAGE_ACCEPT, MAX_IMAGES, prepareImage } from '#lib/ai/image.ts';
   import { can } from '#lib/auth/session.svelte.ts';
@@ -413,9 +414,7 @@
   </header>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span>
-    </div>
+    <ErrorAlert message={error} />
   {/if}
   {#if saveMsg}
     <div role="status" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-success">

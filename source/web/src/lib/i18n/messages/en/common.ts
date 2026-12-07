@@ -17,6 +17,10 @@ const common: Messages['common'] = {
     empty: 'Nothing to preview.',
     hint: 'Markdown supported: **bold**, *italic*, lists, links. Raw HTML is not rendered.'
   },
+  askAi: {
+    button: 'Ask AI',
+    thinking: 'AI is answering…'
+  },
   errorPage: {
     notFoundTitle: 'Lost in the deep sea',
     notFoundBody: "The page you're looking for couldn't be found. It may have moved, or the link is wrong.",

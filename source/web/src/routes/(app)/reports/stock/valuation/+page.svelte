@@ -7,6 +7,7 @@
   import { accessibleOutlets, refreshOutlets } from '#lib/outlets/store.svelte.ts';
   import { lookup } from '#lib/catalog/api.ts';
   import Combobox, { type Option } from '#lib/components/Combobox.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   let from = $state('');
   let to = $state('');
@@ -128,9 +129,7 @@
   </section>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span>
-    </div>
+    <ErrorAlert message={error} />
   {/if}
 
   <section class="surface-card !p-0 overflow-hidden transition-opacity {loading ? 'opacity-60' : ''}" aria-busy={loading}>

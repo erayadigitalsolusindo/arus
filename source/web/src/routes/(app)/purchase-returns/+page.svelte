@@ -4,6 +4,7 @@
   import Select from '#lib/components/Select.svelte';
   import DateRange from '#lib/components/DateRange.svelte';
   import ReturnModal from '#lib/components/PurchaseReturnModal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { purchaseReturns as api, type ReturnRow, type ReturnList, type ReturnStatus } from '#lib/purchases/returns.ts';
   import { can, session } from '#lib/auth/session.svelte.ts';
   import { t, formatCurrency, formatDate, formatDateTime, formatNumber } from '#lib/i18n/index.ts';
@@ -94,9 +95,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('purchaseReturns.loadFailed')} {error}</span>
-    </div>
+    <ErrorAlert message={`${t('purchaseReturns.loadFailed')} ${error}`} />
   {/if}
 
   {#if summary}

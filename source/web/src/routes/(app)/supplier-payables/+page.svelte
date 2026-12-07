@@ -4,6 +4,7 @@
   import Select from '#lib/components/Select.svelte';
   import SettleModal from '#lib/components/SettleModal.svelte';
   import PayableModal from '#lib/components/PayableModal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { payables as api, type Payable, type PayableFilter, type PayableSummary } from '#lib/payables/api.ts';
   import { can } from '#lib/auth/session.svelte.ts';
   import { t, formatCurrency, formatDate, formatNumber } from '#lib/i18n/index.ts';
@@ -91,9 +92,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('payables.loadFailed')} {error}</span>
-    </div>
+    <ErrorAlert message={`${t('payables.loadFailed')} ${error}`} />
   {/if}
 
   {#if summary}

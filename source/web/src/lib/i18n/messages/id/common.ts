@@ -15,6 +15,10 @@ export default {
     empty: 'Belum ada isi.',
     hint: 'Mendukung markdown: **tebal**, *miring*, daftar, tautan. HTML mentah tidak ditampilkan.'
   },
+  askAi: {
+    button: 'Tanya AI',
+    thinking: 'AI sedang menjawab…'
+  },
   errorPage: {
     notFoundTitle: 'Tersesat di laut dalam',
     notFoundBody: 'Halaman yang Anda cari tidak ditemukan. Mungkin sudah dipindahkan atau tautannya keliru.',

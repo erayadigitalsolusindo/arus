@@ -12,6 +12,7 @@
   import Select from '#lib/components/Select.svelte';
   import Modal from '#lib/components/Modal.svelte';
   import TruckAnimation from '#lib/components/TruckAnimation.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { clearDraft, draftKey, loadDraft, saveDraft, type TransferDraft } from '#lib/stock/transfer-draft.ts';
 
   const PAGE = 20;
@@ -489,9 +490,7 @@
         </section>
 
         {#if formError}
-          <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger" in:fly={{ y: -6, duration: 200 }}>
-            <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{formError}</span>
-          </div>
+          <ErrorAlert message={formError} />
         {/if}
       </div>
 
@@ -505,9 +504,7 @@
   {/if}
 
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('stock.transfer.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('stock.transfer.loadFailed')} ${loadError}`} />
   {/if}
 
   <!-- Riwayat -->
@@ -702,7 +699,7 @@
       {/if}
 
       {#if dError}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 badge-danger"><i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{dError}</span></div>
+        <ErrorAlert message={dError} />
       {/if}
 
       <div class="flex flex-wrap justify-end gap-2">

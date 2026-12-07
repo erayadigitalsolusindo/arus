@@ -7,6 +7,7 @@
   import Avatar from '#lib/platform/Avatar.svelte';
   import StatCard from '#lib/platform/StatCard.svelte';
   import { relativeTime } from '#lib/platform/relative.ts';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   type StepState = 'done' | 'current' | 'error' | 'off';
   type Filter = 'all' | DomainRow['status'];
@@ -304,7 +305,7 @@
     <div role="status" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-success"><i class="icon-circle-check text-[14px] shrink-0"></i><span>{notice}</span></div>
   {/if}
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+    <ErrorAlert message={error} />
   {/if}
 
   <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
@@ -647,7 +648,7 @@
 
       <form onsubmit={(e) => { e.preventDefault(); save(); }} novalidate class="space-y-5 p-5">
         {#if modalError}
-          <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{modalError}</span></div>
+          <ErrorAlert message={modalError} />
         {/if}
 
         <!-- 1. tenant -->

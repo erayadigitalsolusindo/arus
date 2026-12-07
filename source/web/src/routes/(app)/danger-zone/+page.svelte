@@ -4,6 +4,7 @@
   import { t } from '#lib/i18n/index.ts';
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
   import { ApiError } from '#lib/api/client.ts';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const WORD = 'HAPUS'; // sama dengan dangerzone.ConfirmWord di server
   const actions: { scope: DangerScope; title: string; desc: string }[] = [
@@ -85,7 +86,7 @@
             {#if fields.password}<p class="text-[11.5px] mt-1 text-[var(--color-danger-600)]">{fields.password}</p>{/if}
           </div>
           {#if error}
-            <div role="alert" class="rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">{error}</div>
+            <ErrorAlert message={error} />
           {/if}
           <div class="flex gap-2">
             <button type="submit" class="btn btn-sm btn-danger" disabled={busy || word !== WORD || !password}>{busy ? t('danger.working') : t('danger.go')}</button>

@@ -17,6 +17,10 @@ const common: Messages['common'] = {
     empty: 'まだ内容がありません。',
     hint: 'Markdown対応: **太字**、*斜体*、リスト、リンク。生のHTMLは表示されません。'
   },
+  askAi: {
+    button: 'AIに聞く',
+    thinking: 'AIが回答しています…'
+  },
   errorPage: {
     notFoundTitle: '深海で迷子',
     notFoundBody: 'お探しのページが見つかりませんでした。移動したか、リンクが間違っている可能性があります。',

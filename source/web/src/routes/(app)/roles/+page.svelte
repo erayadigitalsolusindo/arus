@@ -6,6 +6,7 @@
   import { t, tryT } from '#lib/i18n/index.ts';
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
   import Modal from '#lib/components/Modal.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const ACTIONS = ['view', 'create', 'update', 'delete', 'approve'] as const;
 
@@ -186,9 +187,7 @@
   {/if}
 
   {#if loadError}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-      <i class="icon-circle-alert text-[14px] shrink-0"></i><span>{t('iam.roles.loadFailed')} {loadError}</span>
-    </div>
+    <ErrorAlert message={`${t('iam.roles.loadFailed')} ${loadError}`} />
   {/if}
 
   <div class="surface-card !p-0 overflow-hidden">
@@ -235,9 +234,7 @@
   <Modal title={readonly ? t('iam.roles.view') : editor.id ? t('iam.roles.edit') : t('iam.roles.add')} onclose={() => (editor = null)} wide>
     <form class="space-y-4" onsubmit={save} novalidate>
       {#if editor.error}
-        <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-          <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{editor.error}</span>
-        </div>
+        <ErrorAlert message={editor.error} />
       {/if}
 
       <div>
@@ -321,9 +318,7 @@
   <Modal title={t('iam.roles.deleteTitle')} onclose={() => (removing = null)}>
     <p class="text-[12.5px]">{t('iam.roles.deleteConfirm', { name: removing.role.name })}</p>
     {#if removing.error}
-      <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 mt-3 text-[12.5px] badge-danger">
-        <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i><span>{removing.error}</span>
-      </div>
+      <ErrorAlert message={removing.error} />
     {/if}
     <div class="flex items-center gap-2 mt-5">
       <button type="button" class="btn btn-outline !text-[12.5px] flex-1" onclick={() => (removing = null)}>{t('iam.roles.cancel')}</button>

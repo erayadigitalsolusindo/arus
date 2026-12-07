@@ -5,6 +5,7 @@
   import StatCard from '#lib/platform/StatCard.svelte';
   import { t, formatDateTime } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   let cfg = $state<BackupConfig | null>(null);
   let runs = $state<BackupRun[]>([]);
@@ -165,7 +166,7 @@
   </div>
 
   {#if error}
-    <div role="alert" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+    <ErrorAlert message={error} />
   {/if}
   {#if notice}
     <div role="status" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-success"><i class="icon-check text-[14px] shrink-0"></i><span>{notice}</span></div>

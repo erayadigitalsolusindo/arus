@@ -13,6 +13,7 @@
   import { decodeCredential, googleEnabled, initGoogleForHost, PENDING_KEY, type GoogleProfile } from '#lib/auth/google.ts';
   import { erayaEnabled, startEraya, takeErayaPending } from '#lib/auth/eraya.ts';
   import Turnstile from '#lib/components/Turnstile.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { captchaHeaders, captchaOn } from '#lib/captcha.ts';
 
   type Field = 'business_name' | 'owner_name' | 'outlet_name' | 'email' | 'phone' | 'password' | 'confirm' | 'accept_terms';
@@ -266,10 +267,7 @@
 
       <form class="space-y-4 mt-6" onsubmit={submit} novalidate>
         {#if formError}
-          <div role="alert" class="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger">
-            <i class="icon-circle-alert text-[14px] mt-px shrink-0"></i>
-            <span>{formError}</span>
-          </div>
+          <ErrorAlert message={formError} />
         {/if}
 
         {@render textField('business_name', t('auth.register.businessName'), businessName, (v) => (businessName = v), { placeholder: t('auth.register.businessNamePlaceholder'), autocomplete: 'organization', icon: 'icon-store', max: 100 })}

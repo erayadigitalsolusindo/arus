@@ -1,5 +1,6 @@
 <script lang="ts">
   import DatePicker from '#lib/components/DatePicker.svelte';
+  import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { platformApi, type TenantPage, type PlanRow, type TenantFilter, type AdminRow } from '#lib/platform/api.ts';
@@ -346,7 +347,7 @@
   {/if}
 
   {#if error}
-    <div role="alert" class="m-3 flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12.5px] badge-danger"><i class="icon-circle-alert text-[14px] shrink-0"></i><span>{error}</span></div>
+    <ErrorAlert message={error} />
   {/if}
 
   <div class="overflow-x-auto scroll-thin">
