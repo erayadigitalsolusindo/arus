@@ -19,7 +19,9 @@ const common: Messages['common'] = {
   },
   askAi: {
     button: 'AIに聞く',
-    thinking: 'AIが回答しています…'
+    thinking: 'AIが回答しています…',
+    followup: '続けて質問…',
+    send: '送信'
   },
   errorPage: {
     notFoundTitle: '深海で迷子',

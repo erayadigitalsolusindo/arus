@@ -19,7 +19,9 @@ const common: Messages['common'] = {
   },
   askAi: {
     button: 'Ask AI',
-    thinking: 'AI is answering…'
+    thinking: 'AI is answering…',
+    followup: 'Ask a follow-up…',
+    send: 'Send'
   },
   errorPage: {
     notFoundTitle: 'Lost in the deep sea',

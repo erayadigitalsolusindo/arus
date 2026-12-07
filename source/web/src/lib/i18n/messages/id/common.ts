@@ -17,7 +17,9 @@ export default {
   },
   askAi: {
     button: 'Tanya AI',
-    thinking: 'AI sedang menjawab…'
+    thinking: 'AI sedang menjawab…',
+    followup: 'Tanya lagi…',
+    send: 'Kirim'
   },
   errorPage: {
     notFoundTitle: 'Tersesat di laut dalam',
