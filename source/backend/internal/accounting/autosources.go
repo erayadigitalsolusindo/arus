@@ -64,9 +64,9 @@ func computeSales(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID,
 	if err != nil {
 		return 0, err
 	}
-	fee, surcharge := decimal.Zero, decimal.Zero
+	fee, surcharge, paid := decimal.Zero, decimal.Zero, decimal.Zero
 	for _, x := range pays {
-		fee, surcharge = fee.Add(x.Fee), surcharge.Add(x.Surcharge)
+		fee, surcharge, paid = fee.Add(x.Fee), surcharge.Add(x.Surcharge), paid.Add(x.Amount)
 		net := x.Amount.Add(x.Surcharge).Sub(x.Fee) // uang yang benar-benar masuk setelah dipotong MDR
 		if x.Kind == "cash" {
 			net = net.Sub(tot.ChangeGiven) // kembalian keluar dari laci tunai
@@ -78,7 +78,13 @@ func computeSales(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID,
 	b.drRole(MapCOGS, cogs, "Harga pokok penjualan")
 	b.crRole(MapSalesRevenue, tot.Revenue, "Penjualan")
 	b.crRole(MapTaxOut, tot.Tax, "PPN / pajak penjualan")
-	b.crRole(MapOtherIncome, tot.OtherCost.Add(surcharge), "Biaya lain & biaya tambahan metode bayar")
+	// Pembayaran dicatat bulat rupiah, total nota bersen: selisih (maks Rp1 per nota) masuk pendapatan lain.
+	// Selisih lebih besar dibiarkan agar jurnal gagal seimbang dan data yang salah tetap terlihat.
+	rounding := paid.Sub(tot.ChangeGiven).Add(recv).Sub(tot.Revenue.Add(tot.Tax).Add(tot.OtherCost))
+	if rounding.Abs().GreaterThan(decimal.NewFromInt(tot.N)) {
+		rounding = decimal.Zero
+	}
+	b.crRole(MapOtherIncome, tot.OtherCost.Add(surcharge).Add(rounding), "Biaya lain, biaya tambahan metode bayar & pembulatan")
 	b.crRole(MapInventory, cogs, "Pengurangan persediaan")
 	return tot.N, nil
 }

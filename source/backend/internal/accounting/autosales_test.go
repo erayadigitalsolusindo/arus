@@ -264,3 +264,27 @@ func TestPostBatch(t *testing.T) {
 		t.Fatalf("kosong: %v", err)
 	}
 }
+
+// Pembayaran dibulatkan ke rupiah sedangkan total nota bersen: selisih masuk pendapatan lain, jurnal tetap seimbang.
+func TestSalesDailyDraftRoundedPayment(t *testing.T) {
+	s := newSalesEnv(t)
+	ctx := context.Background()
+	const day = "2026-03-12"
+	s.sale(t, day+" 10:00+07", "completed", "20250", "0", "0", "202.50", "20452.50", "20452.50", "0", "0", "1", "5000", "",
+		payRow{s.cash, "cash", "Tunai", "20453", "0", "store"})
+	res, err := s.svc.GenerateDrafts(ctx, s.otherOwner, accounting.GenerateInput{From: day, To: day, OutletID: s.outlet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := s.svc.Get(ctx, s.otherOwner, *res.Items[0].JournalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := decimal.Zero
+	for _, v := range net(t, j) {
+		total = total.Add(v)
+	}
+	if !total.IsZero() {
+		t.Errorf("jurnal tidak seimbang: selisih %s", total)
+	}
+}
