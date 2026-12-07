@@ -104,12 +104,7 @@ func (c *ProvisioningClient) Ensure(ctx context.Context, tenantID uuid.UUID, bus
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
 		if resp.StatusCode == http.StatusConflict {
-			var envelope struct {
-				Error struct {
-					Code string `json:"code"`
-				} `json:"error"`
-			}
-			if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&envelope) == nil && envelope.Error.Code == "MERCHANT_LINK_AMBIGUOUS" {
+			if errorCode(resp.Body) == "MERCHANT_LINK_AMBIGUOUS" {
 				return remoteTenantLink{}, ErrEcosystemAmbiguous
 			}
 		}
@@ -288,21 +283,16 @@ func (c *ProvisioningClient) IssueKey(ctx context.Context, tenantID uuid.UUID) (
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {
-		var envelope struct {
-			Error struct {
-				Code string `json:"code"`
-			} `json:"error"`
-		}
-		_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&envelope)
+		code := errorCode(resp.Body)
 		switch {
 		case resp.StatusCode == http.StatusNotFound:
 			return "", ErrEcosystemSSO // belum tertaut: pakai pesan "tidak tersedia untuk akun ini"
-		case envelope.Error.Code == "MERCHANT_NOT_APPROVED":
+		case code == "MERCHANT_NOT_APPROVED":
 			return "", ErrMerchantNotApproved
-		case envelope.Error.Code == "API_KEY_EXISTS":
+		case code == "API_KEY_EXISTS":
 			return "", ErrKeyExists
 		}
-		slog.Warn("erapay provisioning ditolak", "op", "issue-key", "status", resp.StatusCode, "code", envelope.Error.Code) // tanpa body: bisa memuat secret
+		slog.Warn("erapay provisioning ditolak", "op", "issue-key", "status", resp.StatusCode, "code", code) // tanpa body: bisa memuat secret
 		return "", ErrUnavailable
 	}
 	var out struct {
@@ -350,18 +340,13 @@ func (c *ProvisioningClient) Approve(ctx context.Context, tenantID uuid.UUID, f 
 	if resp.StatusCode == http.StatusOK {
 		return nil
 	}
-	var envelope struct {
-		Error struct {
-			Code string `json:"code"`
-		} `json:"error"`
-	}
-	_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&envelope)
+	code := errorCode(resp.Body)
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
 		return ErrEcosystemSSO
-	case envelope.Error.Code == "INVALID_STATE":
+	case code == "INVALID_STATE":
 		return ErrMerchantState
-	case envelope.Error.Code == "VALIDATION_ERROR":
+	case code == "VALIDATION_ERROR":
 		return ErrBadFees
 	}
 	logRemote("approve", resp)
@@ -598,4 +583,19 @@ func (s *Service) SaveQRISGateQRIS(ctx context.Context, a authz.Actor, payload s
 		return "", ErrEcosystemNotConfigured
 	}
 	return s.provisioner.SaveQRISGateQRIS(ctx, a.TenantID, strings.TrimSpace(payload))
+}
+
+// errorCode membaca kode error EraPay: RFC 9457 (`code` di level atas) atau bentuk lama (`error.code`).
+func errorCode(body io.Reader) string {
+	var p struct {
+		Code  string `json:"code"`
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.NewDecoder(io.LimitReader(body, 64<<10)).Decode(&p)
+	if p.Code != "" {
+		return p.Code
+	}
+	return p.Error.Code
 }

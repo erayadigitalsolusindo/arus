@@ -280,3 +280,17 @@ func TestProvisioningClientEnableQRISGate(t *testing.T) {
 		t.Fatalf("422: %v", err)
 	}
 }
+
+func TestErrorCodeReadsBothShapes(t *testing.T) {
+	for name, body := range map[string]string{
+		"rfc9457": `{"type":"urn:erapay:error:INVALID_STATE","status":409,"code":"INVALID_STATE","error":{"code":"INVALID_STATE"}}`,
+		"legacy":  `{"error":{"code":"INVALID_STATE","message":"x"}}`,
+	} {
+		if got := errorCode(strings.NewReader(body)); got != "INVALID_STATE" {
+			t.Errorf("%s: got %q", name, got)
+		}
+	}
+	if got := errorCode(strings.NewReader("<html>")); got != "" {
+		t.Errorf("non-JSON: got %q", got)
+	}
+}
