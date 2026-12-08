@@ -156,3 +156,60 @@ func TestEraPayWebhook(t *testing.T) {
 		t.Fatalf("setelah rahasia dihapus: %v", err)
 	}
 }
+
+func whFeesBody(eventID uuid.UUID, mdrBPS, mdrFixed, flatUpTo, flatFee int) string {
+	return fmt.Sprintf(`{"id":%q,"type":"merchant.fees_updated","created_at":"2026-12-08T10:00:00Z",
+		"data":{"fees":{"mdr_bps":%d,"mdr_fixed":%d,"mdr_flat_up_to":%d,"mdr_flat_fee":%d}}}`, eventID, mdrBPS, mdrFixed, flatUpTo, flatFee)
+}
+
+// TestEraPayWebhookFeesUpdated menguji webhook "merchant.fees_updated": tarif metode "EraPay" langsung diperbarui tanpa
+// menunggu halaman dibuka, event dipakai sekali (idempoten, berbagi tabel dengan webhook pembayaran), dan payload tanpa
+// fees ditolak ErrWebhookPayload.
+func TestEraPayWebhookFeesUpdated(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	fake := newFakeEraPay(t)
+	era, err := erapay.NewService(e.app, fake.srv.URL, "uji-rahasia-uji-rahasia-uji-rahasia", true, paymentmethod.NewService(e.app))
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := e.actor(e.tenant)
+	cfg, err := era.SaveKey(ctx, actor, keyA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := era.SaveWebhookSecret(ctx, actor, whSecret); err != nil {
+		t.Fatal(err)
+	}
+	send := func(body string) error {
+		return era.ReceiveWebhook(ctx, e.tenant, whSign(whSecret, time.Now(), body), []byte(body))
+	}
+	feesOf := func() (pct, flat, limit, flatFee string) {
+		if err := e.admin.QueryRow(ctx, `SELECT fee_pct, fee_flat, small_tx_limit, small_tx_flat FROM payment_methods WHERE id = $1`, *cfg.MethodID).
+			Scan(&pct, &flat, &limit, &flatFee); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	ev := uuid.New()
+	if err := send(whFeesBody(ev, 70, 100, 100000, 500)); err != nil {
+		t.Fatalf("tarif baru: %v", err)
+	}
+	if pct, flat, limit, flatFee := feesOf(); pct != "0.70" || flat != "100.00" || limit != "100000.00" || flatFee != "500.00" {
+		t.Fatalf("tarif tidak tersalin: pct=%s flat=%s limit=%s flatFee=%s", pct, flat, limit, flatFee)
+	}
+
+	// Event yang sama tidak dipakai ulang (berbagi dedup dengan webhook pembayaran).
+	if err := send(whFeesBody(ev, 999, 0, 0, 0)); err != nil {
+		t.Fatalf("event ganda harus diterima tanpa efek: %v", err)
+	}
+	if pct, _, _, _ := feesOf(); pct != "0.70" {
+		t.Fatalf("event ganda tidak boleh menimpa tarif: pct=%s", pct)
+	}
+
+	// Payload tanpa "fees" ditolak.
+	if err := send(fmt.Sprintf(`{"id":%q,"type":"merchant.fees_updated","data":{}}`, uuid.New())); !errors.Is(err, erapay.ErrWebhookPayload) {
+		t.Fatalf("tanpa fees: %v", err)
+	}
+}

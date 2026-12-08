@@ -61,7 +61,8 @@ func verifyWebhookSignature(secret, header string, body []byte, now time.Time) b
 	return hmac.Equal([]byte(hex.EncodeToString(m.Sum(nil))), []byte(v1))
 }
 
-// webhookEnvelope = amplop EraPay: {"id","type","created_at","data":{"payment":{...}}}.
+// webhookEnvelope = amplop EraPay: {"id","type","created_at","data":{"payment":{...}}} atau {"data":{"fees":{...}}}
+// untuk "merchant.fees_updated" (tarif MDR berubah di EraPay; lihat Fees di ecosystem.go).
 type webhookEnvelope struct {
 	ID   string `json:"id"`
 	Type string `json:"type"`
@@ -71,6 +72,7 @@ type webhookEnvelope struct {
 			Status string      `json:"status"`
 			Amount json.Number `json:"amount"`
 		} `json:"payment"`
+		Fees *Fees `json:"fees"`
 	} `json:"data"`
 }
 
@@ -128,8 +130,24 @@ func (s *Service) receiveWebhook(ctx context.Context, tenant uuid.UUID, signatur
 			return ErrWebhookPayload
 		}
 		eventID, perr := uuid.Parse(env.ID)
+		if perr != nil {
+			return ErrWebhookPayload
+		}
+		if env.Type == "merchant.fees_updated" {
+			if env.Data.Fees == nil {
+				return ErrWebhookPayload
+			}
+			tag, err := tx.Exec(ctx, `INSERT INTO erapay_webhook_events (tenant_id, event_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, tenant, eventID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return nil // event ini sudah diproses
+			}
+			return applyFeesTx(ctx, tx, tenant, *env.Data.Fees)
+		}
 		p := env.Data.Payment
-		if perr != nil || p.ID == "" {
+		if p.ID == "" {
 			return ErrWebhookPayload
 		}
 		status := normStatus(p.Status)

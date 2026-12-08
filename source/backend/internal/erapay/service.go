@@ -177,8 +177,8 @@ func (s *Service) Config(ctx context.Context, a authz.Actor) (Config, error) {
 		cfg.Enabled = cfg.ServerReady && cfg.Configured
 		return nil
 	})
-	if err == nil && cfg.Enabled { // tarif ikut EraPay: segarkan di latar belakang, dilihat pada pemuatan berikutnya
-		go s.syncFeesSoon(context.WithoutCancel(ctx), a.TenantID, false)
+	if err == nil && cfg.Enabled { // tarif ikut EraPay: segarkan sebelum balik supaya pemuatan daftar metode sesudah ini sudah dapat angka baru
+		s.syncFeesSoon(ctx, a.TenantID, false)
 	}
 	return cfg, err
 }
@@ -293,13 +293,23 @@ func (s *Service) SyncFees(ctx context.Context, tenant uuid.UUID) error {
 	if err != nil || !found {
 		return err
 	}
-	pct := decimal.NewFromInt(int64(f.MDRBPS)).Div(decimal.NewFromInt(100))
+	return s.applyFees(ctx, tenant, f)
+}
+
+// applyFees menulis satu tarif MDR (dari polling SyncFees) ke metode "EraPay" tenant, di transaksinya sendiri.
+func (s *Service) applyFees(ctx context.Context, tenant uuid.UUID, f Fees) error {
 	return db.WithTenant(ctx, s.pool, tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE payment_methods SET fee_pct = $2, fee_flat = $3, small_tx_limit = $4, small_tx_flat = $5
-			WHERE tenant_id = $1 AND id = (SELECT method_id FROM erapay_methods WHERE tenant_id = $1)`,
-			tenant, pct, decimal.NewFromInt(f.MDRFixed), decimal.NewFromInt(f.MDRFlatUpTo), decimal.NewFromInt(f.MDRFlatFee))
-		return err
+		return applyFeesTx(ctx, tx, tenant, f)
 	})
+}
+
+// applyFeesTx = applyFees di dalam transaksi yang sudah berjalan (dipakai juga oleh webhook "merchant.fees_updated").
+func applyFeesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Fees) error {
+	pct := decimal.NewFromInt(int64(f.MDRBPS)).Div(decimal.NewFromInt(100))
+	_, err := tx.Exec(ctx, `UPDATE payment_methods SET fee_pct = $2, fee_flat = $3, small_tx_limit = $4, small_tx_flat = $5
+		WHERE tenant_id = $1 AND id = (SELECT method_id FROM erapay_methods WHERE tenant_id = $1)`,
+		tenant, pct, decimal.NewFromInt(f.MDRFixed), decimal.NewFromInt(f.MDRFlatUpTo), decimal.NewFromInt(f.MDRFlatFee))
+	return err
 }
 
 // syncFeesSoon = SyncFees bila sudah lewat feeSyncEvery; gagal hanya dicatat (tarif lama tetap berlaku).

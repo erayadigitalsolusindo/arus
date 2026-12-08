@@ -66,7 +66,14 @@
   let eraBusy = $state(false);
   let eraError = $state('');
   $effect(() => {
-    if (can('payment_methods', 'update')) void erapay.config().then((c) => (era = c)).catch(() => (era = null));
+    if (can('payment_methods', 'update'))
+      void erapay
+        .config()
+        .then((c) => {
+          era = c;
+          if (c.enabled) void load(); // tarif EraPay mungkin baru saja disegarkan server: ambil ulang daftar metode
+        })
+        .catch(() => (era = null));
   });
   async function eraSave(e: SubmitEvent) {
     e.preventDefault();
