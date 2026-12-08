@@ -152,6 +152,9 @@ type Config struct {
 	// (kosong = belum dipasang; status charge hanya lewat polling).
 	WebhookPath string `json:"webhook_path,omitempty"`
 	WebhookHint string `json:"webhook_hint,omitempty"`
+	// Rincian tarif (hanya tampilan, lihat applyFeesTx): nil sebelum tarif pernah disinkron.
+	MDRFeePct      *decimal.Decimal `json:"mdr_fee_pct,omitempty"`
+	PlatformFeePct *decimal.Decimal `json:"platform_fee_pct,omitempty"`
 }
 
 func (s *Service) Config(ctx context.Context, a authz.Actor) (Config, error) {
@@ -166,7 +169,8 @@ func (s *Service) Config(ctx context.Context, a authz.Actor) (Config, error) {
 			cfg.WebhookPath = "/webhooks/erapay/" + a.TenantID.String()
 		}
 		var id uuid.UUID
-		err = tx.QueryRow(ctx, `SELECT m.method_id FROM erapay_methods m JOIN payment_methods p ON p.id = m.method_id AND p.active WHERE m.tenant_id = $1`, a.TenantID).Scan(&id)
+		var mdrBPS, platBPS int
+		err = tx.QueryRow(ctx, `SELECT m.method_id, m.mdr_bps, m.platform_bps FROM erapay_methods m JOIN payment_methods p ON p.id = m.method_id AND p.active WHERE m.tenant_id = $1`, a.TenantID).Scan(&id, &mdrBPS, &platBPS)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -175,6 +179,11 @@ func (s *Service) Config(ctx context.Context, a authz.Actor) (Config, error) {
 		}
 		cfg.MethodID = &id
 		cfg.Enabled = cfg.ServerReady && cfg.Configured
+		if mdrBPS > 0 || platBPS > 0 {
+			mdr := decimal.NewFromInt(int64(mdrBPS)).Div(decimal.NewFromInt(100))
+			plat := decimal.NewFromInt(int64(platBPS)).Div(decimal.NewFromInt(100))
+			cfg.MDRFeePct, cfg.PlatformFeePct = &mdr, &plat
+		}
 		return nil
 	})
 	if err == nil && cfg.Enabled { // tarif ikut EraPay: segarkan sebelum balik supaya pemuatan daftar metode sesudah ini sudah dapat angka baru
@@ -309,9 +318,14 @@ func (s *Service) applyFees(ctx context.Context, tenant uuid.UUID, f Fees) error
 func applyFeesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Fees) error {
 	pct := decimal.NewFromInt(int64(f.MDRBPS + f.PlatformBPS)).Div(decimal.NewFromInt(100))
 	flat := decimal.NewFromInt(f.MDRFixed + f.PlatformFixed)
-	_, err := tx.Exec(ctx, `UPDATE payment_methods SET fee_pct = $2, fee_flat = $3, small_tx_limit = $4, small_tx_flat = $5
+	if _, err := tx.Exec(ctx, `UPDATE payment_methods SET fee_pct = $2, fee_flat = $3, small_tx_limit = $4, small_tx_flat = $5
 		WHERE tenant_id = $1 AND id = (SELECT method_id FROM erapay_methods WHERE tenant_id = $1)`,
-		tenant, pct, flat, decimal.NewFromInt(f.MDRFlatUpTo), decimal.NewFromInt(f.MDRFlatFee))
+		tenant, pct, flat, decimal.NewFromInt(f.MDRFlatUpTo), decimal.NewFromInt(f.MDRFlatFee)); err != nil {
+		return err
+	}
+	// Rincian (bukan dipakai untuk hitung biaya, hanya ditampilkan di UI agar MDR bank vs markup EraPay jelas).
+	_, err := tx.Exec(ctx, `UPDATE erapay_methods SET mdr_bps = $2, platform_bps = $3 WHERE tenant_id = $1`,
+		tenant, f.MDRBPS, f.PlatformBPS)
 	return err
 }
 

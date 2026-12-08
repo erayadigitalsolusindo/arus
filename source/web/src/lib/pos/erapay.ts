@@ -14,6 +14,9 @@ export type EraPayConfig = {
   /** Path penerima webhook EraPay→ARUS untuk toko ini (ada bila key terpasang) dan 4 karakter terakhir rahasianya ('' = belum dipasang). */
   webhook_path?: string;
   webhook_hint?: string;
+  /** Rincian tarif (tampilan saja): MDR bank vs markup EraPay, mis. "0.7" + "0.3". Belum ada sebelum tarif pernah disinkron. */
+  mdr_fee_pct?: string;
+  platform_fee_pct?: string;
 };
 export type EraPayStatus = 'pending' | 'succeeded' | 'failed' | 'expired' | 'cancelled' | 'unknown';
 export type EraPayCharge = { id: string; status: EraPayStatus; amount: string; qr_value?: string; expires_at?: string; /** Nominal yang dibayar pelanggan bila beda dari amount (QRISGate: + kode unik). */ pay_amount?: string; /** Waktu QR dibuat di kasir (ms); batas tunggu bayar di latar belakang dihitung darinya. */ started?: number };

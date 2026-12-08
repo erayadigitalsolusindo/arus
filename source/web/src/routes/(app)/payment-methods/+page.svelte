@@ -205,10 +205,12 @@
     editor = { id: m.id, accountId: m.account?.id ?? '', name: m.name, kind: m.kind, feePct: Number(m.fee_pct) ? m.fee_pct : '', feeFlat: Number(m.fee_flat) ? m.fee_flat : '', smallOn: Number(m.small_tx_limit) > 0, smallLimit: Number(m.small_tx_limit) ? m.small_tx_limit : '', smallFlat: Number(m.small_tx_flat) ? m.small_tx_flat : '', bearer: m.fee_bearer ?? 'store', system: m.is_system, locked: !!m.fee_locked, saving: false, error: '', errors: {} };
   };
 
-  /** Ringkasan biaya untuk tabel, mis. "0,7% + Rp100"; "—" bila tanpa biaya. */
+  /** Ringkasan biaya untuk tabel, mis. "0,7% + Rp100"; "—" bila tanpa biaya. Metode terkunci EraPay: rincian MDR + markup bila sudah ada. */
   function feeText(m: PaymentMethod): string {
     const parts: string[] = [];
-    if (Number(m.fee_pct) > 0) parts.push(`${formatNumber(Number(m.fee_pct), { maximumFractionDigits: 2 })}%`);
+    if (m.fee_locked && era?.mdr_fee_pct != null && era?.platform_fee_pct != null && (Number(era.mdr_fee_pct) > 0 || Number(era.platform_fee_pct) > 0)) {
+      parts.push(t('catalog.paymentMethods.feeBreakdown', { mdr: formatNumber(Number(era.mdr_fee_pct), { maximumFractionDigits: 2 }), platform: formatNumber(Number(era.platform_fee_pct), { maximumFractionDigits: 2 }) }));
+    } else if (Number(m.fee_pct) > 0) parts.push(`${formatNumber(Number(m.fee_pct), { maximumFractionDigits: 2 })}%`);
     if (Number(m.fee_flat) > 0) parts.push(formatCurrency(Number(m.fee_flat), { maximumFractionDigits: 2 }));
     if (Number(m.small_tx_limit) > 0) parts.push(t('catalog.paymentMethods.smallTxText', { limit: formatCurrency(Number(m.small_tx_limit), { maximumFractionDigits: 2 }), flat: formatCurrency(Number(m.small_tx_flat), { maximumFractionDigits: 2 }) }));
     if (!parts.length) return t('catalog.paymentMethods.noFee');
