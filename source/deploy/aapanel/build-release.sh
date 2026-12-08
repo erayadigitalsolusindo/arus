@@ -20,9 +20,11 @@ echo "==> 2/3 build web (SvelteKit)"
 ( cd "$SRC/web" && bun install --frozen-lockfile && VITE_API_URL="$API_URL" VITE_PRIMARY_HOSTS="$PRIMARY_HOSTS" bun run build )
 mkdir -p "$OUT/web"
 cp -r "$SRC/web/build/." "$OUT/web/"
+# Fallback SPA (Apache): ikut dibawa ke setiap rilis, supaya `update.sh` (rsync --delete) tidak pernah menghapusnya lagi.
+cp "$SRC/deploy/aapanel/apache-web-rewrite.conf" "$OUT/web/.htaccess"
 
 echo "==> 3/3 cek isi dan kemas"
-for f in aciraba-api migrations/00001_init_tenancy.sql web/index.html; do
+for f in aciraba-api migrations/00001_init_tenancy.sql web/index.html web/.htaccess; do
   [ -e "$OUT/$f" ] || { echo "GAGAL: $f tidak ada, rilis tidak dibuat"; exit 1; }
 done
 tar -czf "$HOME/release.tar.gz" -C "$OUT" .
