@@ -58,6 +58,7 @@ const (
 	EntityPrincipal   = "principal"
 	EntitySupplier    = "supplier"
 	EntitySalesperson = "salesperson"
+	EntityItemOwner   = "item_owner"
 
 	ActionUnitCreate = "unit.create"
 	ActionUnitUpdate = "unit.update"
@@ -82,6 +83,10 @@ const (
 	ActionSalespersonCreate = "salesperson.create"
 	ActionSalespersonUpdate = "salesperson.update"
 	ActionSalespersonActive = "salesperson.active"
+	ActionItemOwnerCreate   = "item_owner.create"
+	ActionItemOwnerUpdate   = "item_owner.update"
+	ActionItemOwnerActive   = "item_owner.active"
+	ActionItemOwnerPayout   = "item_owner.payout"
 )
 
 // Daftar item (Fase 3.2). `item.price` mencatat perubahan harga jual (default/cabang) terpisah dari `item.update`.

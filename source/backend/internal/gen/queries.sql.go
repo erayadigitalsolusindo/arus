@@ -939,6 +939,59 @@ func (q *Queries) AutoOutletWindow(ctx context.Context, arg AutoOutletWindowPara
 	return i, err
 }
 
+const autoOwnerPayouts = `-- name: AutoOwnerPayouts :many
+SELECT m.id AS method_id, m.name, m.account_id, count(*)::bigint AS n, coalesce(sum(p.amount), 0)::numeric(18,2) AS amount
+FROM owner_payouts p JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
+WHERE p.tenant_id = $1 AND p.outlet_id = $2 AND p.created_at >= $3 AND p.created_at < $4
+GROUP BY m.id, m.name, m.account_id ORDER BY m.name
+`
+
+type AutoOwnerPayoutsParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type AutoOwnerPayoutsRow struct {
+	MethodID  uuid.UUID
+	Name      string
+	AccountID pgtype.UUID
+	N         int64
+	Amount    decimal.Decimal
+}
+
+func (q *Queries) AutoOwnerPayouts(ctx context.Context, arg AutoOwnerPayoutsParams) ([]AutoOwnerPayoutsRow, error) {
+	rows, err := q.db.Query(ctx, autoOwnerPayouts,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AutoOwnerPayoutsRow
+	for rows.Next() {
+		var i AutoOwnerPayoutsRow
+		if err := rows.Scan(
+			&i.MethodID,
+			&i.Name,
+			&i.AccountID,
+			&i.N,
+			&i.Amount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const autoPayablePayments = `-- name: AutoPayablePayments :many
 SELECT m.id AS method_id, m.name, m.account_id, count(*)::bigint AS n, coalesce(sum(p.amount), 0)::numeric(18,2) AS amount
 FROM payable_payments p JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
@@ -1240,6 +1293,7 @@ const autoSalesCogs = `-- name: AutoSalesCogs :one
 SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
 FROM sale_lines l JOIN sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
 WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
+  AND l.owner_id IS NULL
 `
 
 type AutoSalesCogsParams struct {
@@ -1259,6 +1313,40 @@ func (q *Queries) AutoSalesCogs(ctx context.Context, arg AutoSalesCogsParams) (d
 	var column_1 decimal.Decimal
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const autoSalesConsigned = `-- name: AutoSalesConsigned :one
+
+SELECT coalesce(sum(l.commission), 0)::numeric(18,2) AS commission, coalesce(sum(l.owner_share), 0)::numeric(18,2) AS share
+FROM sale_lines l JOIN sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
+WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
+  AND l.owner_id IS NOT NULL
+`
+
+type AutoSalesConsignedParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type AutoSalesConsignedRow struct {
+	Commission decimal.Decimal
+	Share      decimal.Decimal
+}
+
+// barang titipan bukan persediaan/HPP toko
+// Barang titipan: komisi toko dan bagian pemilik (hutang konsinyasi) dari baris nota.
+func (q *Queries) AutoSalesConsigned(ctx context.Context, arg AutoSalesConsignedParams) (AutoSalesConsignedRow, error) {
+	row := q.db.QueryRow(ctx, autoSalesConsigned,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	var i AutoSalesConsignedRow
+	err := row.Scan(&i.Commission, &i.Share)
+	return i, err
 }
 
 const autoSalesPayments = `-- name: AutoSalesPayments :many
@@ -1347,10 +1435,41 @@ func (q *Queries) AutoSalesReceivable(ctx context.Context, arg AutoSalesReceivab
 	return column_1, err
 }
 
+const autoSalesReturnConsigned = `-- name: AutoSalesReturnConsigned :one
+SELECT coalesce(sum(x.comm), 0)::numeric(18,2) AS commission, coalesce(sum(x.net - x.comm), 0)::numeric(18,2) AS share
+FROM (
+  SELECT l.value - l.discount AS net,
+         CASE WHEN sl.line_total > 0 THEN round((l.value - l.discount) * sl.commission / sl.line_total, 2) ELSE 0 END AS comm
+  FROM sales_return_lines l JOIN sales_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
+  JOIN sale_lines sl ON sl.tenant_id = r.tenant_id AND sl.sale_id = r.sale_id AND sl.position = l.sale_position
+  WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND sl.owner_id IS NOT NULL
+) x
+`
+
+type AutoSalesReturnConsignedParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ReturnDate pgtype.Date
+}
+
+type AutoSalesReturnConsignedRow struct {
+	Commission decimal.Decimal
+	Share      decimal.Decimal
+}
+
+// Retur barang titipan: komisi dibalik proporsional terhadap nilai retur (value - discount) dari komisi baris nota asli.
+func (q *Queries) AutoSalesReturnConsigned(ctx context.Context, arg AutoSalesReturnConsignedParams) (AutoSalesReturnConsignedRow, error) {
+	row := q.db.QueryRow(ctx, autoSalesReturnConsigned, arg.TenantID, arg.OutletID, arg.ReturnDate)
+	var i AutoSalesReturnConsignedRow
+	err := row.Scan(&i.Commission, &i.Share)
+	return i, err
+}
+
 const autoSalesReturnCost = `-- name: AutoSalesReturnCost :one
 SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
 FROM sales_return_lines l JOIN sales_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
-WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3
+JOIN sale_lines sl ON sl.tenant_id = r.tenant_id AND sl.sale_id = r.sale_id AND sl.position = l.sale_position
+WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND sl.owner_id IS NULL
 `
 
 type AutoSalesReturnCostParams struct {
@@ -2394,9 +2513,9 @@ func (q *Queries) ItemByBarcode(ctx context.Context, arg ItemByBarcodeParams) ([
 
 const itemCreate = `-- name: ItemCreate :one
 INSERT INTO items (tenant_id, sku, barcode, name, origin, weight_grams, min_stock, last_cost, avg_cost, sell_price, unit_id, category_id,
-                   brand_id, principal_id, supplier_id, kind, allow_negative_stock, sell_below_cost, description)
+                   brand_id, principal_id, supplier_id, owner_id, kind, allow_negative_stock, sell_below_cost, description)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11,
-        $12, $13, $14, $15, $16, $17, $18)
+        $12, $13, $14, $15, $16, $17, $18, $19)
 RETURNING id
 `
 
@@ -2415,6 +2534,7 @@ type ItemCreateParams struct {
 	BrandID            pgtype.UUID
 	PrincipalID        pgtype.UUID
 	SupplierID         pgtype.UUID
+	OwnerID            pgtype.UUID
 	Kind               string
 	AllowNegativeStock bool
 	SellBelowCost      bool
@@ -2437,6 +2557,7 @@ func (q *Queries) ItemCreate(ctx context.Context, arg ItemCreateParams) (uuid.UU
 		arg.BrandID,
 		arg.PrincipalID,
 		arg.SupplierID,
+		arg.OwnerID,
 		arg.Kind,
 		arg.AllowNegativeStock,
 		arg.SellBelowCost,
@@ -2455,13 +2576,15 @@ SELECT i.id, i.sku, i.barcode, i.name, i.origin, i.weight_grams, i.min_stock,
        i.category_id, c.name AS category_name,
        i.brand_id, b.name AS brand_name,
        i.principal_id, p.name AS principal_name,
-       i.supplier_id, s.name AS supplier_name
+       i.supplier_id, s.name AS supplier_name,
+       i.owner_id, ow.name AS owner_name
 FROM items i
 JOIN units u ON u.tenant_id = i.tenant_id AND u.id = i.unit_id
 LEFT JOIN categories c ON c.tenant_id = i.tenant_id AND c.id = i.category_id
 LEFT JOIN brands b ON b.tenant_id = i.tenant_id AND b.id = i.brand_id
 LEFT JOIN principals p ON p.tenant_id = i.tenant_id AND p.id = i.principal_id
 LEFT JOIN suppliers s ON s.tenant_id = i.tenant_id AND s.id = i.supplier_id
+LEFT JOIN item_owners ow ON ow.tenant_id = i.tenant_id AND ow.id = i.owner_id
 LEFT JOIN item_outlet_costs oc ON oc.tenant_id = i.tenant_id AND oc.item_id = i.id AND oc.outlet_id = $1
 WHERE i.tenant_id = $2 AND i.id = $3
 `
@@ -2500,6 +2623,8 @@ type ItemGetRow struct {
 	PrincipalName      pgtype.Text
 	SupplierID         pgtype.UUID
 	SupplierName       pgtype.Text
+	OwnerID            pgtype.UUID
+	OwnerName          pgtype.Text
 }
 
 // HPP = HPP cabang (outlet_id) bila ada, selain itu HPP awal barang.
@@ -2534,13 +2659,15 @@ func (q *Queries) ItemGet(ctx context.Context, arg ItemGetParams) (ItemGetRow, e
 		&i.PrincipalName,
 		&i.SupplierID,
 		&i.SupplierName,
+		&i.OwnerID,
+		&i.OwnerName,
 	)
 	return i, err
 }
 
 const itemGetForUpdate = `-- name: ItemGetForUpdate :one
 SELECT id, sku, barcode, name, origin, weight_grams, min_stock, sell_price, kind, allow_negative_stock, sell_below_cost, active,
-       unit_id, category_id, brand_id, principal_id, supplier_id
+       unit_id, category_id, brand_id, principal_id, supplier_id, owner_id
 FROM items WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
 
@@ -2567,6 +2694,7 @@ type ItemGetForUpdateRow struct {
 	BrandID            pgtype.UUID
 	PrincipalID        pgtype.UUID
 	SupplierID         pgtype.UUID
+	OwnerID            pgtype.UUID
 }
 
 // Kunci baris item selama transaksi (ubah bersamaan tidak saling menimpa; audit "sebelum" selalu benar).
@@ -2591,6 +2719,7 @@ func (q *Queries) ItemGetForUpdate(ctx context.Context, arg ItemGetForUpdatePara
 		&i.BrandID,
 		&i.PrincipalID,
 		&i.SupplierID,
+		&i.OwnerID,
 	)
 	return i, err
 }
@@ -3094,13 +3223,243 @@ func (q *Queries) ItemOutletPrices(ctx context.Context, arg ItemOutletPricesPara
 	return items, nil
 }
 
+const itemOwnerCreate = `-- name: ItemOwnerCreate :one
+INSERT INTO item_owners (tenant_id, name, phone, note, commission_pct)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, name, phone, note, commission_pct, active, created_at
+`
+
+type ItemOwnerCreateParams struct {
+	TenantID      uuid.UUID
+	Name          string
+	Phone         string
+	Note          string
+	CommissionPct decimal.Decimal
+}
+
+type ItemOwnerCreateRow struct {
+	ID            uuid.UUID
+	Name          string
+	Phone         string
+	Note          string
+	CommissionPct decimal.Decimal
+	Active        bool
+	CreatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ItemOwnerCreate(ctx context.Context, arg ItemOwnerCreateParams) (ItemOwnerCreateRow, error) {
+	row := q.db.QueryRow(ctx, itemOwnerCreate,
+		arg.TenantID,
+		arg.Name,
+		arg.Phone,
+		arg.Note,
+		arg.CommissionPct,
+	)
+	var i ItemOwnerCreateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Phone,
+		&i.Note,
+		&i.CommissionPct,
+		&i.Active,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const itemOwnerGet = `-- name: ItemOwnerGet :one
+SELECT id, name, phone, note, commission_pct, active, created_at
+FROM item_owners WHERE tenant_id = $1 AND id = $2
+`
+
+type ItemOwnerGetParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+type ItemOwnerGetRow struct {
+	ID            uuid.UUID
+	Name          string
+	Phone         string
+	Note          string
+	CommissionPct decimal.Decimal
+	Active        bool
+	CreatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ItemOwnerGet(ctx context.Context, arg ItemOwnerGetParams) (ItemOwnerGetRow, error) {
+	row := q.db.QueryRow(ctx, itemOwnerGet, arg.TenantID, arg.ID)
+	var i ItemOwnerGetRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Phone,
+		&i.Note,
+		&i.CommissionPct,
+		&i.Active,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const itemOwnerList = `-- name: ItemOwnerList :many
+SELECT id, name, phone, note, commission_pct, active, created_at,
+       count(*) OVER () AS total
+FROM item_owners
+WHERE tenant_id = $1
+  AND ($2::text = '' OR name ILIKE '%' || $2 || '%')
+  AND ($3::boolean IS NULL OR active = $3)
+ORDER BY lower(name), id
+LIMIT $5 OFFSET $4
+`
+
+type ItemOwnerListParams struct {
+	TenantID   uuid.UUID
+	Q          string
+	Active     pgtype.Bool
+	PageOffset int32
+	PageLimit  int32
+}
+
+type ItemOwnerListRow struct {
+	ID            uuid.UUID
+	Name          string
+	Phone         string
+	Note          string
+	CommissionPct decimal.Decimal
+	Active        bool
+	CreatedAt     pgtype.Timestamptz
+	Total         int64
+}
+
+func (q *Queries) ItemOwnerList(ctx context.Context, arg ItemOwnerListParams) ([]ItemOwnerListRow, error) {
+	rows, err := q.db.Query(ctx, itemOwnerList,
+		arg.TenantID,
+		arg.Q,
+		arg.Active,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ItemOwnerListRow
+	for rows.Next() {
+		var i ItemOwnerListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Phone,
+			&i.Note,
+			&i.CommissionPct,
+			&i.Active,
+			&i.CreatedAt,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const itemOwnerSetActive = `-- name: ItemOwnerSetActive :one
+UPDATE item_owners SET active = $3
+WHERE tenant_id = $1 AND id = $2
+RETURNING id, name, phone, note, commission_pct, active, created_at
+`
+
+type ItemOwnerSetActiveParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+	Active   bool
+}
+
+type ItemOwnerSetActiveRow struct {
+	ID            uuid.UUID
+	Name          string
+	Phone         string
+	Note          string
+	CommissionPct decimal.Decimal
+	Active        bool
+	CreatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ItemOwnerSetActive(ctx context.Context, arg ItemOwnerSetActiveParams) (ItemOwnerSetActiveRow, error) {
+	row := q.db.QueryRow(ctx, itemOwnerSetActive, arg.TenantID, arg.ID, arg.Active)
+	var i ItemOwnerSetActiveRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Phone,
+		&i.Note,
+		&i.CommissionPct,
+		&i.Active,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const itemOwnerUpdate = `-- name: ItemOwnerUpdate :one
+UPDATE item_owners SET name = $3, phone = $4, note = $5, commission_pct = $6
+WHERE tenant_id = $1 AND id = $2
+RETURNING id, name, phone, note, commission_pct, active, created_at
+`
+
+type ItemOwnerUpdateParams struct {
+	TenantID      uuid.UUID
+	ID            uuid.UUID
+	Name          string
+	Phone         string
+	Note          string
+	CommissionPct decimal.Decimal
+}
+
+type ItemOwnerUpdateRow struct {
+	ID            uuid.UUID
+	Name          string
+	Phone         string
+	Note          string
+	CommissionPct decimal.Decimal
+	Active        bool
+	CreatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ItemOwnerUpdate(ctx context.Context, arg ItemOwnerUpdateParams) (ItemOwnerUpdateRow, error) {
+	row := q.db.QueryRow(ctx, itemOwnerUpdate,
+		arg.TenantID,
+		arg.ID,
+		arg.Name,
+		arg.Phone,
+		arg.Note,
+		arg.CommissionPct,
+	)
+	var i ItemOwnerUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Phone,
+		&i.Note,
+		&i.CommissionPct,
+		&i.Active,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const itemRefState = `-- name: ItemRefState :one
 SELECT
   coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM units      x WHERE x.tenant_id = $1 AND x.id = $2),      'missing')::text AS unit_state,
   coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM categories x WHERE x.tenant_id = $1 AND x.id = $3),  'missing')::text AS category_state,
   coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM brands     x WHERE x.tenant_id = $1 AND x.id = $4),     'missing')::text AS brand_state,
   coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM principals x WHERE x.tenant_id = $1 AND x.id = $5), 'missing')::text AS principal_state,
-  coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM suppliers  x WHERE x.tenant_id = $1 AND x.id = $6),  'missing')::text AS supplier_state
+  coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM suppliers  x WHERE x.tenant_id = $1 AND x.id = $6),  'missing')::text AS supplier_state,
+  coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM item_owners x WHERE x.tenant_id = $1 AND x.id = $7), 'missing')::text AS owner_state
 `
 
 type ItemRefStateParams struct {
@@ -3110,6 +3469,7 @@ type ItemRefStateParams struct {
 	BrandID     pgtype.UUID
 	PrincipalID pgtype.UUID
 	SupplierID  pgtype.UUID
+	OwnerID     pgtype.UUID
 }
 
 type ItemRefStateRow struct {
@@ -3118,6 +3478,7 @@ type ItemRefStateRow struct {
 	BrandState     string
 	PrincipalState string
 	SupplierState  string
+	OwnerState     string
 }
 
 // Status master yang dirujuk item (satu kueri untuk lima master): 'active' | 'archived' | 'missing'.
@@ -3129,6 +3490,7 @@ func (q *Queries) ItemRefState(ctx context.Context, arg ItemRefStateParams) (Ite
 		arg.BrandID,
 		arg.PrincipalID,
 		arg.SupplierID,
+		arg.OwnerID,
 	)
 	var i ItemRefStateRow
 	err := row.Scan(
@@ -3137,6 +3499,7 @@ func (q *Queries) ItemRefState(ctx context.Context, arg ItemRefStateParams) (Ite
 		&i.BrandState,
 		&i.PrincipalState,
 		&i.SupplierState,
+		&i.OwnerState,
 	)
 	return i, err
 }
@@ -3498,9 +3861,9 @@ func (q *Queries) ItemUnitStates(ctx context.Context, arg ItemUnitStatesParams) 
 const itemUpdate = `-- name: ItemUpdate :exec
 UPDATE items SET sku = $1, barcode = $2, name = $3, origin = $4, weight_grams = $5, min_stock = $6, sell_price = $7,
        unit_id = $8, category_id = $9, brand_id = $10, principal_id = $11,
-       supplier_id = $12, kind = $13, allow_negative_stock = $14,
-       sell_below_cost = $15, description = $16
-WHERE tenant_id = $17 AND id = $18
+       supplier_id = $12, owner_id = $13, kind = $14, allow_negative_stock = $15,
+       sell_below_cost = $16, description = $17
+WHERE tenant_id = $18 AND id = $19
 `
 
 type ItemUpdateParams struct {
@@ -3516,6 +3879,7 @@ type ItemUpdateParams struct {
 	BrandID            pgtype.UUID
 	PrincipalID        pgtype.UUID
 	SupplierID         pgtype.UUID
+	OwnerID            pgtype.UUID
 	Kind               string
 	AllowNegativeStock bool
 	SellBelowCost      bool
@@ -3539,6 +3903,7 @@ func (q *Queries) ItemUpdate(ctx context.Context, arg ItemUpdateParams) error {
 		arg.BrandID,
 		arg.PrincipalID,
 		arg.SupplierID,
+		arg.OwnerID,
 		arg.Kind,
 		arg.AllowNegativeStock,
 		arg.SellBelowCost,
@@ -6264,7 +6629,7 @@ func (q *Queries) PeriodStatusGet(ctx context.Context, arg PeriodStatusGetParams
 }
 
 const platformAdminByEmail = `-- name: PlatformAdminByEmail :one
-SELECT id, email, name, password_hash, active, tokens_valid_after, last_login_at, created_by, created_at, updated_at, totp_secret_enc, totp_enabled_at, totp_last_step
+SELECT id, email, name, password_hash, active, tokens_valid_after, last_login_at, created_by, created_at, updated_at, totp_secret_enc, totp_enabled_at, totp_last_step, tenant_scope
 FROM platform_admins WHERE lower(email) = lower($1)
 `
 
@@ -6285,12 +6650,13 @@ func (q *Queries) PlatformAdminByEmail(ctx context.Context, email string) (Platf
 		&i.TotpSecretEnc,
 		&i.TotpEnabledAt,
 		&i.TotpLastStep,
+		&i.TenantScope,
 	)
 	return i, err
 }
 
 const platformAdminByID = `-- name: PlatformAdminByID :one
-SELECT id, email, name, password_hash, active, tokens_valid_after, last_login_at, created_by, created_at, updated_at, totp_secret_enc, totp_enabled_at, totp_last_step
+SELECT id, email, name, password_hash, active, tokens_valid_after, last_login_at, created_by, created_at, updated_at, totp_secret_enc, totp_enabled_at, totp_last_step, tenant_scope
 FROM platform_admins WHERE id = $1
 `
 
@@ -6311,6 +6677,7 @@ func (q *Queries) PlatformAdminByID(ctx context.Context, id uuid.UUID) (Platform
 		&i.TotpSecretEnc,
 		&i.TotpEnabledAt,
 		&i.TotpLastStep,
+		&i.TenantScope,
 	)
 	return i, err
 }
@@ -9398,9 +9765,11 @@ func (q *Queries) SalesInsertRevision(ctx context.Context, arg SalesInsertRevisi
 const salesItemsForPricing = `-- name: SalesItemsForPricing :many
 SELECT i.id, i.sku, i.name, i.kind, i.active, i.sell_below_cost, i.allow_negative_stock, coalesce(oc.avg_cost, i.avg_cost)::numeric AS avg_cost, i.sell_price,
        i.unit_id, u.name AS unit_name, op.sell_price AS outlet_price,
-       coalesce(sb.qty, 0)::numeric AS stock_display
+       coalesce(sb.qty, 0)::numeric AS stock_display,
+       i.owner_id, coalesce(ow.commission_pct, 0)::numeric AS owner_commission_pct
 FROM items i
 JOIN units u ON u.tenant_id = i.tenant_id AND u.id = i.unit_id
+LEFT JOIN item_owners ow ON ow.tenant_id = i.tenant_id AND ow.id = i.owner_id
 LEFT JOIN item_outlet_prices op ON op.tenant_id = i.tenant_id AND op.item_id = i.id AND op.outlet_id = $1
 LEFT JOIN item_outlet_costs oc ON oc.tenant_id = i.tenant_id AND oc.item_id = i.id AND oc.outlet_id = $1
 LEFT JOIN stock_balances sb ON sb.tenant_id = i.tenant_id AND sb.outlet_id = $1 AND sb.item_id = i.id AND sb.bucket = 'display'
@@ -9427,6 +9796,8 @@ type SalesItemsForPricingRow struct {
 	UnitName           string
 	OutletPrice        pgtype.Numeric
 	StockDisplay       decimal.Decimal
+	OwnerID            pgtype.UUID
+	OwnerCommissionPct decimal.Decimal
 }
 
 // Data harga/stok semua barang dalam satu nota (satu kueri). outlet_price NULL = pakai harga default.
@@ -9453,6 +9824,8 @@ func (q *Queries) SalesItemsForPricing(ctx context.Context, arg SalesItemsForPri
 			&i.UnitName,
 			&i.OutletPrice,
 			&i.StockDisplay,
+			&i.OwnerID,
+			&i.OwnerCommissionPct,
 		); err != nil {
 			return nil, err
 		}
@@ -9466,9 +9839,9 @@ func (q *Queries) SalesItemsForPricing(ctx context.Context, arg SalesItemsForPri
 
 const salesLineInsert = `-- name: SalesLineInsert :exec
 INSERT INTO sale_lines (tenant_id, sale_id, position, item_id, sku, name, unit_id, unit_name, factor, qty, unit_price,
-                        unit_cost, discount, line_total, note, list_price, price_override)
+                        unit_cost, discount, line_total, note, list_price, price_override, owner_id, commission, owner_share)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-        $12, $13, $14, $15, $16, $17)
+        $12, $13, $14, $15, $16, $17, $18, $19, $20)
 `
 
 type SalesLineInsertParams struct {
@@ -9489,6 +9862,9 @@ type SalesLineInsertParams struct {
 	Note          string
 	ListPrice     decimal.Decimal
 	PriceOverride bool
+	OwnerID       pgtype.UUID
+	Commission    decimal.Decimal
+	OwnerShare    decimal.Decimal
 }
 
 func (q *Queries) SalesLineInsert(ctx context.Context, arg SalesLineInsertParams) error {
@@ -9510,6 +9886,9 @@ func (q *Queries) SalesLineInsert(ctx context.Context, arg SalesLineInsertParams
 		arg.Note,
 		arg.ListPrice,
 		arg.PriceOverride,
+		arg.OwnerID,
+		arg.Commission,
+		arg.OwnerShare,
 	)
 	return err
 }

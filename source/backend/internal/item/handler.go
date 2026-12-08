@@ -107,6 +107,7 @@ type request struct {
 	BrandID            string                `json:"brand_id"`
 	PrincipalID        string                `json:"principal_id"`
 	SupplierID         string                `json:"supplier_id"`
+	OwnerID            *string               `json:"owner_id"`
 	Kind               string                `json:"kind"`
 	AllowNegativeStock bool                  `json:"allow_negative_stock"`
 	SellBelowCost      bool                  `json:"sell_below_cost"`
@@ -119,7 +120,7 @@ type request struct {
 func (q request) input() Input {
 	in := Input{
 		SKU: q.SKU, Barcode: q.Barcode, Origin: q.Origin, Name: q.Name, Weight: q.WeightGrams.String(), MinStock: q.MinStock.String(), Cost: q.Cost.String(), SellPrice: q.SellPrice.String(),
-		UnitID: q.UnitID, CategoryID: q.CategoryID, BrandID: q.BrandID, PrincipalID: q.PrincipalID, SupplierID: q.SupplierID,
+		UnitID: q.UnitID, CategoryID: q.CategoryID, BrandID: q.BrandID, PrincipalID: q.PrincipalID, SupplierID: q.SupplierID, OwnerID: q.OwnerID,
 		Kind: q.Kind, AllowNegativeStock: q.AllowNegativeStock, SellBelowCost: q.SellBelowCost, Description: q.Description,
 	}
 	if q.OutletPrices != nil {

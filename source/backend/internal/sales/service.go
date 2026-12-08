@@ -629,6 +629,18 @@ type calcLine struct {
 	overridden bool
 	keptPrice  bool // harga ubahan dari nota asli (sudah disetujui dulu): tidak butuh PIN lagi
 	keptDisc   bool // potongan baris sama dengan nota asli: tidak butuh PIN lagi
+	// Barang titipan: komisi toko + bagian pemilik = total baris. Keduanya 0 untuk barang milik toko.
+	commission, ownerShare dec
+}
+
+// splitOwnerShare membagi total baris barang titipan. shortcut: komisi dihitung dari total baris (setelah diskon baris,
+// sebelum diskon/pajak tingkat nota), tidak dialokasikan per baris; upgrade bila pemilik perlu ikut menanggung diskon nota.
+func splitOwnerShare(owned bool, total, pct dec) (commission, share dec) {
+	if !owned {
+		return dec{}, dec{}
+	}
+	commission = total.Mul(pct).Div(hundred).Round(2)
+	return commission, total.Sub(commission)
 }
 
 type totals struct {
@@ -757,6 +769,7 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 			continue
 		}
 		cl.total = gross.Sub(cl.discount)
+		cl.commission, cl.ownerShare = splitOwnerShare(info.row.OwnerID.Valid, cl.total, info.row.OwnerCommissionPct)
 		if !info.row.SellBelowCost && cl.total.LessThan(cl.unitCost.Mul(cl.qty).Round(2)) {
 			cl.issue = codeBelowCost // Create menolaknya; quote hanya menandai agar kasir bisa memperbaiki
 		}
@@ -1172,6 +1185,7 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 			Name: l.item.row.Name, UnitID: l.unitID, UnitName: l.unitName, Factor: l.factor, Qty: l.qty,
 			UnitPrice: l.unitPrice, UnitCost: l.unitCost, Discount: l.discount, LineTotal: l.total, Note: l.note,
 			ListPrice: l.listPrice, PriceOverride: l.overridden,
+			OwnerID: l.item.row.OwnerID, Commission: l.commission, OwnerShare: l.ownerShare,
 		}); err != nil {
 			return err
 		}

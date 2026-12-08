@@ -372,7 +372,7 @@ const accounting: Messages['accounting'] = {
     keys: {
       sales_revenue: 'Sales', other_income: 'Other-charge income', receivable: 'Accounts receivable', cogs: 'Cost of goods sold',
       inventory: 'Inventory', tax_out: 'Output VAT', tax_in: 'Input VAT', payable: 'Accounts payable', fee_expense: 'Payment method fee expense',
-      stock_variance: 'Stock variance', petty_cash_expense: 'Petty cash expense', petty_cash_in: 'Drawer top-up source', member_deposit: 'Member deposits', supplier_advance: 'Supplier advances', cash_over: 'Cash over', cash_short: 'Cash short'
+      stock_variance: 'Stock variance', petty_cash_expense: 'Petty cash expense', petty_cash_in: 'Drawer top-up source', member_deposit: 'Member deposits', supplier_advance: 'Supplier advances', cash_over: 'Cash over', cash_short: 'Cash short', consignment_payable: 'Consignment payable', commission_income: 'Consignment commission income'
     },
     hints: {
       sales_revenue: 'Net sales value (after discounts).',
@@ -390,7 +390,9 @@ const accounting: Messages['accounting'] = {
       cash_over: 'Physical cash above the recorded amount at shift close.',
       cash_short: 'Physical cash below the recorded amount at shift close.',
       petty_cash_expense: 'Money taken out of the cashier drawer (water, parking, etc.) as petty cash.',
-      petty_cash_in: 'Where the money comes from when the drawer is topped up (usually the bank).'
+      petty_cash_in: 'Where the money comes from when the drawer is topped up (usually the bank).',
+      consignment_payable: "The owner's share of consigned goods sold (owed to the goods owner).",
+      commission_income: 'Store commission earned on consigned goods sold.'
     }
   },
   periods: {

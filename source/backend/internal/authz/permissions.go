@@ -40,6 +40,8 @@ var Modules = []Module{
 	{"stock_card", viewing},
 	{"coupons", crud},
 	{"suppliers", crud},
+	{"item_owners", crud},                         // pemilik barang titipan/konsinyasi
+	{"consignment", []string{ActView, ActCreate}}, // laporan per pemilik + setoran ke pemilik
 	{"members", []string{ActView, ActCreate, ActUpdate, ActDelete, ActApprove}}, // approve = penyesuaian poin manual
 	{"salespeople", crud},
 	{"units", crud},

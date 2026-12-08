@@ -28,7 +28,7 @@
 
   type Field =
     | 'sku' | 'barcode' | 'name' | 'weight_grams' | 'min_stock' | 'cost' | 'sell_price' | 'unit_id'
-    | 'category_id' | 'brand_id' | 'principal_id' | 'supplier_id' | 'kind' | 'description' | 'outlet_prices' | 'wholesale' | 'units' | 'origin';
+    | 'category_id' | 'brand_id' | 'principal_id' | 'supplier_id' | 'owner_id' | 'kind' | 'description' | 'outlet_prices' | 'wholesale' | 'units' | 'origin';
 
   const SKU_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/;
   const MONEY_RE = /^\d{1,12}(\.\d{1,2})?$/;
@@ -69,6 +69,8 @@
   let principalLabel = $state(init?.principal?.name ?? '');
   let supplierId = $state(init?.supplier?.id ?? '');
   let supplierLabel = $state(init?.supplier?.name ?? '');
+  let ownerId = $state(init?.owner?.id ?? '');
+  let ownerLabel = $state(init?.owner?.name ?? '');
 
   // Harga per cabang: satu baris per outlet yang boleh diatur; kosong = pakai harga default.
   /* svelte-ignore state_referenced_locally */
@@ -96,7 +98,7 @@
   const snapshot = () =>
     JSON.stringify([
       sku, barcode, origin, name, weight, minStock, cost, sellPrice, kind, active, allowNegative, belowCost, description,
-      unitId, categoryId, brandId, principalId, supplierId, outletPrices.map((p) => p.value), pending.length, mainIndex,
+      unitId, categoryId, brandId, principalId, supplierId, ownerId, outletPrices.map((p) => p.value), pending.length, mainIndex,
       defaultTiers, outletTierSets, unitRows
     ]);
   const initialSnapshot = snapshot();
@@ -108,7 +110,7 @@
   const draftPath = page.url.pathname;
   const collect = () => ({
     sku, barcode, origin, name, weight, minStock, cost, sellPrice, kind, active, allowNegative, belowCost, description,
-    unitId, unitLabel, categoryId, categoryLabel, brandId, brandLabel, principalId, principalLabel, supplierId, supplierLabel,
+    unitId, unitLabel, categoryId, categoryLabel, brandId, brandLabel, principalId, principalLabel, supplierId, supplierLabel, ownerId, ownerLabel,
     outletPrices, defaultTiers, outletTierSets, unitRows
   });
   type Draft = ReturnType<typeof collect>;
@@ -122,6 +124,8 @@
       ({ unitId, unitLabel, categoryId, categoryLabel, brandId, brandLabel, principalId, principalLabel, supplierId, supplierLabel } = d);
       /* svelte-ignore state_referenced_locally */
       ({ outletPrices, defaultTiers, outletTierSets, unitRows } = d);
+      ownerId = d.ownerId ?? ''; // draf lama belum menyimpan pemilik
+      ownerLabel = d.ownerLabel ?? '';
       restored = true;
     }
   }
@@ -142,6 +146,7 @@
   const searchBrands = search('brands');
   const searchPrincipals = search('principals');
   const searchSuppliers = search('suppliers');
+  const searchOwners = search('item-owners');
 
   const CONTROL = /[\p{Cc}\p{Cf}\p{Co}�]/u;
 
@@ -286,6 +291,7 @@
       brand_id: brandId,
       principal_id: principalId,
       supplier_id: supplierId,
+      owner_id: ownerId,
       kind,
       allow_negative_stock: allowNegative,
       sell_below_cost: belowCost,
@@ -539,6 +545,11 @@
           <label for="i-supplier" class={labelClass}>{t('items.field.supplier')}</label>
           <Combobox id="i-supplier" bind:value={supplierId} bind:label={supplierLabel} search={searchSuppliers} placeholder={t('items.field.supplier')} disabled={!canWrite} invalid={!!errors.supplier_id} />
           {#if errors.supplier_id}<p class={errClass}>{errors.supplier_id}</p>{/if}
+        </div>
+        <div>
+          <label for="i-owner" class={labelClass}>{t('consignment.field.owner')}</label>
+          <Combobox id="i-owner" bind:value={ownerId} bind:label={ownerLabel} search={searchOwners} placeholder={t('consignment.field.owner')} disabled={!canWrite} invalid={!!errors.owner_id} />
+          {#if errors.owner_id}<p class={errClass}>{errors.owner_id}</p>{:else}<p class="text-[11px] mt-1 text-[var(--text-tertiary)]">{t('consignment.field.ownerHint')}</p>{/if}
         </div>
       </section>
 

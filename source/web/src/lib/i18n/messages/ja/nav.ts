@@ -35,6 +35,8 @@ const nav: Messages['nav'] = {
   suppliers: 'サプライヤー一覧',
   members: '会員一覧',
   salespeople: '営業担当者一覧',
+  itemOwners: '商品の所有者',
+  consignment: '委託販売',
   support: '補助データ',
   units: '単位データ',
   categories: 'カテゴリデータ',

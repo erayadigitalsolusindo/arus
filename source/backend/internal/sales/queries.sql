@@ -7,9 +7,11 @@ FROM outlets WHERE tenant_id = $1 AND id = $2;
 -- Data harga/stok semua barang dalam satu nota (satu kueri). outlet_price NULL = pakai harga default.
 SELECT i.id, i.sku, i.name, i.kind, i.active, i.sell_below_cost, i.allow_negative_stock, coalesce(oc.avg_cost, i.avg_cost)::numeric AS avg_cost, i.sell_price,
        i.unit_id, u.name AS unit_name, op.sell_price AS outlet_price,
-       coalesce(sb.qty, 0)::numeric AS stock_display
+       coalesce(sb.qty, 0)::numeric AS stock_display,
+       i.owner_id, coalesce(ow.commission_pct, 0)::numeric AS owner_commission_pct
 FROM items i
 JOIN units u ON u.tenant_id = i.tenant_id AND u.id = i.unit_id
+LEFT JOIN item_owners ow ON ow.tenant_id = i.tenant_id AND ow.id = i.owner_id
 LEFT JOIN item_outlet_prices op ON op.tenant_id = i.tenant_id AND op.item_id = i.id AND op.outlet_id = @outlet_id
 LEFT JOIN item_outlet_costs oc ON oc.tenant_id = i.tenant_id AND oc.item_id = i.id AND oc.outlet_id = @outlet_id
 LEFT JOIN stock_balances sb ON sb.tenant_id = i.tenant_id AND sb.outlet_id = @outlet_id AND sb.item_id = i.id AND sb.bucket = 'display'
@@ -48,9 +50,9 @@ SELECT id, request_hash FROM sales WHERE tenant_id = $1 AND idempotency_key = $2
 
 -- name: SalesLineInsert :exec
 INSERT INTO sale_lines (tenant_id, sale_id, position, item_id, sku, name, unit_id, unit_name, factor, qty, unit_price,
-                        unit_cost, discount, line_total, note, list_price, price_override)
+                        unit_cost, discount, line_total, note, list_price, price_override, owner_id, commission, owner_share)
 VALUES (@tenant_id, @sale_id, @position, @item_id, @sku, @name, @unit_id, @unit_name, @factor, @qty, @unit_price,
-        @unit_cost, @discount, @line_total, @note, @list_price, @price_override);
+        @unit_cost, @discount, @line_total, @note, @list_price, @price_override, sqlc.narg('owner_id'), @commission, @owner_share);
 
 -- name: SalesPaymentInsert :exec
 INSERT INTO sale_payments (tenant_id, sale_id, position, method, method_id, method_name, amount, ref_no, fee_pct, fee_flat, fee_amount, fee_bearer)

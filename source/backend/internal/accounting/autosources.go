@@ -24,6 +24,7 @@ const (
 	SourceStockCountsDaily     = "stock_counts_daily"
 	SourceShiftVarianceDaily   = "cash_shift_variance_daily"
 	SourcePettyCashDaily       = "petty_cash_daily"
+	SourceOwnerPayoutsDaily    = "owner_payouts_daily"
 )
 
 var dailySources = []dailySource{
@@ -37,6 +38,7 @@ var dailySources = []dailySource{
 	{SourceStockCountsDaily, "STOCK", "Selisih opname stok", computeStockCounts},
 	{SourceShiftVarianceDaily, "CASH", "Selisih kas tutup shift", computeShiftVariance},
 	{SourcePettyCashDaily, "CASH", "Kas kecil kasir", computePettyCash},
+	{SourceOwnerPayoutsDaily, "AP", "Setoran ke pemilik barang titipan", computeOwnerPayouts},
 }
 
 // Penjualan (urutan hitung nota PRD §7.4; total = subtotal − diskon + pajak + biaya lain):
@@ -64,6 +66,10 @@ func computeSales(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID,
 	if err != nil {
 		return 0, err
 	}
+	cons, err := q.AutoSalesConsigned(ctx, gen.AutoSalesConsignedParams(p))
+	if err != nil {
+		return 0, err
+	}
 	fee, surcharge, paid := decimal.Zero, decimal.Zero, decimal.Zero
 	for _, x := range pays {
 		fee, surcharge, paid = fee.Add(x.Fee), surcharge.Add(x.Surcharge), paid.Add(x.Amount)
@@ -76,7 +82,10 @@ func computeSales(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID,
 	b.drRole(MapFeeExpense, fee, "Biaya metode pembayaran (MDR)")
 	b.drRole(MapReceivable, recv, "Piutang penjualan kredit")
 	b.drRole(MapCOGS, cogs, "Harga pokok penjualan")
-	b.crRole(MapSalesRevenue, tot.Revenue, "Penjualan")
+	// Barang titipan tidak diakui sebagai penjualan toko: bagian pemilik jadi hutang konsinyasi, komisi jadi pendapatan komisi.
+	b.crRole(MapSalesRevenue, tot.Revenue.Sub(cons.Commission).Sub(cons.Share), "Penjualan")
+	b.crRole(MapConsignmentPayable, cons.Share, "Hutang konsinyasi (bagian pemilik barang)")
+	b.crRole(MapCommissionIncome, cons.Commission, "Pendapatan komisi barang titipan")
 	b.crRole(MapTaxOut, tot.Tax, "PPN / pajak penjualan")
 	// Pembayaran dicatat bulat rupiah, total nota bersen: selisih (maks Rp1 per nota) masuk pendapatan lain.
 	// Selisih lebih besar dibiarkan agar jurnal gagal seimbang dan data yang salah tetap terlihat.
@@ -107,7 +116,13 @@ func computeSalesReturns(ctx context.Context, q *gen.Queries, tenant, outlet uui
 	if err != nil {
 		return 0, err
 	}
-	b.drRole(MapSalesRevenue, tot.Revenue, "Retur penjualan")
+	cons, err := q.AutoSalesReturnConsigned(ctx, gen.AutoSalesReturnConsignedParams(p))
+	if err != nil {
+		return 0, err
+	}
+	b.drRole(MapSalesRevenue, tot.Revenue.Sub(cons.Commission).Sub(cons.Share), "Retur penjualan")
+	b.drRole(MapConsignmentPayable, cons.Share, "Pengurangan hutang konsinyasi oleh retur")
+	b.drRole(MapCommissionIncome, cons.Commission, "Pembalikan komisi barang titipan")
 	b.drRole(MapTaxOut, tot.Tax, "PPN retur penjualan")
 	b.crRole(MapReceivable, tot.ReceivableCut, "Pemotongan piutang oleh retur")
 	for _, r := range refunds {
@@ -234,6 +249,21 @@ func computeWallet(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID
 		n += c.N
 		b.drMethod(c.AccountID, c.Name, c.Amount, "Pencairan kredit pemasok via "+c.Name)
 		b.crRole(MapSupplierAdvance, c.Amount, "Kredit pemasok")
+	}
+	return n, nil
+}
+
+// Setoran ke pemilik barang titipan: D hutang konsinyasi / K metode pembayaran (kas/bank).
+func computeOwnerPayouts(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID, w dayWindow, b *jb) (int64, error) {
+	rows, err := q.AutoOwnerPayouts(ctx, gen.AutoOwnerPayoutsParams{TenantID: tenant, OutletID: outlet, CreatedAt: w.t0, CreatedAt_2: w.t1})
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	for _, r := range rows {
+		n += r.N
+		b.drRole(MapConsignmentPayable, r.Amount, "Setoran ke pemilik barang titipan")
+		b.crMethod(r.AccountID, r.Name, r.Amount, "Setoran ke pemilik via "+r.Name)
 	}
 	return n, nil
 }

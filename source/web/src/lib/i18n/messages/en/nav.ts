@@ -35,6 +35,8 @@ const nav: Messages['nav'] = {
   suppliers: 'Supplier List',
   members: 'Member List',
   salespeople: 'Salesperson List',
+  itemOwners: 'Goods Owners',
+  consignment: 'Consignment',
   support: 'Supporting Data',
   units: 'Units',
   categories: 'Categories',

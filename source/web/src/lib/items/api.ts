@@ -48,6 +48,8 @@ export type Item = {
   brand: Ref | null;
   principal: Ref | null;
   supplier: Ref | null;
+  /** Pemilik barang titipan; null = milik toko sendiri. */
+  owner: Ref | null;
   outlet_prices: OutletPrice[];
   images: ItemImage[];
   wholesale: Wholesale;
@@ -98,6 +100,8 @@ export type ItemInput = {
   brand_id: string;
   principal_id: string;
   supplier_id: string;
+  /** Hilang = pemilik tidak diubah; "" = milik toko sendiri. */
+  owner_id?: string;
   kind: ItemKind;
   allow_negative_stock: boolean;
   sell_below_cost: boolean;

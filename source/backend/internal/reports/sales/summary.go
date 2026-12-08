@@ -30,11 +30,11 @@ var zeroCashier = uuid.MustParse("00000000-0000-0000-0000-000000000000")
 
 // saleAgg = agregat satu nota completed untuk ringkasan.
 type saleAgg struct {
-	outlet  uuid.UUID
-	day     pgtype.Date
-	cashier uuid.UUID
+	outlet                                                           uuid.UUID
+	day                                                              pgtype.Date
+	cashier                                                          uuid.UUID
 	subtotal, discount, taxStore, taxGov, total, paidNet, receivable decimal.Decimal
-	methods []methodAgg
+	methods                                                          []methodAgg
 }
 
 type methodAgg struct {
@@ -142,7 +142,10 @@ func ApplySale(ctx context.Context, tx pgx.Tx, tenant, saleID uuid.UUID) error {
 	if err != nil || !ok {
 		return err
 	}
-	return adjustDaily(ctx, tx, tenant, a, 1)
+	if err := adjustDaily(ctx, tx, tenant, a, 1); err != nil {
+		return err
+	}
+	return adjustOwnerSale(ctx, tx, tenant, saleID, 1)
 }
 
 // ReverseSale membalik agregat completed satu nota (sebelum void/supersede).
@@ -151,7 +154,10 @@ func ReverseSale(ctx context.Context, tx pgx.Tx, tenant, saleID uuid.UUID) error
 	if err != nil || !ok {
 		return err
 	}
-	return adjustDaily(ctx, tx, tenant, a, -1)
+	if err := adjustDaily(ctx, tx, tenant, a, -1); err != nil {
+		return err
+	}
+	return adjustOwnerSale(ctx, tx, tenant, saleID, -1)
 }
 
 // ApplyVoid mencatat pembatalan: void_count/void_total pada tanggal nota.
@@ -197,14 +203,54 @@ func adjustReturn(ctx context.Context, tx pgx.Tx, tenant, returnID uuid.UUID, si
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `
+	if _, err = tx.Exec(ctx, `
 		INSERT INTO sales_daily_summary AS d
 		    (tenant_id, outlet_id, day, cashier_id, return_count, return_total)
 		VALUES ($1, $2, $3, $4, 1, $5)
 		ON CONFLICT (tenant_id, outlet_id, day, cashier_id) DO UPDATE SET
 		    return_count = d.return_count + $6::int,
 		    return_total = d.return_total + $5 * $6`,
-		tenant, outletID.Bytes, localDay.Time, uuid.UUID(saleCashier.Bytes), total, sign)
+		tenant, outletID.Bytes, localDay.Time, uuid.UUID(saleCashier.Bytes), total, sign); err != nil {
+		return err
+	}
+	return adjustOwnerReturn(ctx, tx, tenant, returnID, sign)
+}
+
+// Ringkasan per pemilik barang titipan (migration 00149): grain (outlet, tanggal LOKAL outlet, pemilik). Nota completed
+// menambah penjualan/komisi/bagian pemilik pada tanggal nota; retur membalik bagian pemilik pada tanggal retur
+// (komisi nota asal dibalik proporsional terhadap nilai retur, sama dengan jurnal otomatis). Nota tanpa baris titipan: no-op.
+func adjustOwnerSale(ctx context.Context, tx pgx.Tx, tenant, saleID uuid.UUID, sign int) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO sales_daily_owner_summary AS d (tenant_id, outlet_id, day, owner_id, gross, commission, share)
+		SELECT $1, s.outlet_id, (s.created_at AT TIME ZONE o.timezone)::date, l.owner_id,
+		       sum(l.line_total) * $3, sum(l.commission) * $3, sum(l.owner_share) * $3
+		FROM sale_lines l
+		JOIN sales s   ON s.tenant_id = l.tenant_id AND s.id = l.sale_id AND s.status = 'completed'
+		JOIN outlets o ON o.tenant_id = s.tenant_id AND o.id = s.outlet_id
+		WHERE l.tenant_id = $1 AND l.sale_id = $2 AND l.owner_id IS NOT NULL
+		GROUP BY s.outlet_id, 3, l.owner_id
+		ON CONFLICT (tenant_id, outlet_id, day, owner_id) DO UPDATE SET
+		    gross = d.gross + EXCLUDED.gross, commission = d.commission + EXCLUDED.commission, share = d.share + EXCLUDED.share`,
+		tenant, saleID, sign)
+	return err
+}
+
+func adjustOwnerReturn(ctx context.Context, tx pgx.Tx, tenant, returnID uuid.UUID, sign int) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO sales_daily_owner_summary AS d (tenant_id, outlet_id, day, owner_id, return_share, return_commission)
+		SELECT $1, r.outlet_id, (r.created_at AT TIME ZONE o.timezone)::date, sl.owner_id,
+		       sum(c.net - c.comm) * $3, sum(c.comm) * $3
+		FROM sales_returns r
+		JOIN outlets o ON o.tenant_id = r.tenant_id AND o.id = r.outlet_id
+		JOIN sales_return_lines l ON l.tenant_id = r.tenant_id AND l.return_id = r.id
+		JOIN sale_lines sl ON sl.tenant_id = r.tenant_id AND sl.sale_id = r.sale_id AND sl.position = l.sale_position
+		CROSS JOIN LATERAL (SELECT l.value - l.discount AS net,
+		       CASE WHEN sl.line_total > 0 THEN round((l.value - l.discount) * sl.commission / sl.line_total, 2) ELSE 0 END AS comm) c
+		WHERE r.tenant_id = $1 AND r.id = $2 AND sl.owner_id IS NOT NULL
+		GROUP BY r.outlet_id, 3, sl.owner_id
+		ON CONFLICT (tenant_id, outlet_id, day, owner_id) DO UPDATE SET
+		    return_share = d.return_share + EXCLUDED.return_share, return_commission = d.return_commission + EXCLUDED.return_commission`,
+		tenant, returnID, sign)
 	return err
 }
 

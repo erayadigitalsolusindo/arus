@@ -45,7 +45,7 @@
     accounts.filter((a) => a.kind === 'ledger' && a.active && m.classes.includes(a.class)).map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` }));
 
   const GROUPS: { id: string; icon: string; keys: string[] }[] = [
-    { id: 'sales', icon: 'shopping-cart', keys: ['sales_revenue', 'other_income', 'cogs', 'receivable', 'member_deposit'] },
+    { id: 'sales', icon: 'shopping-cart', keys: ['sales_revenue', 'other_income', 'cogs', 'receivable', 'member_deposit', 'consignment_payable', 'commission_income'] },
     { id: 'purchase', icon: 'truck', keys: ['inventory', 'payable', 'supplier_advance', 'stock_variance'] },
     { id: 'tax', icon: 'percent', keys: ['tax_out', 'tax_in', 'fee_expense'] },
     { id: 'cash', icon: 'wallet', keys: ['petty_cash_expense', 'petty_cash_in', 'cash_over', 'cash_short'] }

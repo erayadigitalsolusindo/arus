@@ -113,6 +113,7 @@ type AiPolicy struct {
 	UpdatedBy      pgtype.UUID
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	TopicStrict    pgtype.Bool
 }
 
 type AiPref struct {
@@ -185,6 +186,21 @@ type ApiDocBranding struct {
 	UpdatedAt     pgtype.Timestamptz
 }
 
+type AppDevice struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	UserID     uuid.UUID
+	DeviceID   string
+	Model      string
+	Os         string
+	AppVersion string
+	AppBuild   int32
+	LastIp     string
+	FirstSeen  pgtype.Timestamptz
+	LastSeen   pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
 type AppSetting struct {
 	Key         string
 	Value       []byte
@@ -205,6 +221,38 @@ type AuditLog struct {
 	Ip        string
 	RequestID string
 	CreatedAt pgtype.Timestamptz
+}
+
+type BackupConfig struct {
+	ID              bool
+	DriveClientID   string
+	ClientSecretEnc string
+	RefreshTokenEnc string
+	AccountEmail    string
+	FolderID        string
+	PassphraseEnc   string
+	Enabled         bool
+	RunHour         int32
+	KeepCount       int32
+	IncludeUploads  bool
+	UpdatedBy       pgtype.UUID
+	UpdatedAt       pgtype.Timestamptz
+}
+
+type BackupRun struct {
+	ID            uuid.UUID
+	Kind          string
+	Status        string
+	StartedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+	DbName        string
+	DbFileID      string
+	DbBytes       int64
+	UploadsName   string
+	UploadsFileID string
+	UploadsBytes  int64
+	DeletedAt     pgtype.Timestamptz
+	Detail        string
 }
 
 type BankReconciliation struct {
@@ -342,6 +390,7 @@ type ErapayCharge struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	Gateway         pgtype.Text
+	PayAmount       pgtype.Numeric
 }
 
 type ErapayMethod struct {
@@ -351,12 +400,21 @@ type ErapayMethod struct {
 }
 
 type ErapaySetting struct {
-	TenantID    uuid.UUID
-	ApiKeyEnc   string
-	KeyHint     string
-	Environment string
-	UpdatedBy   uuid.UUID
-	UpdatedAt   pgtype.Timestamptz
+	TenantID         uuid.UUID
+	ApiKeyEnc        string
+	KeyHint          string
+	Environment      string
+	UpdatedBy        uuid.UUID
+	UpdatedAt        pgtype.Timestamptz
+	PartnerPayment   bool
+	WebhookSecretEnc pgtype.Text
+	WebhookHint      pgtype.Text
+}
+
+type ErapayWebhookEvent struct {
+	TenantID   uuid.UUID
+	EventID    uuid.UUID
+	ReceivedAt pgtype.Timestamptz
 }
 
 type Item struct {
@@ -383,6 +441,7 @@ type Item struct {
 	UpdatedAt          pgtype.Timestamptz
 	Origin             string
 	MinStock           decimal.Decimal
+	OwnerID            pgtype.UUID
 }
 
 type ItemCounter struct {
@@ -418,6 +477,18 @@ type ItemOutletPrice struct {
 	OutletID  uuid.UUID
 	SellPrice decimal.Decimal
 	UpdatedAt pgtype.Timestamptz
+}
+
+type ItemOwner struct {
+	ID            uuid.UUID
+	TenantID      uuid.UUID
+	Name          string
+	Phone         string
+	Note          string
+	CommissionPct decimal.Decimal
+	Active        bool
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
 }
 
 type ItemUnit struct {
@@ -616,6 +687,35 @@ type Outlet struct {
 	ReceiptHeader          string
 	ReceiptFooter          string
 	PettyCashApprovalLimit decimal.Decimal
+	Latitude               pgtype.Numeric
+	Longitude              pgtype.Numeric
+	ReceiptStyle           []byte
+	ReceiptLogo            string
+	ReceiptTemplate        string
+}
+
+type OwnerPayout struct {
+	Seq            pgtype.Int8
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	OutletID       uuid.UUID
+	OwnerID        uuid.UUID
+	DocNo          string
+	IdempotencyKey string
+	RequestHash    string
+	PayDate        pgtype.Date
+	Amount         decimal.Decimal
+	MethodID       uuid.UUID
+	MethodName     string
+	RefNo          string
+	Note           string
+	CreatedBy      pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+}
+
+type OwnerPayoutCounter struct {
+	TenantID uuid.UUID
+	LastNo   int64
 }
 
 type Payable struct {
@@ -712,11 +812,6 @@ type Plan struct {
 	MaxItems     pgtype.Int4
 }
 
-type PlatformAdminRole struct {
-	AdminID uuid.UUID
-	RoleID  uuid.UUID
-}
-
 type PlatformAdmin struct {
 	ID               uuid.UUID
 	Email            string
@@ -731,6 +826,12 @@ type PlatformAdmin struct {
 	TotpSecretEnc    pgtype.Text
 	TotpEnabledAt    pgtype.Timestamptz
 	TotpLastStep     int64
+	TenantScope      []uuid.UUID
+}
+
+type PlatformAdminRole struct {
+	AdminID uuid.UUID
+	RoleID  uuid.UUID
 }
 
 type PlatformAuditLog struct {
@@ -928,6 +1029,27 @@ type PurchaseReturnLine struct {
 	UnitCost         decimal.Decimal
 }
 
+type PushInbox struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	UserID    uuid.UUID
+	Severity  string
+	Title     string
+	Body      string
+	CreatedAt pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+}
+
+type PushToken struct {
+	TenantID  uuid.UUID
+	Token     string
+	UserID    uuid.UUID
+	OutletID  uuid.UUID
+	Platform  string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type Receivable struct {
 	ID             uuid.UUID
 	TenantID       uuid.UUID
@@ -1057,6 +1179,7 @@ type Sale struct {
 	Surcharge      decimal.Decimal
 	Receivable     decimal.Decimal
 	ErapayPending  bool
+	Offline        bool
 }
 
 type SaleCost struct {
@@ -1093,6 +1216,9 @@ type SaleLine struct {
 	Note          string
 	ListPrice     decimal.Decimal
 	PriceOverride bool
+	OwnerID       pgtype.UUID
+	Commission    decimal.Decimal
+	OwnerShare    decimal.Decimal
 }
 
 type SalePayment struct {
@@ -1132,6 +1258,7 @@ type SalesDailyMethodSummary struct {
 	AmountNet decimal.Decimal
 	Fee       decimal.Decimal
 	Surcharge decimal.Decimal
+	SaleCount int32
 }
 
 type SalesDailySummary struct {
@@ -1474,6 +1601,8 @@ type TenantDomain struct {
 	BrandName      string
 	BrandFooter    string
 	BrandVer       int64
+	AppEnabled     bool
+	TenantMade     bool
 }
 
 type TenantDomainAsset struct {
@@ -1576,6 +1705,7 @@ type Voucher struct {
 	Active      bool
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+	ShowPublic  bool
 }
 
 type WalletDocCounter struct {

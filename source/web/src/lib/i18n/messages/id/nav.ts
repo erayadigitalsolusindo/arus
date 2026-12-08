@@ -33,6 +33,8 @@ export default {
   suppliers: 'Daftar Suplier',
   members: 'Daftar Member',
   salespeople: 'Daftar Sales',
+  itemOwners: 'Pemilik Barang',
+  consignment: 'Konsinyasi',
   support: 'Data Pendukung',
   units: 'Data Satuan',
   categories: 'Data Kategori',

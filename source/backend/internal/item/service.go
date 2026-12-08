@@ -92,6 +92,7 @@ type Item struct {
 	Brand              *Ref          `json:"brand"`
 	Principal          *Ref          `json:"principal"`
 	Supplier           *Ref          `json:"supplier"`
+	Owner              *Ref          `json:"owner"`
 	OutletPrices       []OutletPrice `json:"outlet_prices"`
 	Images             []Image       `json:"images"`
 	Wholesale          Wholesale     `json:"wholesale"`
@@ -159,17 +160,19 @@ type Input struct {
 	SKU     string
 	Barcode string
 	// Origin = pembeda opsional (mis. negara asal) yang tampil di pilihan kasir untuk barcode kembar.
-	Origin             string
-	Name               string
-	Weight             string
-	MinStock           string
-	Cost               string
-	SellPrice          string
-	UnitID             string
-	CategoryID         string
-	BrandID            string
-	PrincipalID        string
-	SupplierID         string
+	Origin      string
+	Name        string
+	Weight      string
+	MinStock    string
+	Cost        string
+	SellPrice   string
+	UnitID      string
+	CategoryID  string
+	BrandID     string
+	PrincipalID string
+	SupplierID  string
+	// OwnerID = pemilik barang titipan. nil = tidak disentuh (klien lama); "" = milik toko sendiri.
+	OwnerID            *string
 	Kind               string
 	AllowNegativeStock bool
 	SellBelowCost      bool
@@ -196,7 +199,7 @@ type clean struct {
 	weight, cost, sell, minStock           decimal.Decimal
 	unit                                   uuid.UUID
 	category, brand, principal             uuid.UUID
-	supplier                               uuid.UUID
+	supplier, owner                        uuid.UUID
 	prices                                 map[uuid.UUID]decimal.Decimal // nil = tidak disentuh
 	wholesale                              *cleanWholesale               // nil = tidak disentuh
 	units                                  *[]cleanUnit                  // nil = tidak disentuh
@@ -313,6 +316,7 @@ func validate(in Input, creating bool) (clean, FieldErrors) {
 		"brand_id":     {in.BrandID, &c.brand},
 		"principal_id": {in.PrincipalID, &c.principal},
 		"supplier_id":  {in.SupplierID, &c.supplier},
+		"owner_id":     {ownerRaw(in), &c.owner},
 	} {
 		id, ok := optID(pair.raw)
 		if !ok {
@@ -382,7 +386,7 @@ func itemOf(r gen.ItemGetRow) Item {
 		Kind: r.Kind, AllowNegativeStock: r.AllowNegativeStock, SellBelowCost: r.SellBelowCost, Description: r.Description, Active: r.Active,
 		Unit:     Ref{ID: r.UnitID, Name: r.UnitName},
 		Category: ref(r.CategoryID, r.CategoryName), Brand: ref(r.BrandID, r.BrandName),
-		Principal: ref(r.PrincipalID, r.PrincipalName), Supplier: ref(r.SupplierID, r.SupplierName),
+		Principal: ref(r.PrincipalID, r.PrincipalName), Supplier: ref(r.SupplierID, r.SupplierName), Owner: ref(r.OwnerID, r.OwnerName),
 		OutletPrices: []OutletPrice{}, Images: []Image{}, Units: []AltUnit{}, Wholesale: Wholesale{Default: []Tier{}, Outlets: []OutletTiers{}},
 		CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
 	}
@@ -408,7 +412,7 @@ func mapWriteErr(err error) error {
 		return ErrCodeTaken
 	case errors.As(err, &pgErr) && pgErr.Code == "23503": // master dirujuk hilang karena balapan hapus/tenant lain
 		field := map[string]string{"items_unit_fk": "unit_id", "items_category_fk": "category_id", "items_brand_fk": "brand_id",
-			"items_principal_fk": "principal_id", "items_supplier_fk": "supplier_id", "item_units_unit_fk": "units"}[pgErr.ConstraintName]
+			"items_principal_fk": "principal_id", "items_supplier_fk": "supplier_id", "items_owner_fk": "owner_id", "item_units_unit_fk": "units"}[pgErr.ConstraintName]
 		if field != "" {
 			return FieldErrors{field: sanitize.Invalid}
 		}
@@ -560,9 +564,9 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx, a authz.Actor, id uuid.UU
 // checkRefs memastikan master yang baru dirujuk ada dan aktif. Master yang tidak berubah (sudah dirujuk item ini)
 // tidak diperiksa: item boleh tetap menunjuk master yang kemudian diarsipkan.
 func checkRefs(ctx context.Context, q *gen.Queries, tenant uuid.UUID, c clean, cur *gen.ItemGetForUpdateRow) error {
-	want := map[string]uuid.UUID{"unit_id": c.unit, "category_id": c.category, "brand_id": c.brand, "principal_id": c.principal, "supplier_id": c.supplier}
+	want := map[string]uuid.UUID{"unit_id": c.unit, "category_id": c.category, "brand_id": c.brand, "principal_id": c.principal, "supplier_id": c.supplier, "owner_id": c.owner}
 	if cur != nil {
-		same := map[string]pgtype.UUID{"category_id": cur.CategoryID, "brand_id": cur.BrandID, "principal_id": cur.PrincipalID, "supplier_id": cur.SupplierID}
+		same := map[string]pgtype.UUID{"category_id": cur.CategoryID, "brand_id": cur.BrandID, "principal_id": cur.PrincipalID, "supplier_id": cur.SupplierID, "owner_id": cur.OwnerID}
 		for k, v := range same {
 			if v.Valid && uuid.UUID(v.Bytes) == want[k] {
 				want[k] = uuid.Nil
@@ -573,13 +577,13 @@ func checkRefs(ctx context.Context, q *gen.Queries, tenant uuid.UUID, c clean, c
 		}
 	}
 	st, err := q.ItemRefState(ctx, gen.ItemRefStateParams{TenantID: tenant, UnitID: nz(want["unit_id"]), CategoryID: nz(want["category_id"]),
-		BrandID: nz(want["brand_id"]), PrincipalID: nz(want["principal_id"]), SupplierID: nz(want["supplier_id"])})
+		BrandID: nz(want["brand_id"]), PrincipalID: nz(want["principal_id"]), SupplierID: nz(want["supplier_id"]), OwnerID: nz(want["owner_id"])})
 	if err != nil {
 		return err
 	}
 	f := FieldErrors{}
 	for field, state := range map[string]string{"unit_id": st.UnitState, "category_id": st.CategoryState, "brand_id": st.BrandState,
-		"principal_id": st.PrincipalState, "supplier_id": st.SupplierState} {
+		"principal_id": st.PrincipalState, "supplier_id": st.SupplierState, "owner_id": st.OwnerState} {
 		if want[field] != uuid.Nil && state != "active" {
 			f[field] = sanitize.Invalid
 		}
@@ -629,7 +633,7 @@ func (s *Service) Create(ctx context.Context, a authz.Actor, in Input) (*Item, e
 		id, err := q.ItemCreate(ctx, gen.ItemCreateParams{
 			TenantID: a.TenantID, Sku: sku, Barcode: pgtype.Text{String: c.barcode, Valid: c.barcode != ""}, Name: c.name, Origin: c.origin,
 			WeightGrams: c.weight, MinStock: c.minStock, Cost: c.cost, SellPrice: c.sell, UnitID: c.unit,
-			CategoryID: nz(c.category), BrandID: nz(c.brand), PrincipalID: nz(c.principal), SupplierID: nz(c.supplier),
+			CategoryID: nz(c.category), BrandID: nz(c.brand), PrincipalID: nz(c.principal), SupplierID: nz(c.supplier), OwnerID: nz(c.owner),
 			Kind: c.kind, AllowNegativeStock: in.AllowNegativeStock, SellBelowCost: in.SellBelowCost, Description: c.desc,
 		})
 		if err != nil {
@@ -677,6 +681,13 @@ func nextSKU(ctx context.Context, q *gen.Queries, tenant uuid.UUID) (string, err
 	return "", errors.New("gagal membuat kode barang otomatis")
 }
 
+func ownerRaw(in Input) string {
+	if in.OwnerID == nil {
+		return ""
+	}
+	return *in.OwnerID
+}
+
 func (s *Service) Update(ctx context.Context, a authz.Actor, id uuid.UUID, in Input) (*Item, error) {
 	c, f := validate(in, false)
 	if f != nil {
@@ -695,6 +706,9 @@ func (s *Service) Update(ctx context.Context, a authz.Actor, id uuid.UUID, in In
 		if err != nil {
 			return err
 		}
+		if in.OwnerID == nil && cur.OwnerID.Valid { // klien yang tidak mengirim owner_id mempertahankan pemilik lama
+			c.owner = cur.OwnerID.Bytes
+		}
 		if err := checkRefs(ctx, q, a.TenantID, c, &cur); err != nil {
 			return err
 		}
@@ -708,7 +722,7 @@ func (s *Service) Update(ctx context.Context, a authz.Actor, id uuid.UUID, in In
 		if err := q.ItemUpdate(ctx, gen.ItemUpdateParams{
 			TenantID: a.TenantID, ID: id, Sku: c.sku, Barcode: pgtype.Text{String: c.barcode, Valid: c.barcode != ""}, Name: c.name, Origin: c.origin,
 			WeightGrams: c.weight, MinStock: c.minStock, SellPrice: c.sell, UnitID: c.unit,
-			CategoryID: nz(c.category), BrandID: nz(c.brand), PrincipalID: nz(c.principal), SupplierID: nz(c.supplier),
+			CategoryID: nz(c.category), BrandID: nz(c.brand), PrincipalID: nz(c.principal), SupplierID: nz(c.supplier), OwnerID: nz(c.owner),
 			Kind: c.kind, AllowNegativeStock: in.AllowNegativeStock, SellBelowCost: in.SellBelowCost, Description: c.desc,
 		}); err != nil {
 			return err
@@ -798,6 +812,7 @@ func recordUpdate(ctx context.Context, tx pgx.Tx, a authz.Actor, id uuid.UUID, c
 	diff("brand_id", uid(cur.BrandID), nid(c.brand))
 	diff("principal_id", uid(cur.PrincipalID), nid(c.principal))
 	diff("supplier_id", uid(cur.SupplierID), nid(c.supplier))
+	diff("owner_id", uid(cur.OwnerID), nid(c.owner))
 	diff("kind", cur.Kind, c.kind)
 	diff("allow_negative_stock", cur.AllowNegativeStock, in.AllowNegativeStock)
 	diff("sell_below_cost", cur.SellBelowCost, in.SellBelowCost)

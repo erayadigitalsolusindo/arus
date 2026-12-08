@@ -83,34 +83,36 @@ SELECT i.id, i.sku, i.barcode, i.name, i.origin, i.weight_grams, i.min_stock,
        i.category_id, c.name AS category_name,
        i.brand_id, b.name AS brand_name,
        i.principal_id, p.name AS principal_name,
-       i.supplier_id, s.name AS supplier_name
+       i.supplier_id, s.name AS supplier_name,
+       i.owner_id, ow.name AS owner_name
 FROM items i
 JOIN units u ON u.tenant_id = i.tenant_id AND u.id = i.unit_id
 LEFT JOIN categories c ON c.tenant_id = i.tenant_id AND c.id = i.category_id
 LEFT JOIN brands b ON b.tenant_id = i.tenant_id AND b.id = i.brand_id
 LEFT JOIN principals p ON p.tenant_id = i.tenant_id AND p.id = i.principal_id
 LEFT JOIN suppliers s ON s.tenant_id = i.tenant_id AND s.id = i.supplier_id
+LEFT JOIN item_owners ow ON ow.tenant_id = i.tenant_id AND ow.id = i.owner_id
 LEFT JOIN item_outlet_costs oc ON oc.tenant_id = i.tenant_id AND oc.item_id = i.id AND oc.outlet_id = @outlet_id
 WHERE i.tenant_id = @tenant_id AND i.id = @id;
 
 -- name: ItemGetForUpdate :one
 -- Kunci baris item selama transaksi (ubah bersamaan tidak saling menimpa; audit "sebelum" selalu benar).
 SELECT id, sku, barcode, name, origin, weight_grams, min_stock, sell_price, kind, allow_negative_stock, sell_below_cost, active,
-       unit_id, category_id, brand_id, principal_id, supplier_id
+       unit_id, category_id, brand_id, principal_id, supplier_id, owner_id
 FROM items WHERE tenant_id = $1 AND id = $2 FOR UPDATE;
 
 -- name: ItemCreate :one
 INSERT INTO items (tenant_id, sku, barcode, name, origin, weight_grams, min_stock, last_cost, avg_cost, sell_price, unit_id, category_id,
-                   brand_id, principal_id, supplier_id, kind, allow_negative_stock, sell_below_cost, description)
+                   brand_id, principal_id, supplier_id, owner_id, kind, allow_negative_stock, sell_below_cost, description)
 VALUES (@tenant_id, @sku, @barcode, @name, @origin, @weight_grams, @min_stock, @cost, @cost, @sell_price, @unit_id, @category_id,
-        @brand_id, @principal_id, @supplier_id, @kind, @allow_negative_stock, @sell_below_cost, @description)
+        @brand_id, @principal_id, @supplier_id, @owner_id, @kind, @allow_negative_stock, @sell_below_cost, @description)
 RETURNING id;
 
 -- name: ItemUpdate :exec
 -- HPP (last_cost/avg_cost) sengaja tidak ada di sini: hanya diubah transaksi pembelian/stok.
 UPDATE items SET sku = @sku, barcode = @barcode, name = @name, origin = @origin, weight_grams = @weight_grams, min_stock = @min_stock, sell_price = @sell_price,
        unit_id = @unit_id, category_id = @category_id, brand_id = @brand_id, principal_id = @principal_id,
-       supplier_id = @supplier_id, kind = @kind, allow_negative_stock = @allow_negative_stock,
+       supplier_id = @supplier_id, owner_id = @owner_id, kind = @kind, allow_negative_stock = @allow_negative_stock,
        sell_below_cost = @sell_below_cost, description = @description
 WHERE tenant_id = @tenant_id AND id = @id;
 
@@ -151,7 +153,8 @@ SELECT
   coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM categories x WHERE x.tenant_id = @tenant_id AND x.id = sqlc.narg('category_id')),  'missing')::text AS category_state,
   coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM brands     x WHERE x.tenant_id = @tenant_id AND x.id = sqlc.narg('brand_id')),     'missing')::text AS brand_state,
   coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM principals x WHERE x.tenant_id = @tenant_id AND x.id = sqlc.narg('principal_id')), 'missing')::text AS principal_state,
-  coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM suppliers  x WHERE x.tenant_id = @tenant_id AND x.id = sqlc.narg('supplier_id')),  'missing')::text AS supplier_state;
+  coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM suppliers  x WHERE x.tenant_id = @tenant_id AND x.id = sqlc.narg('supplier_id')),  'missing')::text AS supplier_state,
+  coalesce((SELECT CASE WHEN x.active THEN 'active' ELSE 'archived' END FROM item_owners x WHERE x.tenant_id = @tenant_id AND x.id = sqlc.narg('owner_id')), 'missing')::text AS owner_state;
 
 -- name: ItemImageList :many
 SELECT id, position, is_main, width, height, full_bytes, thumb_bytes, created_at

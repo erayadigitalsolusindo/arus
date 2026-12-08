@@ -370,7 +370,7 @@ export default {
     keys: {
       sales_revenue: 'Penjualan', other_income: 'Pendapatan biaya lain', receivable: 'Piutang usaha', cogs: 'Harga pokok penjualan',
       inventory: 'Persediaan', tax_out: 'PPN keluaran', tax_in: 'PPN masukan', payable: 'Hutang usaha', fee_expense: 'Beban admin metode bayar',
-      stock_variance: 'Selisih stok', petty_cash_expense: 'Beban kas kecil', petty_cash_in: 'Sumber dana tambah receh', member_deposit: 'Deposit member', supplier_advance: 'Uang muka pemasok', cash_over: 'Selisih kas lebih', cash_short: 'Selisih kas kurang'
+      stock_variance: 'Selisih stok', petty_cash_expense: 'Beban kas kecil', petty_cash_in: 'Sumber dana tambah receh', member_deposit: 'Deposit member', supplier_advance: 'Uang muka pemasok', cash_over: 'Selisih kas lebih', cash_short: 'Selisih kas kurang', consignment_payable: 'Hutang konsinyasi', commission_income: 'Pendapatan komisi titipan'
     },
     hints: {
       sales_revenue: 'Nilai penjualan bersih (setelah potongan).',
@@ -388,7 +388,9 @@ export default {
       cash_over: 'Kas fisik lebih besar dari catatan saat tutup shift.',
       cash_short: 'Kas fisik lebih kecil dari catatan saat tutup shift.',
       petty_cash_expense: 'Uang keluar dari laci kasir (galon, parkir, dll.) pada kas kecil.',
-      petty_cash_in: 'Asal uang saat laci ditambah receh (umumnya bank).'
+      petty_cash_in: 'Asal uang saat laci ditambah receh (umumnya bank).',
+      consignment_payable: 'Bagian pemilik dari penjualan barang titipan (hutang ke pemilik barang).',
+      commission_income: 'Komisi toko dari penjualan barang titipan.'
     }
   },
   periods: {

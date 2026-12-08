@@ -372,7 +372,7 @@ const accounting: Messages['accounting'] = {
     keys: {
       sales_revenue: '売上', other_income: 'その他手数料収益', receivable: '売掛金', cogs: '売上原価',
       inventory: '在庫', tax_out: '仮受消費税', tax_in: '仮払消費税', payable: '買掛金', fee_expense: '決済方法の手数料費用',
-      stock_variance: '棚卸差異', petty_cash_expense: '小口現金費用', petty_cash_in: 'レジ補填の財源', member_deposit: '会員の預り金', supplier_advance: '仕入先への前払金', cash_over: '現金過剰', cash_short: '現金不足'
+      stock_variance: '棚卸差異', petty_cash_expense: '小口現金費用', petty_cash_in: 'レジ補填の財源', member_deposit: '会員の預り金', supplier_advance: '仕入先への前払金', cash_over: '現金過剰', cash_short: '現金不足', consignment_payable: '委託販売未払金', commission_income: '委託販売手数料収入'
     },
     hints: {
       sales_revenue: '純売上高（割引後の金額）。',
@@ -390,7 +390,9 @@ const accounting: Messages['accounting'] = {
       cash_over: '閉店時、実際の現金が帳簿より多いこと。',
       cash_short: '閉店時、実際の現金が帳簿より少ないこと。',
       petty_cash_expense: 'レジから小口現金として出金したお金（ウォーター、駐車場など）。',
-      petty_cash_in: 'レジのつり銭を補充する際のお金の出所（通常は銀行）。'
+      petty_cash_in: 'レジのつり銭を補充する際のお金の出所（通常は銀行）。',
+      consignment_payable: '委託商品の売上のうち商品所有者の取り分（所有者への未払金）。',
+      commission_income: '委託商品の販売で得る店舗の手数料。'
     }
   },
   periods: {

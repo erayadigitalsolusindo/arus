@@ -53,7 +53,9 @@ export const nav: NavGroup[] = [
         children: [
           { labelKey: 'nav.suppliers', module: 'suppliers', href: '/suppliers' },
           { labelKey: 'nav.members', module: 'members', href: '/members' },
-          { labelKey: 'nav.salespeople', module: 'salespeople', href: '/salespeople' }
+          { labelKey: 'nav.salespeople', module: 'salespeople', href: '/salespeople' },
+          { labelKey: 'nav.itemOwners', module: 'item_owners', href: '/item-owners' },
+          { labelKey: 'nav.consignment', module: 'consignment', href: '/consignment' }
         ]
       },
       {

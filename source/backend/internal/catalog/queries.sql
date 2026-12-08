@@ -55,3 +55,32 @@ RETURNING id, code, name, phone, note, commission_pct, active, created_at;
 UPDATE salespeople SET active = $3
 WHERE tenant_id = $1 AND id = $2
 RETURNING id, code, name, phone, note, commission_pct, active, created_at;
+
+-- name: ItemOwnerList :many
+SELECT id, name, phone, note, commission_pct, active, created_at,
+       count(*) OVER () AS total
+FROM item_owners
+WHERE tenant_id = @tenant_id
+  AND (@q::text = '' OR name ILIKE '%' || @q || '%')
+  AND (sqlc.narg('active')::boolean IS NULL OR active = sqlc.narg('active'))
+ORDER BY lower(name), id
+LIMIT @page_limit OFFSET @page_offset;
+
+-- name: ItemOwnerGet :one
+SELECT id, name, phone, note, commission_pct, active, created_at
+FROM item_owners WHERE tenant_id = $1 AND id = $2;
+
+-- name: ItemOwnerCreate :one
+INSERT INTO item_owners (tenant_id, name, phone, note, commission_pct)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, name, phone, note, commission_pct, active, created_at;
+
+-- name: ItemOwnerUpdate :one
+UPDATE item_owners SET name = $3, phone = $4, note = $5, commission_pct = $6
+WHERE tenant_id = $1 AND id = $2
+RETURNING id, name, phone, note, commission_pct, active, created_at;
+
+-- name: ItemOwnerSetActive :one
+UPDATE item_owners SET active = $3
+WHERE tenant_id = $1 AND id = $2
+RETURNING id, name, phone, note, commission_pct, active, created_at;

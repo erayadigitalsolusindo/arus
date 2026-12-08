@@ -16,9 +16,10 @@ import (
 	"aciraba/internal/approval"
 	"aciraba/internal/audit"
 	"aciraba/internal/auth"
-	"aciraba/internal/backup"
 	"aciraba/internal/authz"
+	"aciraba/internal/backup"
 	"aciraba/internal/catalog"
+	"aciraba/internal/consign"
 	"aciraba/internal/dangerzone"
 	"aciraba/internal/dashboard"
 	"aciraba/internal/erapay"
@@ -27,9 +28,9 @@ import (
 	"aciraba/internal/item"
 	"aciraba/internal/live"
 	"aciraba/internal/member"
+	"aciraba/internal/onboarding"
 	"aciraba/internal/outlet"
 	"aciraba/internal/payable"
-	"aciraba/internal/onboarding"
 	"aciraba/internal/paymentmethod"
 	"aciraba/internal/plan"
 	pauth "aciraba/internal/platform/auth"
@@ -98,7 +99,7 @@ func mountModules(r chi.Router, d appDeps) error {
 		Service: authSvc, Log: d.Log, Redis: d.Redis,
 		Lockout:    auth.NewLockout(d.Redis, auth.NewPolicyLoader(d.Pool, d.Log)),
 		RateLimits: auth.NewRateLimitLoader(d.Pool, d.Log), Captcha: httpx.NewTurnstile(d.Cfg.TurnstileSecret),
-		Tokens:     tokens, Perms: perms, Presence: presence, Origins: d.Cfg.CORSOrigins, OriginOK: domainOriginOK(d.Pool), SecureCookie: !d.Cfg.IsDev(),
+		Tokens: tokens, Perms: perms, Presence: presence, Origins: d.Cfg.CORSOrigins, OriginOK: domainOriginOK(d.Pool), SecureCookie: !d.Cfg.IsDev(),
 	}).Routes(r)
 
 	uploads, err := storage.NewLocal(d.Cfg.UploadDir)
@@ -199,6 +200,7 @@ func mountModules(r chi.Router, d appDeps) error {
 	payable.NewHandler(payableSvc, perms, tokens, d.Log).Routes(r)
 	dashboard.NewHandler(dashboard.NewService(d.Pool, receivableSvc, payableSvc), perms, tokens, d.Log).Routes(r)
 	wallet.NewHandler(wallet.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
+	consign.NewHandler(consign.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
 	shiftSvc := shift.NewService(d.Pool, approvalSvc)
 	shift.NewHandler(shiftSvc, perms, tokens, d.Log).Routes(r)
 	accSvc := accounting.NewService(d.Pool)

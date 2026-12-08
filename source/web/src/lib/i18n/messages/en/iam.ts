@@ -14,6 +14,8 @@ const iam: Messages['iam'] = {
     suppliers: 'Supplier List',
     members: 'Member List',
     salespeople: 'Salesperson List',
+    item_owners: 'Goods Owners',
+    consignment: 'Consignment',
     units: 'Units',
     categories: 'Categories',
     member_categories: 'Member Categories',

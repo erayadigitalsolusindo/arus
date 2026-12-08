@@ -57,6 +57,7 @@ func (h *Handler) Routes(r chi.Router) {
 				r.With(authz.RequireAny(perms...)).Get("/"+k.Path+"/", h.listSimple(k))
 			}
 			r.With(authz.RequireAny([2]string{SupplierModule, authz.ActView}, [2]string{ItemsModule, authz.ActView}, [2]string{"purchase_invoices", authz.ActCreate})).Get("/suppliers/", h.lookupSuppliers)
+			r.With(authz.RequireAny([2]string{ItemOwnerModule, authz.ActView}, [2]string{ItemsModule, authz.ActView})).Get("/item-owners/", h.lookupItemOwners)
 			// Kasir memilih salesman di nota tanpa izin halaman master.
 			r.With(authz.RequireAny([2]string{SalespersonModule, authz.ActView}, [2]string{"sales_orders", authz.ActCreate})).Get("/salespeople/", h.lookupSalespeople)
 		})
@@ -65,6 +66,12 @@ func (h *Handler) Routes(r chi.Router) {
 			r.With(authz.Require(SalespersonModule, authz.ActCreate)).Post("/", h.createSalesperson)
 			r.With(authz.Require(SalespersonModule, authz.ActUpdate)).Put("/{id}", h.updateSalesperson)
 			r.With(authz.Require(SalespersonModule, authz.ActUpdate)).Put("/{id}/active", h.activeSalesperson)
+		})
+		r.Route("/item-owners", func(r chi.Router) {
+			r.With(authz.Require(ItemOwnerModule, authz.ActView)).Get("/", h.listItemOwners)
+			r.With(authz.Require(ItemOwnerModule, authz.ActCreate)).Post("/", h.createItemOwner)
+			r.With(authz.Require(ItemOwnerModule, authz.ActUpdate)).Put("/{id}", h.updateItemOwner)
+			r.With(authz.Require(ItemOwnerModule, authz.ActUpdate)).Put("/{id}/active", h.activeItemOwner)
 		})
 		r.Route("/suppliers", func(r chi.Router) {
 			r.With(authz.Require(SupplierModule, authz.ActView)).Get("/", h.listSuppliers)

@@ -172,7 +172,21 @@ WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND created_at 
 -- name: AutoSalesCogs :one
 SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
 FROM sale_lines l JOIN sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
-WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4;
+WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
+  AND l.owner_id IS NULL; -- barang titipan bukan persediaan/HPP toko
+
+-- name: AutoSalesConsigned :one
+-- Barang titipan: komisi toko dan bagian pemilik (hutang konsinyasi) dari baris nota.
+SELECT coalesce(sum(l.commission), 0)::numeric(18,2) AS commission, coalesce(sum(l.owner_share), 0)::numeric(18,2) AS share
+FROM sale_lines l JOIN sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
+WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
+  AND l.owner_id IS NOT NULL;
+
+-- name: AutoOwnerPayouts :many
+SELECT m.id AS method_id, m.name, m.account_id, count(*)::bigint AS n, coalesce(sum(p.amount), 0)::numeric(18,2) AS amount
+FROM owner_payouts p JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
+WHERE p.tenant_id = $1 AND p.outlet_id = $2 AND p.created_at >= $3 AND p.created_at < $4
+GROUP BY m.id, m.name, m.account_id ORDER BY m.name;
 
 -- name: AutoJournalByRef :one
 SELECT id, status FROM journal_entries WHERE tenant_id = $1 AND source_type = $2 AND source_ref = $3;
@@ -215,7 +229,19 @@ GROUP BY m.id, m.name, m.account_id ORDER BY m.name;
 -- name: AutoSalesReturnCost :one
 SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
 FROM sales_return_lines l JOIN sales_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
-WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3;
+JOIN sale_lines sl ON sl.tenant_id = r.tenant_id AND sl.sale_id = r.sale_id AND sl.position = l.sale_position
+WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND sl.owner_id IS NULL;
+
+-- name: AutoSalesReturnConsigned :one
+-- Retur barang titipan: komisi dibalik proporsional terhadap nilai retur (value - discount) dari komisi baris nota asli.
+SELECT coalesce(sum(x.comm), 0)::numeric(18,2) AS commission, coalesce(sum(x.net - x.comm), 0)::numeric(18,2) AS share
+FROM (
+  SELECT l.value - l.discount AS net,
+         CASE WHEN sl.line_total > 0 THEN round((l.value - l.discount) * sl.commission / sl.line_total, 2) ELSE 0 END AS comm
+  FROM sales_return_lines l JOIN sales_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
+  JOIN sale_lines sl ON sl.tenant_id = r.tenant_id AND sl.sale_id = r.sale_id AND sl.position = l.sale_position
+  WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND sl.owner_id IS NOT NULL
+) x;
 
 -- name: AutoPurchaseTotals :one
 SELECT count(*)::bigint AS n,

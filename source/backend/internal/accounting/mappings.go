@@ -17,22 +17,24 @@ import (
 // Peran akuntansi yang dirujuk jurnal otomatis (FR-ACC-02). Kode bawaan harus sama dengan backfill migration 00062 dan
 // retailTemplate. Akun per metode bayar bukan di sini, tetapi di payment_methods.account_id.
 const (
-	MapSalesRevenue    = "sales_revenue"
-	MapOtherIncome     = "other_income"       // biaya lain / biaya tambahan metode bayar yang ditanggung pelanggan
-	MapReceivable      = "receivable"         // piutang usaha
-	MapCOGS            = "cogs"               // harga pokok penjualan
-	MapInventory       = "inventory"          // persediaan
-	MapTaxOut          = "tax_out"            // PPN keluaran
-	MapTaxIn           = "tax_in"             // PPN masukan
-	MapPayable         = "payable"            // hutang usaha
-	MapFeeExpense      = "fee_expense"        // beban admin metode bayar (MDR)
-	MapStockVariance   = "stock_variance"     // selisih stok opname
-	MapMemberDeposit   = "member_deposit"     // titipan deposit member
-	MapSupplierAdvance = "supplier_advance"   // uang muka / kredit pemasok
-	MapCashOver        = "cash_over"          // selisih kas lebih
-	MapCashShort       = "cash_short"         // selisih kas kurang
-	MapPettyExpense    = "petty_cash_expense" // beban kas kecil (uang keluar laci)
-	MapPettyIn         = "petty_cash_in"      // sumber dana tambah receh / kas masuk laci
+	MapSalesRevenue       = "sales_revenue"
+	MapOtherIncome        = "other_income"        // biaya lain / biaya tambahan metode bayar yang ditanggung pelanggan
+	MapReceivable         = "receivable"          // piutang usaha
+	MapCOGS               = "cogs"                // harga pokok penjualan
+	MapInventory          = "inventory"           // persediaan
+	MapTaxOut             = "tax_out"             // PPN keluaran
+	MapTaxIn              = "tax_in"              // PPN masukan
+	MapPayable            = "payable"             // hutang usaha
+	MapFeeExpense         = "fee_expense"         // beban admin metode bayar (MDR)
+	MapStockVariance      = "stock_variance"      // selisih stok opname
+	MapMemberDeposit      = "member_deposit"      // titipan deposit member
+	MapSupplierAdvance    = "supplier_advance"    // uang muka / kredit pemasok
+	MapCashOver           = "cash_over"           // selisih kas lebih
+	MapCashShort          = "cash_short"          // selisih kas kurang
+	MapPettyExpense       = "petty_cash_expense"  // beban kas kecil (uang keluar laci)
+	MapPettyIn            = "petty_cash_in"       // sumber dana tambah receh / kas masuk laci
+	MapConsignmentPayable = "consignment_payable" // hutang ke pemilik barang titipan (bagian pemilik dari penjualan)
+	MapCommissionIncome   = "commission_income"   // pendapatan komisi toko dari barang titipan
 )
 
 type mappingDef struct {
@@ -58,6 +60,8 @@ var mappingDefs = []mappingDef{
 	{MapCashShort, "6900", []string{"expense"}},
 	{MapPettyExpense, "6900", []string{"expense"}},
 	{MapPettyIn, "1120", []string{"asset", "liability", "equity"}},
+	{MapConsignmentPayable, "2160", []string{"liability"}},
+	{MapCommissionIncome, "4300", []string{"revenue"}},
 }
 
 func mappingDefOf(key string) (mappingDef, bool) {

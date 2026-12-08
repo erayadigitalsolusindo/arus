@@ -14,6 +14,8 @@ const iam: Messages['iam'] = {
     suppliers: '仕入先リスト',
     members: 'メンバーリスト',
     salespeople: '営業担当者リスト',
+    item_owners: '商品の所有者',
+    consignment: '委託販売',
     units: '単位データ',
     categories: 'カテゴリデータ',
     member_categories: 'メンバーカテゴリデータ',

@@ -52,7 +52,7 @@ export const simple = (kind: SimpleKind) => ({
 });
 
 /** Pilihan master untuk combobox di form lain (mis. item): hanya id + nama, aktif saja. */
-export type LookupKind = SimpleKind | 'suppliers';
+export type LookupKind = SimpleKind | 'suppliers' | 'item-owners';
 
 export const lookup = (kind: LookupKind) => ({
   search: (q: string, limit = 20) =>
@@ -64,6 +64,17 @@ export const suppliers = {
   create: (input: SupplierInput) => api<Supplier>('/catalog/suppliers/', { method: 'POST', body: json(input) }),
   update: (id: string, input: SupplierInput) => api<Supplier>(`/catalog/suppliers/${id}`, { method: 'PUT', body: json(input) }),
   setActive: (id: string, active: boolean) => api<Supplier>(`/catalog/suppliers/${id}/active`, { method: 'PUT', body: json({ active }) })
+};
+
+/** Pemilik barang titipan (konsinyasi): master, bukan akun login. commission_pct = bagian toko dari harga jual. */
+export type ItemOwner = { id: string; name: string; phone: string; note: string; commission_pct: string; active: boolean; created_at: string };
+export type ItemOwnerInput = { name: string; phone: string; note: string; commission_pct?: string };
+
+export const itemOwners = {
+  list: (p: ListQuery = {}, signal?: AbortSignal) => api<Page<ItemOwner>>(`/catalog/item-owners/${qs(p)}`, { signal }),
+  create: (input: ItemOwnerInput) => api<ItemOwner>('/catalog/item-owners/', { method: 'POST', body: json(input) }),
+  update: (id: string, input: ItemOwnerInput) => api<ItemOwner>(`/catalog/item-owners/${id}`, { method: 'PUT', body: json(input) }),
+  setActive: (id: string, active: boolean) => api<ItemOwner>(`/catalog/item-owners/${id}/active`, { method: 'PUT', body: json({ active }) })
 };
 
 /** Salesman: label nota (bukan akun login). commission_pct hanya disimpan; belum dihitung. */
