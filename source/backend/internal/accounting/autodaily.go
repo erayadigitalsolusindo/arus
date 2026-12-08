@@ -15,6 +15,7 @@ import (
 	"aciraba/internal/audit"
 	"aciraba/internal/authz"
 	gen "aciraba/internal/gen"
+	"aciraba/internal/paymentmethod"
 	"aciraba/internal/platform/db"
 	"aciraba/internal/platform/sanitize"
 )
@@ -55,6 +56,23 @@ type GenerateResult struct {
 	Deleted   int            `json:"deleted"`
 	Adjusted  int            `json:"adjusted"`
 	Unchanged int            `json:"unchanged"`
+	// AutoMapped = peran/metode bayar yang tadinya kosong dan diisi otomatis dari akun bawaan.
+	AutoMapped []string `json:"auto_mapped,omitempty"`
+}
+
+// healMappings mengisi pemetaan peran dan akun metode bayar yang kosong dari akun bawaan (kode sama dengan template retail).
+// Hanya mengisi yang kosong; bila akun bawaannya tak ada, pemetaan tetap kosong dan pembuatan draf tetap gagal dengan pesan jelas.
+func (s *Service) healMappings(ctx context.Context, a authz.Actor, miss *MissingMappingError) error {
+	return db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		if err := seedMappings(ctx, gen.New(tx), a.TenantID); err != nil {
+			return err
+		}
+		if err := paymentmethod.LinkDefaultAccounts(ctx, tx, a.TenantID); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: audit.ActionAccountMapUpdate, Entity: audit.EntityAccount,
+			Details: map[string]any{"auto": append(slices.Clone(miss.Keys), miss.Methods...)}})
+	})
 }
 
 // dayWindow = jendela satu hari outlet: t0/t1 untuk kolom timestamptz, date untuk kolom tanggal dokumen.
@@ -130,14 +148,29 @@ func (s *Service) GenerateDrafts(ctx context.Context, a authz.Actor, in Generate
 	}
 
 	res := GenerateResult{Items: []GenerateItem{}}
+	healed := false
 	for _, outlet := range outlets {
 		for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
 			for _, src := range srcs {
 				var item *GenerateItem
-				err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) (err error) {
-					item, err = generateDay(ctx, tx, a, src, outlet, day)
-					return err
-				})
+				run := func() error {
+					return db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) (err error) {
+						item, err = generateDay(ctx, tx, a, src, outlet, day)
+						return err
+					})
+				}
+				err := run()
+				var miss *MissingMappingError
+				if errors.As(err, &miss) && !healed {
+					// Sekali per permintaan: isi pemetaan yang kosong dari akun bawaan (yang sudah diisi pengguna tak disentuh), lalu ulangi.
+					healed = true
+					if err = s.healMappings(ctx, a, miss); err == nil {
+						err = run()
+					}
+					if err == nil {
+						res.AutoMapped = append(slices.Clone(miss.Keys), miss.Methods...)
+					}
+				}
 				if err != nil {
 					return res, err
 				}

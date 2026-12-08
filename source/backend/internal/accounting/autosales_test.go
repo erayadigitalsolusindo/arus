@@ -218,6 +218,17 @@ func TestSalesDailyDraft(t *testing.T) {
 	if _, err := s.admin.Exec(ctx, `DELETE FROM account_mappings WHERE tenant_id = $1 AND key = 'fee_expense'`, s.other); err != nil {
 		t.Fatal(err)
 	}
+	// Pemetaan kosong diisi otomatis dari akun bawaan (6160) dan dilaporkan; bila akun bawaannya ikut tak ada, tetap gagal jelas.
+	res, err = s.svc.GenerateDrafts(ctx, s.otherOwner, accounting.GenerateInput{From: "2026-03-12", To: "2026-03-12", OutletID: s.outlet})
+	if err != nil || len(res.AutoMapped) != 1 || res.AutoMapped[0] != "fee_expense" {
+		t.Fatalf("pemetaan diisi otomatis: %+v %v", res, err)
+	}
+	if _, err := s.admin.Exec(ctx, `DELETE FROM account_mappings WHERE tenant_id = $1 AND key = 'fee_expense'`, s.other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.admin.Exec(ctx, `UPDATE accounts SET code = '6160x' WHERE tenant_id = $1 AND code = '6160'`, s.other); err != nil {
+		t.Fatal(err)
+	}
 	var miss *accounting.MissingMappingError
 	if _, err := s.svc.GenerateDrafts(ctx, s.otherOwner, accounting.GenerateInput{From: "2026-03-12", To: "2026-03-12", OutletID: s.outlet}); !errors.As(err, &miss) || len(miss.Keys) != 1 || miss.Keys[0] != "fee_expense" {
 		t.Fatalf("pemetaan hilang: %v", err)
