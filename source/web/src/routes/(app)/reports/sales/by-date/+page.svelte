@@ -23,6 +23,8 @@
   let cashierLabel = $state('');
   let categoryId = $state('');
   let categoryLabel = $state('');
+  let ownerId = $state('');
+  let ownerLabel = $state('');
   let paymentMethodId = $state('');
   let paymentMethodLabel = $state('');
 
@@ -83,7 +85,7 @@
     loading = true;
     error = '';
     try {
-      result = await salesByDate({ from, to, hide_empty: hideEmpty, outlet_id: outletId || undefined, cashier_id: cashierId || undefined, category_id: categoryId || undefined, payment_method_id: paymentMethodId || undefined, all_outlets: !outletId });
+      result = await salesByDate({ from, to, hide_empty: hideEmpty, outlet_id: outletId || undefined, cashier_id: cashierId || undefined, category_id: categoryId || undefined, owner_id: ownerId || undefined, payment_method_id: paymentMethodId || undefined, all_outlets: !outletId });
     } catch (err) {
       error = errorMessage(err);
       result = null;
@@ -108,6 +110,7 @@
       if (outletId) qs.set('outlet_id', outletId);
       if (cashierId) qs.set('cashier_id', cashierId);
       if (categoryId) qs.set('category_id', categoryId);
+      if (ownerId) qs.set('owner_id', ownerId);
       if (paymentMethodId) qs.set('payment_method_id', paymentMethodId);
       const blob = await apiBlob(`/reports/sales/by-date?${qs}`);
       const url = URL.createObjectURL(blob);
@@ -132,6 +135,8 @@
     cashierLabel = '';
     categoryId = '';
     categoryLabel = '';
+    ownerId = '';
+    ownerLabel = '';
     paymentMethodId = '';
     paymentMethodLabel = '';
   }
@@ -142,6 +147,7 @@
     void outletId;
     void cashierId;
     void categoryId;
+    void ownerId;
     void paymentMethodId;
     clearTimeout(filterTimer);
     filterTimer = setTimeout(() => void load(), 250);
@@ -159,6 +165,15 @@
     if (!q) return all;
     const lower = q.toLowerCase();
     return all.filter((c) => c.name.toLowerCase().includes(lower));
+  };
+
+  const searchOwners = async (q: string): Promise<Option[]> => {
+    try {
+      const owners = await lookup('item-owners').search(q, 50);
+      return [{ id: '', name: t('reports.filterAllOwners') }, ...owners.map((o) => ({ id: o.id, name: o.name }))];
+    } catch {
+      return [{ id: '', name: t('reports.filterAllOwners') }];
+    }
   };
 
   const searchCategories = async (q: string): Promise<Option[]> => {
@@ -221,11 +236,15 @@
         <Combobox bind:value={categoryId} bind:label={categoryLabel} search={searchCategories} placeholder={t('reports.filterCategory')} />
       </div>
       <div>
+        <span class="text-[11.5px] font-semibold uppercase tracking-wide mb-1.5 block text-[var(--text-tertiary)]">{t('reports.filterOwner')}</span>
+        <Combobox bind:value={ownerId} bind:label={ownerLabel} search={searchOwners} placeholder={t('reports.filterOwner')} />
+      </div>
+      <div>
         <span class="text-[11.5px] font-semibold uppercase tracking-wide mb-1.5 block text-[var(--text-tertiary)]">{t('reports.filterPaymentMethod')}</span>
         <Combobox bind:value={paymentMethodId} bind:label={paymentMethodLabel} search={searchPaymentMethods} placeholder={t('reports.filterPaymentMethod')} />
       </div>
     </div>
-    {#if outletId || cashierId || categoryId || paymentMethodId}
+    {#if outletId || cashierId || categoryId || ownerId || paymentMethodId}
       <div>
         <button type="button" class="text-[12px] text-[var(--color-primary-600)] hover:underline cursor-pointer" onclick={resetFilters}>{t('reports.resetFilters')}</button>
       </div>

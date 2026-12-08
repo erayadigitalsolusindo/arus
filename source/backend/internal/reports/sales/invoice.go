@@ -42,6 +42,7 @@ type InvoiceParams struct {
 	OutletID   string
 	From, To   string
 	CashierID  string
+	OwnerID    string // pemilik barang titipan; faktur dengan minimal satu baris milik pemilik itu
 	Status     string // "", "completed", "void"
 	Search     string // potongan nomor faktur
 	Cursor     string
@@ -112,6 +113,9 @@ const invoiceFilterSQL = `
       AND ($5::uuid = '00000000-0000-0000-0000-000000000000' OR s.cashier_id = $5::uuid)
       AND ($6::text = '' OR s.status = $6::text)
       AND ($7::text = '' OR s.doc_no ILIKE '%' || $7::text || '%')
+      AND ($8::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+            SELECT 1 FROM sale_lines ol2
+            WHERE ol2.tenant_id = s.tenant_id AND ol2.sale_id = s.id AND ol2.owner_id = $8::uuid))
 `
 
 // invoiceRowsSQL: top-N per outlet lewat LATERAL (membaca indeks terurut dan
@@ -138,12 +142,12 @@ FROM (
     WHERE s.tenant_id = $1 AND s.outlet_id = ol.id
       AND s.created_at >= ol.lo AND s.created_at < ol.hi
 ` + invoiceFilterSQL + `
-      AND ($8::bool = false OR (s.created_at, s.id) < ($9::timestamptz, $10::uuid))
+      AND ($9::bool = false OR (s.created_at, s.id) < ($10::timestamptz, $11::uuid))
     ORDER BY s.created_at DESC, s.id DESC
-    LIMIT $11
+    LIMIT $12
   ) l
   ORDER BY l.created_at DESC, l.id DESC
-  LIMIT $11
+  LIMIT $12
 ) s
 JOIN ol ON ol.id = s.outlet_id
 LEFT JOIN users u ON u.tenant_id = $1 AND u.id = s.cashier_id
@@ -171,9 +175,9 @@ LEFT JOIN salespeople sp ON sp.tenant_id = $1 AND sp.id = s.salesperson_id
 WHERE s.tenant_id = $1
   AND s.created_at >= ol.lo AND s.created_at < ol.hi
 ` + invoiceFilterSQL + `
-  AND ($8::bool = false OR (s.created_at, s.id) < ($9::timestamptz, $10::uuid))
+  AND ($9::bool = false OR (s.created_at, s.id) < ($10::timestamptz, $11::uuid))
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $11
+LIMIT $12
 `
 
 // Ringkasan: aturan sama dengan detailSummarySQL (uang hanya status uang,
@@ -250,6 +254,10 @@ func (s *Service) Invoices(ctx context.Context, a authz.Actor, p InvoiceParams) 
 				return FieldErrors{"cashier_id": "INVALID"}
 			}
 			cashier = id
+		}
+		owner, err := parseOwner(p.OwnerID)
+		if err != nil {
+			return FieldErrors{"owner_id": "INVALID"}
 		}
 		search := strings.TrimSpace(p.Search)
 		if len(search) > 64 {
@@ -330,7 +338,7 @@ func (s *Service) Invoices(ctx context.Context, a authz.Actor, p InvoiceParams) 
 			var sc, vc int
 			var sub, disc, taxS, taxG, tot, paid, recv decimal.Decimal
 			if err := tx.QueryRow(ctx, invoiceSummarySQL,
-				a.TenantID, outlets, fd, td, cashier, status, search).
+				a.TenantID, outlets, fd, td, cashier, status, search, owner).
 				Scan(&sc, &vc, &sub, &disc, &taxS, &taxG, &tot, &paid, &recv); err != nil {
 				return err
 			}
@@ -349,7 +357,7 @@ func (s *Service) Invoices(ctx context.Context, a authz.Actor, p InvoiceParams) 
 			rowsSQL = invoiceSearchRowsSQL
 		}
 		rows, err := tx.Query(ctx, rowsSQL,
-			a.TenantID, outlets, fd, td, cashier, status, search,
+			a.TenantID, outlets, fd, td, cashier, status, search, owner,
 			hasCursor, cursorAt, cursorID, rowLimit)
 		if err != nil {
 			return err

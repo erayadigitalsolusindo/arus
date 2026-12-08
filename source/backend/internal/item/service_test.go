@@ -492,3 +492,37 @@ func TestConcurrentAutoCodesAreUnique(t *testing.T) {
 		t.Errorf("kode unik = %d, want 12", len(seen))
 	}
 }
+
+// Daftar item: filter pemilik (id) dan "none" (milik toko); nama pemilik ikut di baris.
+func TestListOwnerFilter(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	unit := e.master(t, "units", e.a.TenantID, "Pcs", true)
+	owner := uuid.New()
+	if _, err := e.admin.Exec(ctx, `INSERT INTO item_owners (id, tenant_id, name) VALUES ($1, $2, 'Ko Miming')`, owner, e.a.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	own := owner.String()
+	if _, err := e.svc.Create(ctx, e.a, Input{Name: "Titipan", UnitID: unit.String(), OwnerID: &own}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Create(ctx, e.a, Input{Name: "Milik Toko", UnitID: unit.String()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		filter, name, owner string
+		total               int
+	}{{"", "", "", 2}, {own, "Titipan", "Ko Miming", 1}, {"none", "Milik Toko", "", 1}} {
+		rows, total, err := e.svc.List(ctx, e.a, ListParams{OwnerID: c.filter})
+		if err != nil || total != c.total {
+			t.Fatalf("filter %q: total=%d err=%v; mau %d", c.filter, total, err, c.total)
+		}
+		if c.name != "" && (rows[0].Name != c.name || rows[0].Owner != c.owner) {
+			t.Errorf("filter %q: baris %+v", c.filter, rows[0])
+		}
+	}
+	var fe FieldErrors
+	if _, _, err := e.svc.List(ctx, e.a, ListParams{OwnerID: "bukan-uuid"}); !errors.As(err, &fe) || fe["owner_id"] == "" {
+		t.Errorf("owner_id tak valid: %v", err)
+	}
+}

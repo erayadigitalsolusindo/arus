@@ -52,6 +52,7 @@ type DetailParams struct {
 	From, To   string
 	CashierID  string
 	CategoryID string
+	OwnerID    string // pemilik barang titipan; nota dengan minimal satu baris milik pemilik itu
 	Status     string // "", "completed", "void"
 	Cursor     string // keyset: base64(created_at_unix_micro|id)
 	Limit      int    // default 100, maks 300
@@ -199,6 +200,9 @@ const detailFilterSQL = `
             SELECT 1 FROM sale_lines fl
             JOIN items fi ON fi.tenant_id = fl.tenant_id AND fi.id = fl.item_id
             WHERE fl.tenant_id = s.tenant_id AND fl.sale_id = s.id AND fi.category_id = $7::uuid))
+      AND ($8::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+            SELECT 1 FROM sale_lines ol
+            WHERE ol.tenant_id = s.tenant_id AND ol.sale_id = s.id AND ol.owner_id = $8::uuid))
 `
 
 // detailSalesSQL memilih nota pada rentang tanggal dengan paginasi keyset.
@@ -227,12 +231,12 @@ FROM (
     WHERE s.tenant_id = $1 AND s.outlet_id = ol.id
       AND s.created_at >= ol.lo AND s.created_at < ol.hi
 ` + detailFilterSQL + `
-      AND ($8::bool = false OR (s.created_at, s.id) < ($9::timestamptz, $10::uuid))
+      AND ($9::bool = false OR (s.created_at, s.id) < ($10::timestamptz, $11::uuid))
     ORDER BY s.created_at DESC, s.id DESC
-    LIMIT $11
+    LIMIT $12
   ) l
   ORDER BY l.created_at DESC, l.id DESC
-  LIMIT $11
+  LIMIT $12
 ) s
 JOIN ol ON ol.id = s.outlet_id
 LEFT JOIN users u ON u.tenant_id = $1 AND u.id = s.cashier_id
@@ -272,6 +276,7 @@ LEFT JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
 LEFT JOIN categories c ON c.tenant_id = i.tenant_id AND c.id = i.category_id
 WHERE l.tenant_id = $1 AND l.sale_id = ANY($2::uuid[])
   AND ($3::uuid = '00000000-0000-0000-0000-000000000000' OR i.category_id = $3::uuid)
+  AND ($4::uuid = '00000000-0000-0000-0000-000000000000' OR l.owner_id = $4::uuid)
 ORDER BY l.sale_id, l.position
 `
 
@@ -370,6 +375,14 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, p DetailParams) (De
 			}
 			category = id
 		}
+		owner := uuid.Nil
+		if p.OwnerID != "" {
+			id, err := uuid.Parse(p.OwnerID)
+			if err != nil || id == uuid.Nil {
+				return FieldErrors{"owner_id": "INVALID"}
+			}
+			owner = id
+		}
 		hasCursor := p.Cursor != "" && !p.ForExport
 		var cursorAt time.Time
 		cursorID := uuid.Nil
@@ -446,7 +459,7 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, p DetailParams) (De
 		var sc, vc int
 		var sumSub, sumDisc, sumTaxStore, sumTaxGov, sumTotal, sumPaid, sumRecv decimal.Decimal
 		if err := tx.QueryRow(ctx, detailSummarySQL,
-			a.TenantID, outlets, fd, td, cashier, status, category).
+			a.TenantID, outlets, fd, td, cashier, status, category, owner).
 			Scan(&sc, &vc, &sumSub, &sumDisc, &sumTaxStore, &sumTaxGov, &sumTotal, &sumPaid, &sumRecv); err != nil {
 			return err
 		}
@@ -462,7 +475,7 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, p DetailParams) (De
 
 		// ── Halaman nota ────────────────────────────────────────────────────
 		rows, err := tx.Query(ctx, detailSalesSQL,
-			a.TenantID, outlets, fd, td, cashier, status, category,
+			a.TenantID, outlets, fd, td, cashier, status, category, owner,
 			hasCursor, cursorAt, cursorID, rowLimit)
 		if err != nil {
 			return err
@@ -524,7 +537,7 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, p DetailParams) (De
 				ids[i] = id
 			}
 
-			lrows, err := tx.Query(ctx, detailLinesSQL, a.TenantID, ids, category)
+			lrows, err := tx.Query(ctx, detailLinesSQL, a.TenantID, ids, category, owner)
 			if err != nil {
 				return err
 			}

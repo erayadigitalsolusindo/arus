@@ -31,6 +31,8 @@
   let cashierLabel = $state('');
   let categoryId = $state('');
   let categoryLabel = $state('');
+  let ownerId = $state('');
+  let ownerLabel = $state('');
   let status = $state('');
 
   let loading = $state(true);
@@ -76,6 +78,7 @@
     outlet_id: outletId || undefined,
     cashier_id: cashierId || undefined,
     category_id: categoryId || undefined,
+    owner_id: ownerId || undefined,
     status: status || undefined,
     all_outlets: outletId === ''
   });
@@ -171,6 +174,7 @@
     void outletId;
     void cashierId;
     void categoryId;
+    void ownerId;
     void status;
     return later(() => void load(), 300);
   });
@@ -187,6 +191,15 @@
     if (!q) return all;
     const lower = q.toLowerCase();
     return all.filter((c) => c.name.toLowerCase().includes(lower));
+  };
+
+  const searchOwners = async (q: string): Promise<Option[]> => {
+    try {
+      const owners = await lookup('item-owners').search(q, 50);
+      return [{ id: '', name: t('reports.filterAllOwners') }, ...owners.map((o) => ({ id: o.id, name: o.name }))];
+    } catch {
+      return [{ id: '', name: t('reports.filterAllOwners') }];
+    }
   };
 
   const searchCategories = async (q: string): Promise<Option[]> => {
@@ -247,6 +260,10 @@
       <div>
         <span class="text-[11.5px] font-semibold uppercase tracking-wide mb-1.5 block text-[var(--text-tertiary)]">{t(`${D}.category`)}</span>
         <Combobox bind:value={categoryId} bind:label={categoryLabel} search={searchCategories} placeholder={t(`${D}.category`)} />
+      </div>
+      <div>
+        <span class="text-[11.5px] font-semibold uppercase tracking-wide mb-1.5 block text-[var(--text-tertiary)]">{t('reports.filterOwner')}</span>
+        <Combobox bind:value={ownerId} bind:label={ownerLabel} search={searchOwners} placeholder={t('reports.filterOwner')} />
       </div>
       <div>
         <span class="text-[11.5px] font-semibold uppercase tracking-wide mb-1.5 block text-[var(--text-tertiary)]">{t(`${D}.status`)}</span>

@@ -29,6 +29,8 @@
   let cashierLabel = $state('');
   let categoryId = $state('');
   let categoryLabel = $state('');
+  let ownerId = $state('');
+  let ownerLabel = $state('');
   let sort = $state('total');
   let limit = $state('100');
   let q = $state('');
@@ -73,6 +75,7 @@
     outlet_id: outletId || undefined,
     cashier_id: cashierId || undefined,
     category_id: categoryId || undefined,
+    owner_id: ownerId || undefined,
     q: q.trim() || undefined,
     sort,
     limit: Number(limit),
@@ -131,6 +134,7 @@
     void outletId;
     void cashierId;
     void categoryId;
+    void ownerId;
     void sort;
     void limit;
     void q;
@@ -150,6 +154,14 @@
     const lower = term.toLowerCase();
     return all.filter((c) => c.name.toLowerCase().includes(lower));
   };
+  const searchOwners = async (term: string): Promise<Option[]> => {
+    try {
+      const owners = await lookup('item-owners').search(term, 50);
+      return [{ id: '', name: t('reports.filterAllOwners') }, ...owners.map((o) => ({ id: o.id, name: o.name }))];
+    } catch {
+      return [{ id: '', name: t('reports.filterAllOwners') }];
+    }
+  };
   const searchCategories = async (term: string): Promise<Option[]> => {
     try {
       const cats = await lookup('categories').search(term, 50);
@@ -164,6 +176,7 @@
     outletLabel = o?.name ?? (outletId === '' ? t(`${S}.allOutlets`) : '');
     cashierLabel = cashiers.find((c) => c.id === cashierId)?.name ?? (cashierId === '' ? t(`${S}.allCashiers`) : '');
     if (categoryId === '') categoryLabel = t(`${S}.allCategories`);
+    if (ownerId === '') ownerLabel = t('reports.filterAllOwners');
   });
 
   const summary = $derived(result?.summary ?? null);
@@ -208,6 +221,10 @@
       <div>
         <span class={lbl}>{t(`${S}.category`)}</span>
         <Combobox bind:value={categoryId} bind:label={categoryLabel} search={searchCategories} placeholder={t(`${S}.category`)} />
+      </div>
+      <div>
+        <span class={lbl}>{t('reports.filterOwner')}</span>
+        <Combobox bind:value={ownerId} bind:label={ownerLabel} search={searchOwners} placeholder={t('reports.filterOwner')} />
       </div>
       <div>
         <span class={lbl}>{t(`${D}.sortLabel`)}</span>

@@ -47,6 +47,7 @@ type ItemParams struct {
 	From, To   string
 	CashierID  string
 	CategoryID string
+	OwnerID    string // pemilik barang titipan: hanya baris penjualan milik pemilik itu
 	Search     string // potongan nama/kode/barcode barang
 	Sort       string // "total" (default), "qty", "name"
 	Limit      int
@@ -103,7 +104,7 @@ var itemSortSQL = map[string]string{
 var itemSortLabel = map[string]string{"total": "Total Penjualan", "qty": "Qty Terjual", "name": "Nama Barang"}
 
 // itemAggCTE ($1 tenant, $2 outlet[], $3 from, $4 to, $5 cashier, $7 cari?,
-// $8 pola ILIKE cari): agregat per barang, dihitung sekali. Nota dibaca lewat
+// $8 pola ILIKE cari, $10 pemilik barang titipan: hanya baris milik pemilik itu): agregat per barang, dihitung sekali. Nota dibaca lewat
 // LATERAL per outlet agar batas waktu per outlet (ol.lo/ol.hi) dipakai sebagai
 // kondisi indeks sales_outlet_time_idx (bukan Join Filter setelah seq scan).
 const itemAggCTE = invoiceOutletsCTE + `,
@@ -125,6 +126,7 @@ a AS (
     OFFSET 0 -- pagar: cegah planner meratakan LATERAL menjadi hash join + filter
   ) s
   JOIN sale_lines sl ON sl.tenant_id = $1 AND sl.sale_id = s.id
+    AND ($10::uuid = '00000000-0000-0000-0000-000000000000' OR sl.owner_id = $10::uuid)
   GROUP BY sl.item_id
 )
 `
@@ -250,6 +252,15 @@ func (s *Service) Items(ctx context.Context, a authz.Actor, p ItemParams) (ItemR
 			category = id
 		}
 
+		owner := uuid.Nil
+		if p.OwnerID != "" {
+			id, err := uuid.Parse(p.OwnerID)
+			if err != nil || id == uuid.Nil {
+				return FieldErrors{"owner_id": "INVALID"}
+			}
+			owner = id
+		}
+
 		limit := p.Limit
 		if limit <= 0 {
 			limit = defaultItemLimit
@@ -325,7 +336,7 @@ func (s *Service) Items(ctx context.Context, a authz.Actor, p ItemParams) (ItemR
 			querySQL = itemJoinFirstSQL(order)
 		}
 		rows, err := tx.Query(ctx, querySQL,
-			a.TenantID, outlets, fd, td, cashier, category, hasSearch, pats, limit)
+			a.TenantID, outlets, fd, td, cashier, category, hasSearch, pats, limit, owner)
 		if err != nil {
 			return err
 		}

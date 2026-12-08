@@ -11,6 +11,8 @@ export default {
   filterCashier: 'Kasir',
   filterAllCashiers: 'Semua Kasir',
   filterCategory: 'Kategori',
+  filterOwner: 'Pemilik barang',
+  filterAllOwners: 'Semua pemilik',
   filterAllCategories: 'Semua Kategori',
   filterPaymentMethod: 'Metode Bayar',
   filterAllPaymentMethods: 'Semua Metode',

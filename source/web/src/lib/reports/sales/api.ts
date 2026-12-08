@@ -45,6 +45,7 @@ export async function salesByDate(params: {
 	outlet_id?: string;
 	cashier_id?: string;
 	category_id?: string;
+	owner_id?: string;
 	payment_method_id?: string;
 	all_outlets?: boolean;
 	hide_empty?: boolean;
@@ -55,6 +56,7 @@ export async function salesByDate(params: {
 	if (params.outlet_id) qs.set('outlet_id', params.outlet_id);
 	if (params.cashier_id) qs.set('cashier_id', params.cashier_id);
 	if (params.category_id) qs.set('category_id', params.category_id);
+	if (params.owner_id) qs.set('owner_id', params.owner_id);
 	if (params.payment_method_id) qs.set('payment_method_id', params.payment_method_id);
 	if (params.all_outlets) qs.set('all_outlets', 'true');
 	if (params.hide_empty) qs.set('hide_empty', 'true');
@@ -152,6 +154,7 @@ export type SalesDetailParams = {
 	outlet_id?: string;
 	cashier_id?: string;
 	category_id?: string;
+	owner_id?: string;
 	status?: string;
 	all_outlets?: boolean;
 	cursor?: string;
@@ -178,6 +181,7 @@ function detailQuery(params: SalesDetailParams): URLSearchParams {
 	if (params.outlet_id) qs.set('outlet_id', params.outlet_id);
 	if (params.cashier_id) qs.set('cashier_id', params.cashier_id);
 	if (params.category_id) qs.set('category_id', params.category_id);
+	if (params.owner_id) qs.set('owner_id', params.owner_id);
 	if (params.status) qs.set('status', params.status);
 	if (params.all_outlets) qs.set('all_outlets', 'true');
 	if (params.cursor) qs.set('cursor', params.cursor);
@@ -224,6 +228,7 @@ export type SalesInvoicesParams = {
 	to: string;
 	outlet_id?: string;
 	cashier_id?: string;
+	owner_id?: string;
 	status?: string;
 	q?: string;
 	all_outlets?: boolean;
@@ -237,6 +242,7 @@ function invoicesQuery(params: SalesInvoicesParams): URLSearchParams {
 	qs.set('to', params.to);
 	if (params.outlet_id) qs.set('outlet_id', params.outlet_id);
 	if (params.cashier_id) qs.set('cashier_id', params.cashier_id);
+	if (params.owner_id) qs.set('owner_id', params.owner_id);
 	if (params.status) qs.set('status', params.status);
 	if (params.q) qs.set('q', params.q);
 	if (params.all_outlets) qs.set('all_outlets', 'true');
@@ -285,6 +291,7 @@ export type SalesItemsParams = {
 	outlet_id?: string;
 	cashier_id?: string;
 	category_id?: string;
+	owner_id?: string;
 	q?: string;
 	sort?: string;
 	all_outlets?: boolean;
@@ -298,6 +305,7 @@ function itemsQuery(params: SalesItemsParams): URLSearchParams {
 	if (params.outlet_id) qs.set('outlet_id', params.outlet_id);
 	if (params.cashier_id) qs.set('cashier_id', params.cashier_id);
 	if (params.category_id) qs.set('category_id', params.category_id);
+	if (params.owner_id) qs.set('owner_id', params.owner_id);
 	if (params.q) qs.set('q', params.q);
 	if (params.sort) qs.set('sort', params.sort);
 	if (params.all_outlets) qs.set('all_outlets', 'true');
@@ -463,6 +471,7 @@ export type SalesCustomersParams = {
 	to: string;
 	outlet_id?: string;
 	cashier_id?: string;
+	owner_id?: string;
 	q?: string;
 	sort?: string;
 	all_outlets?: boolean;
@@ -475,6 +484,7 @@ function customersQuery(params: SalesCustomersParams): URLSearchParams {
 	qs.set('to', params.to);
 	if (params.outlet_id) qs.set('outlet_id', params.outlet_id);
 	if (params.cashier_id) qs.set('cashier_id', params.cashier_id);
+	if (params.owner_id) qs.set('owner_id', params.owner_id);
 	if (params.q) qs.set('q', params.q);
 	if (params.sort) qs.set('sort', params.sort);
 	if (params.all_outlets) qs.set('all_outlets', 'true');
@@ -522,6 +532,7 @@ export type CustomerInvoicesParams = {
 	member_id?: string; // kosong = semua pelanggan (hanya untuk ekspor)
 	outlet_id?: string;
 	cashier_id?: string;
+	owner_id?: string;
 	q?: string;
 	sort?: string;
 	with_items?: boolean;
@@ -537,6 +548,7 @@ function customerInvoicesQuery(params: CustomerInvoicesParams): URLSearchParams 
 	if (params.member_id) qs.set('member_id', params.member_id);
 	if (params.outlet_id) qs.set('outlet_id', params.outlet_id);
 	if (params.cashier_id) qs.set('cashier_id', params.cashier_id);
+	if (params.owner_id) qs.set('owner_id', params.owner_id);
 	if (params.q) qs.set('q', params.q);
 	if (params.sort) qs.set('sort', params.sort);
 	if (params.with_items) qs.set('with_items', 'true');

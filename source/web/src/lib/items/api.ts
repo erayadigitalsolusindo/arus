@@ -69,6 +69,8 @@ export type Row = {
   unit: string;
   category: string;
   brand: string;
+  /** Nama pemilik barang titipan; kosong = milik toko. */
+  owner: string;
   price: string;
   /** Hanya mode semua cabang: price = termurah, price_max = termahal. */
   price_max?: string;
@@ -128,13 +130,14 @@ export type BarcodeMatch = {
   price: string;
 };
 
-export type ListQuery = { q?: string; active?: boolean; category_id?: string; allOutlets?: boolean; limit?: number; offset?: number };
+export type ListQuery = { q?: string; active?: boolean; category_id?: string; /** uuid pemilik, atau 'none' = milik toko. */ owner_id?: string; allOutlets?: boolean; limit?: number; offset?: number };
 
 function qs(p: ListQuery): string {
   const s = new URLSearchParams();
   if (p.q) s.set('q', p.q);
   if (p.active !== undefined) s.set('active', String(p.active));
   if (p.category_id) s.set('category_id', p.category_id);
+  if (p.owner_id) s.set('owner_id', p.owner_id);
   if (p.allOutlets) s.set('outlet', 'all');
   if (p.limit) s.set('limit', String(p.limit));
   if (p.offset) s.set('offset', String(p.offset));

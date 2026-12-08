@@ -172,6 +172,7 @@ type CustomerParams struct {
 	OutletID   string
 	From, To   string
 	CashierID  string
+	OwnerID    string // pemilik barang titipan: hanya faktur dengan minimal satu baris milik pemilik itu
 	Search     string // nama / kode / telepon pelanggan
 	Sort       string // "total" (default), "count", "name", "last"
 	Limit      int
@@ -231,7 +232,7 @@ var customerSortLabel = map[string]string{
 }
 
 // customerAggSQL ($1 tenant, $2 outlet[], $3 from, $4 to, $5 kasir, $6 cari?,
-// $7 pola ILIKE, $8 limit): agregat per member dihitung sekali; master member
+// $7 pola ILIKE, $8 limit, $9 pemilik barang titipan): agregat per member dihitung sekali; master member
 // di-join setelahnya. Nota dibaca lewat LATERAL per outlet agar batas waktu
 // per outlet dipakai sebagai kondisi indeks.
 func customerAggSQL(order string) string {
@@ -251,6 +252,9 @@ a AS (
       AND s.created_at >= ol.lo AND s.created_at < ol.hi
       AND s.status = 'completed' AND s.member_id IS NOT NULL
       AND ($5::uuid = '00000000-0000-0000-0000-000000000000' OR s.cashier_id = $5::uuid)
+      AND ($9::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+            SELECT 1 FROM sale_lines fl
+            WHERE fl.tenant_id = $1 AND fl.sale_id = s.id AND fl.owner_id = $9::uuid))
     OFFSET 0 -- pagar: cegah planner meratakan LATERAL menjadi hash join + filter
   ) s
   GROUP BY s.member_id
@@ -293,6 +297,10 @@ func (s *Service) Customers(ctx context.Context, a authz.Actor, p CustomerParams
 		if err != nil {
 			return err
 		}
+		owner, err := parseOwner(p.OwnerID)
+		if err != nil {
+			return err
+		}
 		limit := p.Limit
 		if limit <= 0 {
 			limit = defaultCustomerLimit
@@ -311,7 +319,7 @@ func (s *Service) Customers(ctx context.Context, a authz.Actor, p CustomerParams
 		result.SortLabel = customerSortLabel[sortKey]
 
 		rows, err := tx.Query(ctx, customerAggSQL(order),
-			a.TenantID, sc.Outlets, sc.From, sc.To, sc.Cashier, hasSearch, pats, limit)
+			a.TenantID, sc.Outlets, sc.From, sc.To, sc.Cashier, hasSearch, pats, limit, owner)
 		if err != nil {
 			return err
 		}
@@ -370,6 +378,7 @@ type CustInvParams struct {
 	OutletID   string
 	From, To   string
 	CashierID  string
+	OwnerID    string // pemilik barang titipan: faktur dengan minimal satu baris milik pemilik itu; baris isi ikut disaring
 	MemberID   string
 	Search     string
 	Sort       string
@@ -421,7 +430,7 @@ type CustInvResult struct {
 // hi) dipakai sebagai kondisi indeks, batas tepat per outlet disaring setelahnya
 // (hanya baris milik member, jadi kecil).
 // $1 tenant, $2 outlet[], $3 from, $4 to, $5 kasir, $6 member[], $7 cursor?,
-// $8 cursor_at, $9 cursor_id, $10 limit.
+// $8 cursor_at, $9 cursor_id, $10 limit, $11 pemilik barang titipan.
 const custInvSalesSQL = invoiceOutletsCTE + `,
 bnd AS (SELECT min(lo) AS lo, max(hi) AS hi FROM ol)
 SELECT s.id, s.member_id, s.doc_no, s.created_at,
@@ -437,6 +446,9 @@ WHERE s.tenant_id = $1 AND s.member_id = ANY($6::uuid[])
   AND s.created_at >= ol.lo AND s.created_at < ol.hi
   AND s.status = 'completed'
   AND ($5::uuid = '00000000-0000-0000-0000-000000000000' OR s.cashier_id = $5::uuid)
+  AND ($11::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+        SELECT 1 FROM sale_lines fl
+        WHERE fl.tenant_id = s.tenant_id AND fl.sale_id = s.id AND fl.owner_id = $11::uuid))
   AND ($7::bool = false OR (s.created_at, s.id) < ($8::timestamptz, $9::uuid))
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT $10
@@ -455,6 +467,10 @@ func (s *Service) CustomerInvoices(ctx context.Context, a authz.Actor, p CustInv
 		result.CashierName = sc.CashierName
 		result.WithItems = p.WithItems
 		result.Customers = []CustInvCustomer{}
+		owner, err := parseOwner(p.OwnerID)
+		if err != nil {
+			return err
+		}
 
 		// ── Daftar pelanggan ───────────────────────────────────────────────
 		var custs []CustInvCustomer
@@ -499,7 +515,7 @@ func (s *Service) CustomerInvoices(ctx context.Context, a authz.Actor, p CustInv
 			}
 			cr, err := s.Customers(ctx, a, CustomerParams{
 				AllOutlets: p.AllOutlets, OutletID: p.OutletID, From: p.From, To: p.To,
-				CashierID: p.CashierID, Search: p.Search, Sort: p.Sort,
+				CashierID: p.CashierID, OwnerID: p.OwnerID, Search: p.Search, Sort: p.Sort,
 				ForExport: true, ExportMax: maxCustInvExportCustomers,
 			})
 			if err != nil {
@@ -525,7 +541,7 @@ func (s *Service) CustomerInvoices(ctx context.Context, a authz.Actor, p CustInv
 
 		// ── Faktur ─────────────────────────────────────────────────────────
 		rows, err := tx.Query(ctx, custInvSalesSQL, a.TenantID, sc.Outlets, sc.From, sc.To, sc.Cashier,
-			mids, hasCursor, cursorAt, cursorID, saleLimit)
+			mids, hasCursor, cursorAt, cursorID, saleLimit, owner)
 		if err != nil {
 			return err
 		}
@@ -573,7 +589,7 @@ func (s *Service) CustomerInvoices(ctx context.Context, a authz.Actor, p CustInv
 				saleIdx[ls[i].ID] = i
 				ls[i].Lines = []DetailLine{}
 			}
-			lrows, err := tx.Query(ctx, detailLinesSQL, a.TenantID, ids, uuid.Nil)
+			lrows, err := tx.Query(ctx, detailLinesSQL, a.TenantID, ids, uuid.Nil, owner)
 			if err != nil {
 				return err
 			}

@@ -5,7 +5,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { items as api, type Row } from '#lib/items/api.ts';
-  import { lookup } from '#lib/catalog/api.ts';
+  import { lookup, itemOwners } from '#lib/catalog/api.ts';
   import { can, session } from '#lib/auth/session.svelte.ts';
   import { outletScope, supportAllOutlets } from '#lib/outlets/store.svelte.ts';
   import { t, formatCurrency, formatNumber } from '#lib/i18n/index.ts';
@@ -27,6 +27,8 @@
   let filter = $state<'all' | 'active' | 'inactive'>('all');
   let categoryId = $state('');
   let categoryLabel = $state('');
+  let ownerId = $state(''); // '' = semua, 'none' = milik toko, selain itu id pemilik
+  let ownerOptions = $state<{ value: string; label: string }[]>([]);
   let busyId = $state<string | null>(null);
 
   // Mode "Semua Cabang": stok dijumlahkan, harga jadi rentang, baris bisa dibuka untuk rincian per cabang.
@@ -87,6 +89,7 @@
         q: q.trim(),
         active: filter === 'all' ? undefined : filter === 'active',
         category_id: categoryId || undefined,
+        owner_id: ownerId || undefined,
         allOutlets: allMode,
         limit: PAGE,
         offset
@@ -106,6 +109,7 @@
     void q;
     void filter;
     void categoryId;
+    void ownerId;
     void allMode;
     void session.outlet?.id; // pindah outlet aktif → muat ulang stok/harga
     return later(() => {
@@ -115,6 +119,8 @@
   });
 
   onMount(() => {
+    // Pemilik barang untuk filter; peran tanpa izin melihat pemilik cukup memakai pilihan bawaan.
+    itemOwners.list({ limit: 200 }).then((res) => (ownerOptions = res.data.map((o) => ({ value: o.id, label: o.name })))).catch(() => {});
     // Pemberitahuan dari halaman form (?notice=saved|created), lalu bersihkan URL.
     const n = page.url.searchParams.get('notice');
     if (n === 'saved' || n === 'created') {
@@ -192,6 +198,7 @@
       <div class="w-56">
         <Combobox bind:value={categoryId} bind:label={categoryLabel} search={searchCategories} placeholder={t('items.filter.allCategories')} />
       </div>
+      <Select class="!w-auto min-w-48" ariaLabel={t('items.col.owner')} bind:value={ownerId} options={[{ value: '', label: t('items.filter.allOwners') }, { value: 'none', label: t('items.filter.storeOwned') }, ...ownerOptions]} />
     </div>
 
     {#snippet head()}
@@ -246,6 +253,7 @@
                   <div class="min-w-0">
                     <a href="/items/{r.id}" class="font-semibold hover:underline">{r.name}</a>{#if r.origin}<span class="badge-soft badge-info ms-1.5 align-middle">{r.origin}</span>{/if}
                     {#if r.barcode}<div class="font-mono text-[11px] text-[var(--text-tertiary)]">{r.barcode}</div>{/if}
+                    {#if r.owner}<div class="text-[11px] text-[var(--text-tertiary)]">{t('items.col.owner')}: {r.owner}</div>{/if}
                   </div>
                 </div>
               </td>
@@ -306,7 +314,7 @@
               </tr>
             {/if}
           {:else}
-            <tr><td colspan={colCount} class="p-6 text-center text-[var(--text-tertiary)]">{loading ? '…' : q.trim() || filter !== 'all' || categoryId ? t('items.emptySearch') : t('items.empty')}</td></tr>
+            <tr><td colspan={colCount} class="p-6 text-center text-[var(--text-tertiary)]">{loading ? '…' : q.trim() || filter !== 'all' || categoryId || ownerId ? t('items.emptySearch') : t('items.empty')}</td></tr>
           {/each}
         </tbody>
         {#if rows.length > 8}<tfoot class="border-t border-[var(--border-subtle)]">{@render head()}</tfoot>{/if}

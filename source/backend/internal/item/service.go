@@ -115,6 +115,7 @@ type Row struct {
 	Unit               string `json:"unit"`
 	Category           string `json:"category"`
 	Brand              string `json:"brand"`
+	Owner              string `json:"owner"` // nama pemilik barang titipan; kosong = milik toko
 	Price              string `json:"price"`
 	// PriceMax terisi hanya pada mode semua cabang: Price = termurah, PriceMax = termahal antar cabang (sama bila seragam).
 	PriceMax      string     `json:"price_max,omitempty"`
@@ -188,6 +189,8 @@ type ListParams struct {
 	Q          string
 	Active     *bool
 	CategoryID string
+	// OwnerID = uuid pemilik barang titipan, atau "none" = hanya barang milik toko (tanpa pemilik).
+	OwnerID string
 	// AllOutlets = stok dijumlahkan atas semua outlet yang boleh diakses pemanggil + rincian per cabang (bukan hanya outlet aktif).
 	AllOutlets bool
 	Limit      int
@@ -433,6 +436,13 @@ func (s *Service) List(ctx context.Context, a authz.Actor, p ListParams) ([]Row,
 	if !ok {
 		return nil, 0, FieldErrors{"category_id": sanitize.Invalid}
 	}
+	noOwner := p.OwnerID == "none"
+	var owner uuid.UUID
+	if !noOwner {
+		if owner, ok = optID(p.OwnerID); !ok {
+			return nil, 0, FieldErrors{"owner_id": sanitize.Invalid}
+		}
+	}
 	limit := p.Limit
 	if limit <= 0 {
 		limit = defLimit
@@ -445,7 +455,7 @@ func (s *Service) List(ctx context.Context, a authz.Actor, p ListParams) ([]Row,
 		}
 	}
 	arg := gen.ItemListParams{
-		TenantID: a.TenantID, OutletID: a.OutletID, OutletIds: outletIDs, Q: likeEscape(q), CategoryID: nz(cat),
+		TenantID: a.TenantID, OutletID: a.OutletID, OutletIds: outletIDs, Q: likeEscape(q), CategoryID: nz(cat), OwnerID: nz(owner), NoOwner: noOwner,
 		PageLimit: int32(min(limit, maxLimit)), PageOffset: int32(max(p.Offset, 0)),
 	}
 	if p.Active != nil {
@@ -461,7 +471,7 @@ func (s *Service) List(ctx context.Context, a authz.Actor, p ListParams) ([]Row,
 				price, override = op, true
 			}
 			out = append(out, Row{ID: r.ID, SKU: r.Sku, Barcode: r.Barcode.String, Origin: r.Origin, Name: r.Name, Kind: r.Kind, Active: r.Active,
-				Unit: r.UnitName, Category: r.CategoryName.String, Brand: r.BrandName.String,
+				Unit: r.UnitName, Category: r.CategoryName.String, Brand: r.BrandName.String, Owner: r.OwnerName.String,
 				Price: price.StringFixed(2), PriceOverride: override, MainImageID: uuidPtr(r.MainImageID),
 				AvgCost: r.AvgCost.StringFixed(2), LastCost: r.LastCost.StringFixed(2),
 				Stock: StockQty{Display: r.StockDisplay.String(), Warehouse: r.StockWarehouse.String(), Returns: r.StockReturns.String(),

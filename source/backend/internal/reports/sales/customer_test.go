@@ -110,7 +110,7 @@ func TestCustomerQueriesAgainstDB(t *testing.T) {
 	fd, td := time.Date(2099, 3, 1, 0, 0, 0, 0, time.UTC), time.Date(2099, 3, 31, 0, 0, 0, 0, time.UTC)
 
 	rows, err := tx.Query(ctx, customerAggSQL(customerSortSQL["total"]),
-		tenant, outlets, fd, td, uuid.Nil, false, []string{}, 100)
+		tenant, outlets, fd, td, uuid.Nil, false, []string{}, 100, uuid.Nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestCustomerQueriesAgainstDB(t *testing.T) {
 
 	// Pencarian: hanya "budi".
 	rows, err = tx.Query(ctx, customerAggSQL(customerSortSQL["name"]),
-		tenant, outlets, fd, td, uuid.Nil, true, []string{"%budi%"}, 100)
+		tenant, outlets, fd, td, uuid.Nil, true, []string{"%budi%"}, 100, uuid.Nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestCustomerQueriesAgainstDB(t *testing.T) {
 
 	// Faktur pelanggan A: 2 baris completed, keyset halaman 1 (limit 1) lalu halaman 2.
 	page := func(hasCursor bool, at time.Time, id uuid.UUID) (ids []uuid.UUID, ats []time.Time) {
-		rs, err := tx.Query(ctx, custInvSalesSQL, tenant, outlets, fd, td, uuid.Nil, []uuid.UUID{a}, hasCursor, at, id, 1)
+		rs, err := tx.Query(ctx, custInvSalesSQL, tenant, outlets, fd, td, uuid.Nil, []uuid.UUID{a}, hasCursor, at, id, 1, uuid.Nil)
 		if err != nil {
 			t.Fatal(err)
 		}

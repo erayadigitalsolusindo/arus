@@ -12,6 +12,8 @@ const reports: Messages['reports'] = {
   filterCashier: 'Cashier',
   filterAllCashiers: 'All Cashiers',
   filterCategory: 'Category',
+  filterOwner: 'Goods owner',
+  filterAllOwners: 'All owners',
   filterAllCategories: 'All Categories',
   filterPaymentMethod: 'Payment Method',
   filterAllPaymentMethods: 'All Methods',

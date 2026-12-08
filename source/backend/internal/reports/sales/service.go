@@ -50,6 +50,8 @@ type ByDateParams struct {
 	From, To   string
 	CashierID  string
 	CategoryID string
+	// OwnerID = pemilik barang titipan: nota dihitung bila punya minimal satu baris milik pemilik itu (seperti filter kategori).
+	OwnerID string
 	// MethodID = metode pembayaran; kosong = semua metode. Hanya memfilter
 	// penjualan (pembayaran), bukan retur.
 	MethodID string
@@ -159,6 +161,15 @@ func (s *Service) ByDate(ctx context.Context, a authz.Actor, p ByDateParams) (By
 				category = id
 			}
 		}
+		owner := uuid.Nil
+		if p.OwnerID != "" {
+			id, err := uuid.Parse(p.OwnerID)
+			if err != nil || id == uuid.Nil {
+				fe["owner_id"] = "INVALID"
+			} else {
+				owner = id
+			}
+		}
 		// Filter metode pembayaran: hanya berlaku pada penjualan (ada pembayaran
 		// dengan metode ini); retur tidak terikat metode pembayaran.
 		method := uuid.Nil
@@ -235,10 +246,10 @@ func (s *Service) ByDate(ctx context.Context, a authz.Actor, p ByDateParams) (By
 		// Tanpa filter kategori/metode, baca ringkasan harian (sales_daily_summary), bukan
 		// memindai sales + sale_payments (1 tahun @229 rb nota: 4,6 dtk → ±21 ms, hasil identik).
 		var rows pgx.Rows
-		if category == uuid.Nil && method == uuid.Nil {
+		if category == uuid.Nil && method == uuid.Nil && owner == uuid.Nil {
 			rows, err = tx.Query(ctx, byDateSummarySQL, a.TenantID, outlets, fd, td, cashier)
 		} else {
-			rows, err = tx.Query(ctx, byDateSalesSQL, a.TenantID, outlets, fd, td, cashier, category, method)
+			rows, err = tx.Query(ctx, byDateSalesSQL, a.TenantID, outlets, fd, td, cashier, category, method, owner)
 		}
 		if err != nil {
 			return err
@@ -302,7 +313,7 @@ func (s *Service) ByDate(ctx context.Context, a authz.Actor, p ByDateParams) (By
 
 		// ── 2. Returns per return_date ─────────────────────────────────────
 		rrows, err := tx.Query(ctx, byDateReturnsSQL,
-			a.TenantID, outlets, fd, td, cashier, category)
+			a.TenantID, outlets, fd, td, cashier, category, owner)
 		if err != nil {
 			return err
 		}
@@ -397,6 +408,9 @@ sales_hdr AS (
       AND ($7::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
             SELECT 1 FROM sale_payments fp
             WHERE fp.tenant_id = s.tenant_id AND fp.sale_id = s.id AND fp.method_id = $7))
+      AND ($8::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+            SELECT 1 FROM sale_lines ol
+            WHERE ol.tenant_id = s.tenant_id AND ol.sale_id = s.id AND ol.owner_id = $8))
     GROUP BY (s.created_at AT TIME ZONE o.timezone)::date
 ),
 -- Payment breakdown per date per method. paid netto per method: tunai dikurangi kembalian per nota.
@@ -431,6 +445,9 @@ pay_sub AS (
       AND ($7::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
             SELECT 1 FROM sale_payments fp
             WHERE fp.tenant_id = s.tenant_id AND fp.sale_id = s.id AND fp.method_id = $7))
+      AND ($8::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+            SELECT 1 FROM sale_lines ol
+            WHERE ol.tenant_id = s.tenant_id AND ol.sale_id = s.id AND ol.owner_id = $8))
     GROUP BY (s.created_at AT TIME ZONE o.timezone)::date, s.id, s.change, p.method_id, pm.name, pm.kind
 ),
 pay_hdr AS (
@@ -533,6 +550,9 @@ ret_hdr AS (
             SELECT 1 FROM sale_lines fl
             JOIN items fi ON fi.tenant_id = fl.tenant_id AND fi.id = fl.item_id
             WHERE fl.tenant_id = s.tenant_id AND fl.sale_id = s.id AND fi.category_id = $6))
+      AND ($7::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+            SELECT 1 FROM sale_lines ol
+            WHERE ol.tenant_id = s.tenant_id AND ol.sale_id = s.id AND ol.owner_id = $7))
     GROUP BY (r.created_at AT TIME ZONE o.timezone)::date
 )
 SELECT
@@ -543,3 +563,15 @@ FROM day_range d
 LEFT JOIN ret_hdr r ON r.ret_date = d.day
 ORDER BY d.day
 `
+
+// parseOwner membaca filter pemilik barang titipan: kosong = semua pemilik (uuid.Nil).
+func parseOwner(raw string) (uuid.UUID, error) {
+	if raw == "" {
+		return uuid.Nil, nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil || id == uuid.Nil {
+		return uuid.Nil, FieldErrors{"owner_id": "INVALID"}
+	}
+	return id, nil
+}

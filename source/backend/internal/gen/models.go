@@ -489,6 +489,7 @@ type ItemOwner struct {
 	Active        bool
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	PaidTotal     decimal.Decimal
 }
 
 type ItemUnit struct {
@@ -1259,6 +1260,18 @@ type SalesDailyMethodSummary struct {
 	Fee       decimal.Decimal
 	Surcharge decimal.Decimal
 	SaleCount int32
+}
+
+type SalesDailyOwnerSummary struct {
+	TenantID         uuid.UUID
+	OutletID         uuid.UUID
+	Day              pgtype.Date
+	OwnerID          uuid.UUID
+	Gross            decimal.Decimal
+	Commission       decimal.Decimal
+	Share            decimal.Decimal
+	ReturnShare      decimal.Decimal
+	ReturnCommission decimal.Decimal
 }
 
 type SalesDailySummary struct {

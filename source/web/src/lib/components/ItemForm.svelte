@@ -68,7 +68,6 @@
   let principalId = $state(init?.principal?.id ?? '');
   let principalLabel = $state(init?.principal?.name ?? '');
   let supplierId = $state(init?.supplier?.id ?? '');
-  let supplierLabel = $state(init?.supplier?.name ?? '');
   let ownerId = $state(init?.owner?.id ?? '');
   let ownerLabel = $state(init?.owner?.name ?? '');
 
@@ -110,7 +109,7 @@
   const draftPath = page.url.pathname;
   const collect = () => ({
     sku, barcode, origin, name, weight, minStock, cost, sellPrice, kind, active, allowNegative, belowCost, description,
-    unitId, unitLabel, categoryId, categoryLabel, brandId, brandLabel, principalId, principalLabel, supplierId, supplierLabel, ownerId, ownerLabel,
+    unitId, unitLabel, categoryId, categoryLabel, brandId, brandLabel, principalId, principalLabel, supplierId, ownerId, ownerLabel,
     outletPrices, defaultTiers, outletTierSets, unitRows
   });
   type Draft = ReturnType<typeof collect>;
@@ -121,7 +120,7 @@
       /* svelte-ignore state_referenced_locally */
       ({ sku, barcode, origin, name, weight, minStock, cost, sellPrice, kind, active, allowNegative, belowCost, description } = d);
       /* svelte-ignore state_referenced_locally */
-      ({ unitId, unitLabel, categoryId, categoryLabel, brandId, brandLabel, principalId, principalLabel, supplierId, supplierLabel } = d);
+      ({ unitId, unitLabel, categoryId, categoryLabel, brandId, brandLabel, principalId, principalLabel, supplierId } = d);
       /* svelte-ignore state_referenced_locally */
       ({ outletPrices, defaultTiers, outletTierSets, unitRows } = d);
       ownerId = d.ownerId ?? ''; // draf lama belum menyimpan pemilik
@@ -145,7 +144,6 @@
   const searchCategories = search('categories');
   const searchBrands = search('brands');
   const searchPrincipals = search('principals');
-  const searchSuppliers = search('suppliers');
   const searchOwners = search('item-owners');
 
   const CONTROL = /[\p{Cc}\p{Cf}\p{Co}�]/u;
@@ -540,11 +538,6 @@
           <label for="i-principal" class={labelClass}>{t('items.field.principal')}</label>
           <Combobox id="i-principal" bind:value={principalId} bind:label={principalLabel} search={searchPrincipals} placeholder={t('items.field.principal')} disabled={!canWrite} invalid={!!errors.principal_id} />
           {#if errors.principal_id}<p class={errClass}>{errors.principal_id}</p>{/if}
-        </div>
-        <div>
-          <label for="i-supplier" class={labelClass}>{t('items.field.supplier')}</label>
-          <Combobox id="i-supplier" bind:value={supplierId} bind:label={supplierLabel} search={searchSuppliers} placeholder={t('items.field.supplier')} disabled={!canWrite} invalid={!!errors.supplier_id} />
-          {#if errors.supplier_id}<p class={errClass}>{errors.supplier_id}</p>{/if}
         </div>
         <div>
           <label for="i-owner" class={labelClass}>{t('consignment.field.owner')}</label>

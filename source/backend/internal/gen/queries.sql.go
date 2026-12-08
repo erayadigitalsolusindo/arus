@@ -2950,7 +2950,7 @@ const itemList = `-- name: ItemList :many
 SELECT i.id, i.sku, i.barcode, i.name, i.origin, i.kind, i.active,
        i.sell_price AS default_price, op.sell_price AS outlet_price,
        coalesce(oc.avg_cost, i.avg_cost)::numeric AS avg_cost, coalesce(oc.last_cost, i.last_cost)::numeric AS last_cost,
-       u.name AS unit_name, c.name AS category_name, b.name AS brand_name,
+       u.name AS unit_name, c.name AS category_name, b.name AS brand_name, ow.name AS owner_name,
        mi.id AS main_image_id,
        coalesce(sb.display, 0)::numeric AS stock_display, coalesce(sb.warehouse, 0)::numeric AS stock_warehouse,
        coalesce(sb.returns, 0)::numeric AS stock_returns,
@@ -2960,6 +2960,7 @@ LEFT JOIN item_images mi ON mi.tenant_id = i.tenant_id AND mi.item_id = i.id AND
 JOIN units u ON u.tenant_id = i.tenant_id AND u.id = i.unit_id
 LEFT JOIN categories c ON c.tenant_id = i.tenant_id AND c.id = i.category_id
 LEFT JOIN brands b ON b.tenant_id = i.tenant_id AND b.id = i.brand_id
+LEFT JOIN item_owners ow ON ow.tenant_id = i.tenant_id AND ow.id = i.owner_id
 LEFT JOIN item_outlet_prices op ON op.tenant_id = i.tenant_id AND op.item_id = i.id AND op.outlet_id = $1
 LEFT JOIN item_outlet_costs oc ON oc.tenant_id = i.tenant_id AND oc.item_id = i.id AND oc.outlet_id = $1
 LEFT JOIN LATERAL (
@@ -2973,8 +2974,10 @@ WHERE i.tenant_id = $3
   AND ($4::text = '' OR i.name ILIKE '%' || $4 || '%' OR i.sku ILIKE '%' || $4 || '%' OR coalesce(i.barcode, '') ILIKE '%' || $4 || '%')
   AND ($5::boolean IS NULL OR i.active = $5)
   AND ($6::uuid IS NULL OR i.category_id = $6)
+  AND ($7::uuid IS NULL OR i.owner_id = $7)
+  AND (NOT $8::boolean OR i.owner_id IS NULL)
 ORDER BY lower(i.name), i.id
-LIMIT $8 OFFSET $7
+LIMIT $10 OFFSET $9
 `
 
 type ItemListParams struct {
@@ -2984,6 +2987,8 @@ type ItemListParams struct {
 	Q          string
 	Active     pgtype.Bool
 	CategoryID pgtype.UUID
+	OwnerID    pgtype.UUID
+	NoOwner    bool
 	PageOffset int32
 	PageLimit  int32
 }
@@ -3003,6 +3008,7 @@ type ItemListRow struct {
 	UnitName       string
 	CategoryName   pgtype.Text
 	BrandName      pgtype.Text
+	OwnerName      pgtype.Text
 	MainImageID    pgtype.UUID
 	StockDisplay   decimal.Decimal
 	StockWarehouse decimal.Decimal
@@ -3020,6 +3026,8 @@ func (q *Queries) ItemList(ctx context.Context, arg ItemListParams) ([]ItemListR
 		arg.Q,
 		arg.Active,
 		arg.CategoryID,
+		arg.OwnerID,
+		arg.NoOwner,
 		arg.PageOffset,
 		arg.PageLimit,
 	)
@@ -3045,6 +3053,7 @@ func (q *Queries) ItemList(ctx context.Context, arg ItemListParams) ([]ItemListR
 			&i.UnitName,
 			&i.CategoryName,
 			&i.BrandName,
+			&i.OwnerName,
 			&i.MainImageID,
 			&i.StockDisplay,
 			&i.StockWarehouse,

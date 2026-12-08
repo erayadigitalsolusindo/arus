@@ -13,6 +13,7 @@
   import DateRange from '#lib/components/DateRange.svelte';
   import Select from '#lib/components/Select.svelte';
   import Combobox, { type Option } from '#lib/components/Combobox.svelte';
+  import { lookup } from '#lib/catalog/api.ts';
   import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { accessibleOutlets, refreshOutlets } from '#lib/outlets/store.svelte.ts';
   import { iam } from '#lib/iam/api.ts';
@@ -26,6 +27,8 @@
   let outletLabel = $state('');
   let cashierId = $state('');
   let cashierLabel = $state('');
+  let ownerId = $state('');
+  let ownerLabel = $state('');
   let q = $state('');
   let sort = $state('total');
   let limit = $state('100');
@@ -68,6 +71,7 @@
     to,
     outlet_id: outletId || undefined,
     cashier_id: cashierId || undefined,
+    owner_id: ownerId || undefined,
     q: q.trim() || undefined,
     sort,
     limit: Number(limit),
@@ -123,6 +127,7 @@
   $effect(() => {
     void outletId;
     void cashierId;
+    void ownerId;
     void q;
     void sort;
     void limit;
@@ -134,6 +139,14 @@
     if (!term) return all;
     const lower = term.toLowerCase();
     return all.filter((o) => o.name.toLowerCase().includes(lower));
+  };
+  const searchOwners = async (term: string): Promise<Option[]> => {
+    try {
+      const owners = await lookup('item-owners').search(term, 50);
+      return [{ id: '', name: t('reports.filterAllOwners') }, ...owners.map((o) => ({ id: o.id, name: o.name }))];
+    } catch {
+      return [{ id: '', name: t('reports.filterAllOwners') }];
+    }
   };
   const searchCashiers = async (term: string): Promise<Option[]> => {
     const all = [{ id: '', name: t(`${S}.allCashiers`) }, ...cashiers];
@@ -187,6 +200,10 @@
       <div>
         <span class={lbl}>{t(`${S}.cashier`)}</span>
         <Combobox bind:value={cashierId} bind:label={cashierLabel} search={searchCashiers} placeholder={t(`${S}.cashier`)} />
+      </div>
+      <div>
+        <span class={lbl}>{t('reports.filterOwner')}</span>
+        <Combobox bind:value={ownerId} bind:label={ownerLabel} search={searchOwners} placeholder={t('reports.filterOwner')} />
       </div>
       <div class="md:col-span-2">
         <span class={lbl}>{t(`${D}.customer`)}</span>

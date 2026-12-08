@@ -12,6 +12,8 @@ const reports: Messages['reports'] = {
   filterCashier: 'レジ担当',
   filterAllCashiers: '全レジ担当',
   filterCategory: 'カテゴリー',
+  filterOwner: '商品の所有者',
+  filterAllOwners: 'すべての所有者',
   filterAllCategories: '全カテゴリー',
   filterPaymentMethod: '支払方法',
   filterAllPaymentMethods: '全支払方法',
