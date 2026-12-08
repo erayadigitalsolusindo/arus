@@ -202,8 +202,9 @@ func generateDay(ctx context.Context, tx pgx.Tx, a authz.Actor, src dailySource,
 		return nil, err
 	}
 	var target []normLine
+	var fixed dec
 	if n > 0 {
-		if target, err = b.finish(day); err != nil {
+		if target, fixed, err = b.finish(); err != nil {
 			return nil, err
 		}
 	}
@@ -216,6 +217,9 @@ func generateDay(ctx context.Context, tx pgx.Tx, a authz.Actor, src dailySource,
 		return &GenerateItem{OutletID: outlet, Source: src.key, Date: day.Format(dateLayout), Action: action, JournalID: &id}, nil
 	}
 	narr := fmt.Sprintf("%s %s · %s (%d dokumen)", src.label, day.Format(dateLayout), w.Name, n)
+	if !fixed.IsZero() {
+		narr += " [FIX by AI]"
+	}
 	dayLabel := fmt.Sprintf("%s %s", src.label, day.Format(dateLayout))
 
 	switch {
@@ -438,20 +442,26 @@ func (b *jb) crMethod(accountID pgtype.UUID, name string, amount dec, memo strin
 	}
 }
 
-// finish memeriksa kelengkapan pemetaan dan keseimbangan, lalu mengembalikan baris jurnal.
-func (b *jb) finish(day time.Time) ([]normLine, error) {
-	if len(b.missing.Keys)+len(b.missing.Methods) > 0 {
-		m := b.missing
-		return nil, &m
-	}
+// finish memeriksa kelengkapan pemetaan dan keseimbangan, lalu mengembalikan baris jurnal. Selisih debit-kredit ditutup satu
+// baris ke pendapatan lain bertanda "FIX by AI" (fixed = nilai selisih, 0 bila sudah seimbang) agar draf tetap terbentuk dan bisa ditinjau.
+func (b *jb) finish() (lines []normLine, fixed dec, err error) {
 	var td, tc dec
 	for _, l := range b.lines {
 		td, tc = td.Add(l.debit), tc.Add(l.credit)
 	}
+	var plug uuid.UUID
 	if !td.Equal(tc) {
-		return nil, fmt.Errorf("jurnal otomatis %s tidak seimbang (debit %s, kredit %s): %w", day.Format(dateLayout), td, tc, ErrJournalUnbalanced)
+		plug = b.role(MapOtherIncome)
 	}
-	return b.lines, nil
+	if len(b.missing.Keys)+len(b.missing.Methods) > 0 {
+		m := b.missing
+		return nil, fixed, &m
+	}
+	if !td.Equal(tc) {
+		fixed = td.Sub(tc)
+		b.post(plug, tc.Sub(td), "FIX by AI: selisih Rp "+fixed.Abs().String())
+	}
+	return b.lines, fixed, nil
 }
 
 // ---- Posting massal ----

@@ -3,6 +3,7 @@ package accounting_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -286,5 +287,29 @@ func TestSalesDailyDraftRoundedPayment(t *testing.T) {
 	}
 	if !total.IsZero() {
 		t.Errorf("jurnal tidak seimbang: selisih %s", total)
+	}
+}
+
+// Selisih pembayaran di luar toleransi pembulatan: draf tetap dibuat, seimbang, dan bertanda "FIX by AI".
+func TestSalesDailyDraftFixByAI(t *testing.T) {
+	s := newSalesEnv(t)
+	ctx := context.Background()
+	const day = "2026-03-12"
+	s.sale(t, day+" 10:00+07", "completed", "20250", "0", "0", "202.50", "20452.50", "20452.50", "0", "0", "1", "5000", "",
+		payRow{s.cash, "cash", "Tunai", "15000", "0", "store"})
+	res, err := s.svc.GenerateDrafts(ctx, s.otherOwner, accounting.GenerateInput{From: day, To: day, OutletID: s.outlet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := s.svc.Get(ctx, s.otherOwner, *res.Items[0].JournalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := decimal.Zero
+	for _, v := range net(t, j) {
+		total = total.Add(v)
+	}
+	if !total.IsZero() || !strings.Contains(j.Narration, "FIX by AI") {
+		t.Errorf("selisih %s, narasi %q", total, j.Narration)
 	}
 }
