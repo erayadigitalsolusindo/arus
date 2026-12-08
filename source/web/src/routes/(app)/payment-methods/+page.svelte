@@ -416,7 +416,7 @@
               </td>
               <td class="p-3">{kindLabel(m.kind)}</td>
               <td class="p-3">{#if m.account}<span class="tabular-nums text-[var(--text-secondary)]">{m.account.code}</span> {m.account.name}{:else}<span class="text-[var(--text-tertiary)]">—</span>{/if}</td>
-              <td class="p-3 text-end tabular-nums">{feeText(m)}</td>
+              <td class="p-3 text-end tabular-nums">{feeText(m)}{#if m.fee_locked}<span class="badge-soft badge-info ms-1.5" title={t('catalog.paymentMethods.feeLockedHint')}>{t('catalog.paymentMethods.feeEraPay')}</span>{/if}</td>
               <td class="p-3"><span class="badge-soft {m.active ? 'badge-success' : 'badge-danger'}">{m.active ? t('catalog.active') : t('catalog.inactive')}</span></td>
               <td class="p-3 text-end whitespace-nowrap">
                 <button type="button" class="header-icon-btn !size-8" aria-label={canWrite(m) ? t('catalog.edit') : t('catalog.view')} onclick={() => openMethod(m)}>
