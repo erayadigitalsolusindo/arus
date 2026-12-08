@@ -304,11 +304,14 @@ func (s *Service) applyFees(ctx context.Context, tenant uuid.UUID, f Fees) error
 }
 
 // applyFeesTx = applyFees di dalam transaksi yang sudah berjalan (dipakai juga oleh webhook "merchant.fees_updated").
+// fee_pct/fee_flat yang ditagih ke merchant = MDR bank + markup EraPay (mis. 0.7%+0.3% = 1%); EraPay bisa mengirim
+// keduanya terpisah (mdr_bps/platform_bps), jadi dijumlahkan di sini, bukan hanya memakai komponen MDR saja.
 func applyFeesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Fees) error {
-	pct := decimal.NewFromInt(int64(f.MDRBPS)).Div(decimal.NewFromInt(100))
+	pct := decimal.NewFromInt(int64(f.MDRBPS + f.PlatformBPS)).Div(decimal.NewFromInt(100))
+	flat := decimal.NewFromInt(f.MDRFixed + f.PlatformFixed)
 	_, err := tx.Exec(ctx, `UPDATE payment_methods SET fee_pct = $2, fee_flat = $3, small_tx_limit = $4, small_tx_flat = $5
 		WHERE tenant_id = $1 AND id = (SELECT method_id FROM erapay_methods WHERE tenant_id = $1)`,
-		tenant, pct, decimal.NewFromInt(f.MDRFixed), decimal.NewFromInt(f.MDRFlatUpTo), decimal.NewFromInt(f.MDRFlatFee))
+		tenant, pct, flat, decimal.NewFromInt(f.MDRFlatUpTo), decimal.NewFromInt(f.MDRFlatFee))
 	return err
 }
 
