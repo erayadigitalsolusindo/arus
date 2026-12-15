@@ -24,8 +24,7 @@ export const DOMAIN_META: Record<string, { icon: string; label: MessageKey }> = 
   stock: { icon: 'package', label: 'platform.ai.dStock' },
   debts: { icon: 'hand-coins', label: 'platform.ai.dDebts' },
   purchases: { icon: 'receipt', label: 'platform.ai.dPurchases' },
-  cash: { icon: 'wallet', label: 'platform.ai.dCash' },
-  accounting: { icon: 'landmark', label: 'platform.ai.dAccounting' }
+  cash: { icon: 'wallet', label: 'platform.ai.dCash' }
 };
 
 export const KEYS = ['enabled', 'domains', 'allow_write', 'allow_cost', 'allow_byok', 'allow_custom', 'allow_images', 'allow_history', 'allow_mcp', 'free_enabled', 'free_daily_limit', 'free_model', 'chat_limit', 'max_range_days', 'topic_strict'] as const;

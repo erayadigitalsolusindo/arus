@@ -133,7 +133,7 @@ export default {
     cashExpected: 'Laci tunai seharusnya',
     cashCounted: 'Laci tunai fisik',
     cashDiff: 'Selisih laci tunai',
-    cashHint: 'Modal awal + penjualan tunai ± kas kecil, retur, bayar piutang',
+    cashHint: 'Modal awal + penjualan tunai ± retur, bayar piutang',
     sales: 'Penjualan',
     shiftsLabel: 'Shift',
     openLabel: 'berjalan',

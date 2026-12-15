@@ -27,10 +27,10 @@ export const nav: NavGroup[] = [
     items: [
       { id: 'dashboard', labelKey: 'nav.dashboard', icon: 'layout-dashboard', href: '/dashboard' }, // selalu tampil
       { id: 'live-sales', labelKey: 'nav.liveSales', icon: 'activity', module: 'sales_list', href: '/live-sales' },
-      // Pintu masuk ke mode SIAK (sidebar berganti ke `siakNav`); href-nya diganti Sidebar ke halaman SIAK pertama yang boleh dibuka.
-      { id: 'siak', labelKey: 'nav.siak', icon: 'book-open', anyOf: ['accounts', 'journals', 'general_ledger', 'accounting_periods'], href: '/accounting/accounts' },
       // Asisten AI hanya-baca (Claude, API key milik tenant): menganalisis data usaha dan memberi saran.
-      { id: 'halloarus', labelKey: 'nav.halloarus', icon: 'sparkles', module: 'ai_assistant', href: '/halloarus' }
+      { id: 'halloarus', labelKey: 'nav.halloarus', icon: 'sparkles', module: 'ai_assistant', href: '/halloarus' },
+      // Modul pharmext (paket SIMRS): kotak masuk resep yang didorong dari SIMRS.
+      { id: 'simrs', labelKey: 'nav.simrs', icon: 'stethoscope', children: [{ labelKey: 'nav.simrsResep', module: 'simrs_resep', href: '/simrs/resep' }] }
     ]
   },
   {
@@ -77,7 +77,6 @@ export const nav: NavGroup[] = [
     titleKey: 'nav.group.sales',
     items: [
       { id: 'pos', labelKey: 'nav.pos', icon: 'monitor-smartphone', module: 'sales_orders', href: '/kasir' },
-      { id: 'pettyCash', labelKey: 'nav.pettyCash', icon: 'wallet', module: 'sales_orders', href: '/petty-cash' },
       {
         id: 'salesOrders',
         labelKey: 'nav.salesOrdersReturns',
@@ -228,6 +227,7 @@ export const nav: NavGroup[] = [
       { id: 'outlets', labelKey: 'nav.outlets', icon: 'store', module: 'outlets', href: '/outlets' },
       // Hanya Owner: izin `danger_zone` tidak ada di role mana pun, jadi hanya akses penuh (*) yang melihatnya. Server tetap menegakkan Owner.
       { id: 'dangerZone', labelKey: 'nav.dangerZone', icon: 'triangle-alert', module: 'danger_zone', href: '/danger-zone' },
+      { id: 'ias', labelKey: 'nav.ias', icon: 'book-open-check', module: 'ias', href: '/ias' },
       { id: 'auditLog', labelKey: 'nav.auditLog', icon: 'history', module: 'audit_log', href: '/audit-log' },
       { id: 'storefront', labelKey: 'nav.storefront', icon: 'globe', module: 'storefront', href: '/storefront' },
       { id: 'subscription', labelKey: 'nav.subscription', icon: 'badge-dollar-sign', module: 'subscription', href: '/subscription' }
@@ -264,52 +264,14 @@ export function visibleNav(allowed: (module: string) => boolean, source: NavGrou
   return out;
 }
 
-/** Halaman SIAK berada di bawah awalan ini; di sana sidebar berganti ke `siakNav`. */
-export const SIAK_PREFIX = '/accounting';
-
-/** Menu mode SIAK (akuntansi): tampil menggantikan menu ARUS selama pengguna berada di halaman SIAK. */
-export const siakNav: NavGroup[] = [
-  {
-    titleKey: 'nav.group.siak',
-    items: [
-      {
-        id: 'acc-accounting',
-        labelKey: 'nav.accAccounting',
-        icon: 'calculator',
-        children: [
-          { labelKey: 'nav.accAccounts', module: 'accounts', href: '/accounting/accounts' },
-          { labelKey: 'nav.accMappings', module: 'accounts', href: '/accounting/mappings' },
-          { labelKey: 'nav.accJournals', module: 'journals', href: '/accounting/journals' },
-          { labelKey: 'nav.accCashBank', module: 'general_ledger', href: '/accounting/cash-bank' },
-          { labelKey: 'nav.accPeriods', module: 'accounting_periods', href: '/accounting/periods' }
-        ]
-      },
-      {
-        id: 'acc-reports',
-        labelKey: 'nav.accReports',
-        icon: 'chart-no-axes-combined',
-        children: [
-          { labelKey: 'nav.accLedger', module: 'general_ledger', href: '/accounting/ledger' },
-          { labelKey: 'nav.accGeneralJournal', module: 'general_ledger', href: '/accounting/general-journal' },
-          { labelKey: 'nav.accBankReconciliation', module: 'general_ledger', href: '/accounting/bank-reconciliation' },
-          { labelKey: 'nav.accPettyCashReport', module: 'general_ledger', href: '/accounting/petty-cash' },
-          { labelKey: 'nav.accTrialBalance', module: 'general_ledger', href: '/accounting/trial-balance' },
-          { labelKey: 'nav.accBalanceSheet', module: 'general_ledger', href: '/accounting/balance-sheet' },
-          { labelKey: 'nav.accIncomeStatement', module: 'general_ledger', href: '/accounting/income-statement' }
-        ]
-      }
-    ]
-  }
-];
-
-/** Modul pada halaman `path` (kecocokan href terpanjang di menu ARUS dan SIAK); undefined bila halaman tak terikat modul. */
+/** Modul pada halaman `path` (kecocokan href terpanjang di menu); undefined bila halaman tak terikat modul. */
 export function moduleForPath(path: string): { module: string; labelKey: MessageKey } | undefined {
   let best: { module: string; labelKey: MessageKey; len: number } | undefined;
   const consider = (href: string | undefined, module: string | undefined, labelKey: MessageKey) => {
     if (!href || !module || href === '#') return;
     if ((path === href || path.startsWith(href + '/')) && (!best || href.length > best.len)) best = { module, labelKey, len: href.length };
   };
-  for (const g of [...nav, ...siakNav]) {
+  for (const g of nav) {
     for (const i of g.items) {
       consider(i.href, i.module, i.labelKey);
       for (const c of i.children ?? []) consider(c.href, c.module, c.labelKey);

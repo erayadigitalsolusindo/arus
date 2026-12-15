@@ -24,6 +24,7 @@ const (
 	ActionUserUpdate        = "user.update"
 	ActionUserPasswordReset = "user.password_reset"
 	ActionUserEmailVerify   = "user.email_verify"
+	ActionUserSSOLink       = "user.sso_link" // akun lokal ditautkan ke akun SSO Eraya
 	ActionRoleCreate        = "role.create"
 	ActionRoleUpdate        = "role.update"
 	ActionRoleDelete        = "role.delete"
@@ -87,6 +88,16 @@ const (
 	ActionItemOwnerUpdate   = "item_owner.update"
 	ActionItemOwnerActive   = "item_owner.active"
 	ActionItemOwnerPayout   = "item_owner.payout"
+)
+
+// Jurnal harian ke IAS (aplikasi akuntansi terpisah).
+const (
+	EntityIAS = "ias"
+
+	ActionIASConnect    = "ias.connect"
+	ActionIASDisconnect = "ias.disconnect"
+	ActionIASMap        = "ias.map"
+	ActionIASSync       = "ias.sync"
 )
 
 // Daftar item (Fase 3.2). `item.price` mencatat perubahan harga jual (default/cabang) terpisah dari `item.update`.
@@ -169,11 +180,6 @@ const (
 	EntityShift      = "shift"
 	ActionShiftOpen  = "shift.open"
 	ActionShiftClose = "shift.close"
-
-	// Kas kecil kasir (uang keluar/masuk laci di luar penjualan).
-	EntityCashMovement       = "cash_movement"
-	ActionCashMovementCreate = "cash_movement.create"
-	ActionCashMovementVoid   = "cash_movement.void"
 )
 
 // Hutang pemasok (pembelian kredit).
@@ -259,32 +265,6 @@ const (
 
 	ActionPurchaseReturnCreate = "purchase_return.create"
 	ActionPurchaseReturnVoid   = "purchase_return.void"
-)
-
-// Akuntansi SIAK (COA, periode, jurnal).
-const (
-	EntityAccount            = "account"
-	EntityAccountingPeriod   = "accounting_period"
-	EntityJournal            = "journal"
-	EntityBankReconciliation = "bank_reconciliation"
-
-	ActionAccountCreate    = "account.create"
-	ActionAccountUpdate    = "account.update"
-	ActionAccountDelete    = "account.delete"
-	ActionAccountSeed      = "account.seed" // template COA retail
-	ActionAccountMapUpdate = "account.mapping_update"
-
-	ActionPeriodClose  = "accounting_period.close"
-	ActionPeriodReopen = "accounting_period.reopen"
-
-	ActionJournalSave                = "journal.save" // buat/ubah draf
-	ActionJournalDelete              = "journal.delete"
-	ActionJournalPost                = "journal.post"
-	ActionJournalReverse             = "journal.reverse"
-	ActionJournalAutoGenerate        = "journal.auto_generate" // draf jurnal otomatis (penjualan harian, dst.)
-	ActionBankReconciliationStart    = "bank_reconciliation.start"
-	ActionBankReconciliationUpdate   = "bank_reconciliation.update"
-	ActionBankReconciliationComplete = "bank_reconciliation.complete"
 )
 
 // Asisten AI (HalloArus): hanya pengaturan (API key/model) dan pemakaian; asisten sendiri tidak menulis data bisnis.

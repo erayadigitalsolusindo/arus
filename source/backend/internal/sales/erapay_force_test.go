@@ -112,6 +112,7 @@ func TestEraPayForceSave(t *testing.T) {
 	}
 
 	// (f) Force-save kedua; EraPay menyatakan tidak lunas → nota otomatis VOID + stok kembali + audit.
+	fake.set("pending") // (e) meninggalkan status "succeeded"; force-save hanya berflag bila charge belum terkonfirmasi lunas
 	c2, err := era.CreateCharge(ctx, actor, "pos-force-0002", decimal.NewFromInt(2000))
 	if err != nil {
 		t.Fatal(err)

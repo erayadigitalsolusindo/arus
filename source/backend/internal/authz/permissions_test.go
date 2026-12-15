@@ -118,18 +118,18 @@ func TestPlanLockedModules(t *testing.T) {
 	if locked["items"] || locked["subscription"] {
 		t.Fatalf("items (dalam paket) dan subscription (selalu terbuka) tidak boleh terkunci: %v", locked)
 	}
-	if !locked["journals"] || !locked["users"] {
+	if !locked["suppliers"] || !locked["users"] {
 		t.Fatal("modul di luar paket harus terkunci")
 	}
 
 	// Owner (`*`) pun tidak menembus kunci paket; modul lain tetap lolos.
 	owner := Permissions{All: true, Locked: locked}
-	if owner.Has("journals", ActView) || !owner.Has("items", ActDelete) || !owner.Has("subscription", ActView) {
+	if owner.Has("suppliers", ActView) || !owner.Has("items", ActDelete) || !owner.Has("subscription", ActView) {
 		t.Fatal("Owner: modul terkunci harus ditolak, modul paket dan subscription tetap boleh")
 	}
 	// Role biasa: izin role ∩ modul paket.
-	role := Permissions{Grants: map[string][]string{"items": {ActView}, "journals": {ActView}}, Locked: locked}
-	if !role.Has("items", ActView) || role.Has("journals", ActView) {
+	role := Permissions{Grants: map[string][]string{"items": {ActView}, "suppliers": {ActView}}, Locked: locked}
+	if !role.Has("items", ActView) || role.Has("suppliers", ActView) {
 		t.Fatal("role: izin harus dipotong oleh paket")
 	}
 
@@ -139,13 +139,13 @@ func TestPlanLockedModules(t *testing.T) {
 	}
 	var out map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &out)
-	if _, ok := out["journals"]; ok {
+	if _, ok := out["suppliers"]; ok {
 		t.Error("modul terkunci tidak boleh muncul sebagai izin di JSON klien")
 	}
 	var lockedIDs []string
 	_ = json.Unmarshal(out["_locked"], &lockedIDs)
-	if !slices.Equal(lockedIDs, []string{"journals"}) {
-		t.Errorf("_locked = %v, want [journals] (hanya modul terkunci yang role-nya mengizinkan)", lockedIDs)
+	if !slices.Equal(lockedIDs, []string{"suppliers"}) {
+		t.Errorf("_locked = %v, want [suppliers] (hanya modul terkunci yang role-nya mengizinkan)", lockedIDs)
 	}
 	if !ValidModuleIDs([]string{"items", "users"}) || ValidModuleIDs([]string{"items", "nope"}) {
 		t.Error("ValidModuleIDs salah")

@@ -7,9 +7,9 @@ import { onboarding } from '#lib/onboarding/api.ts';
 export async function load() {
   await requireSession();
   if (posOnly()) redirect(307, homePath());
-  // Tenant baru yang belum menyelesaikan/melewati wizard penyiapan diarahkan ke sana (hanya pemilik bagan akun).
+  // Tenant baru yang belum menyelesaikan/melewati wizard penyiapan diarahkan ke sana (hanya yang boleh menambah barang).
   // Gagal memuat status tidak boleh memblokir aplikasi.
-  if (can('accounts', 'create')) {
+  if (can('items', 'create')) {
     const done = await onboarding.status().then((s) => s.completed, () => true);
     if (!done) redirect(307, '/onboarding');
   }

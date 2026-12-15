@@ -61,7 +61,7 @@ export async function signRequest(keyId: string, secret: string, i: Omit<SignInp
 export const VECTOR = {
   secret: 'sk_test_0123456789abcdef',
   method: 'GET',
-  path: '/ext/v1/accounting/journals',
+  path: '/ext/v1/items',
   query: [
     ['to', '2026-10-31'],
     ['from', '2026-10-01'],
@@ -70,5 +70,5 @@ export const VECTOR = {
   timestamp: '1760000000',
   nonce: 'nonce-0123456789abcdef',
   body: '',
-  signature: '4bc13ded8954dee32457b668cb562c1939966f9196610b8034fbb1e7642a1366'
+  signature: '79474419417fd5fba4e79c8dbd1a0774fadd3ff0980c72ddf159bbbfeecae56a'
 };

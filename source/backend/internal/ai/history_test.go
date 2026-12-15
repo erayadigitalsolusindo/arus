@@ -42,7 +42,7 @@ func probe(ctx context.Context, e *actEnv, who authz.Actor, id uuid.UUID) probeR
 func TestHistorySaveLoadEncryptedAndOwnerOnly(t *testing.T) {
 	e := histEnv(t)
 	ctx := context.Background()
-	act := PendingAction{ID: uuid.NewString(), Kind: KindPettyAdd, Fields: map[string]string{"amount": "85000.00", "category": "Listrik"}}
+	act := PendingAction{ID: uuid.NewString(), Kind: KindMaster, Fields: map[string]string{"amount": "85000.00", "category": "Listrik"}}
 
 	id, err := e.svc.saveTurn(ctx, e.cashier, uuid.Nil, "Omzet rahasia bulan ini berapa?", true, turn("Omzet Rp 123.456.789 (RAHASIA)", act))
 	if err != nil || id == uuid.Nil {

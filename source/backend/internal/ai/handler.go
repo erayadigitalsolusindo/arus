@@ -99,12 +99,6 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusConflict, "SHIFT_REQUIRED", "Buka shift kasir terlebih dahulu.")
 	case errors.Is(err, shift.ErrNotOpen):
 		httpx.Error(w, http.StatusConflict, "SHIFT_CLOSED", "Shift ini sudah ditutup.")
-	case errors.Is(err, shift.ErrMovementNotFound):
-		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Data tidak ditemukan.")
-	case errors.Is(err, shift.ErrMovementVoided):
-		httpx.Error(w, http.StatusConflict, "PETTY_CASH_VOIDED", "Catatan kas kecil sudah dibatalkan.")
-	case errors.Is(err, shift.ErrNoCashMethod):
-		httpx.Error(w, http.StatusConflict, "NO_CASH_METHOD", "Metode pembayaran tunai belum tersedia.")
 	case errors.Is(err, shift.ErrKeyMismatch):
 		httpx.Error(w, http.StatusUnprocessableEntity, "IDEMPOTENCY_MISMATCH", "Permintaan ini sudah dipakai untuk isian yang berbeda.")
 	case errors.Is(err, ErrNotConfigured):

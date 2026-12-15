@@ -92,9 +92,7 @@ const pos: Messages['pos'] = {
       sale_return: '売上返品の返金',
       payable_payment: '仕入先買掛金の支払い',
       purchase_return: '仕入返品の返金',
-      supplier_credit_cashout: '仕入先クレジットの現金化',
-      petty_cash_in: '小口現金入金',
-      petty_cash_out: '小口現金出金'
+      supplier_credit_cashout: '仕入先クレジットの現金化'
     },
     drawer: '方法ごとの予定額',
     drawerHint: '上記の売上とその他の現金。会員デポジットからの支払いはドロワーに入る現金ではないため含まれません。',

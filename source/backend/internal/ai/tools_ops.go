@@ -2,16 +2,7 @@ package ai
 
 import (
 	"strings"
-
-	"github.com/shopspring/decimal"
 )
-
-// subDec = a − b untuk string desimal (kosong/rusak dianggap 0).
-func subDec(a, b string) string {
-	x, _ := decimal.NewFromString(a)
-	y, _ := decimal.NewFromString(b)
-	return x.Sub(y).StringFixed(2)
-}
 
 // ---- Persediaan ----
 
@@ -316,150 +307,11 @@ func toolCashShifts() tool {
 	}
 }
 
-func toolPettyCash() tool {
-	return tool{
-		name: "petty_cash_summary", module: "cash_shifts",
-		desc:   "Petty cash (kas kecil) movements in a date range (voided entries excluded), grouped by category/outlet/day and direction (in/out): count and amount. Use to review small cash spending patterns.",
-		schema: schema(map[string]any{"from": pFrom, "to": pTo, "outlet_id": pOutlet, "group_by": enum("Default category.", "category", "outlet", "day")}),
-		run: func(e *env, p params) (any, error) {
-			from, to, outs, err := e.window(p)
-			if err != nil {
-				return nil, err
-			}
-			g, err := p.oneOf("group_by", "category", "category", "outlet", "day")
-			if err != nil {
-				return nil, err
-			}
-			grp := map[string]string{"category": `m.category`, "outlet": `o.name`, "day": `to_char((m.created_at AT TIME ZONE o.timezone)::date, 'YYYY-MM-DD')`}[g]
-			rows, tr, err := e.rows(`SELECT `+grp+` AS grp, m.direction, count(*) AS entries, sum(m.amount) AS amount
-				FROM cash_movements m JOIN outlets o ON o.tenant_id = m.tenant_id AND o.id = m.outlet_id
-				WHERE m.tenant_id = $1 AND m.outlet_id = ANY($2::uuid[]) AND m.voided_at IS NULL
-				  AND m.created_at >= $3::date::timestamp AT TIME ZONE o.timezone AND m.created_at < ($4::date + 1)::timestamp AT TIME ZONE o.timezone
-				GROUP BY 1, 2 ORDER BY 1, 2`, e.a.TenantID, outs, from, to)
-			return result(rows, tr, map[string]any{"group_by": g}), err
-		},
-	}
-}
-
-// toolListPettyCash: id catatan kas kecil di shift TERBUKA milik pengguna (bahan propose_void_petty_cash_entry).
-func toolListPettyCash() tool {
-	return tool{
-		name: "list_petty_cash", module: "sales_orders",
-		desc:   "List the petty-cash entries (with ids) of the current user's OPEN cashier shift in the active outlet, newest first. Needed to propose cancelling an entry.",
-		schema: schema(map[string]any{}),
-		run: func(e *env, p params) (any, error) {
-			rows, tr, err := e.rows(`SELECT m.id, m.direction, m.amount, m.category, m.note, m.created_at, m.voided_at IS NOT NULL AS voided
-				FROM cash_movements m JOIN cash_shifts c ON c.tenant_id = m.tenant_id AND c.id = m.shift_id
-				WHERE m.tenant_id = $1 AND c.outlet_id = $2 AND c.user_id = $3 AND c.status = 'open'
-				ORDER BY m.created_at DESC, m.id DESC`, e.a.TenantID, e.a.OutletID, e.a.UserID)
-			return result(rows, tr, nil), err
-		},
-	}
-}
-
-// ---- Akuntansi ----
-
-// toolJournalMismatch: nota penjualan completed yang pembayarannya tidak cocok dengan total nota (selisih > Rp1, di luar
-// toleransi pembulatan yang sudah ditangani server) -- dipakai AI untuk menunjuk nota mana yang membuat draf jurnal
-// otomatis gagal seimbang, bukan hanya bilang "tidak seimbang" secara umum. Baru mencakup sumber sales_daily.
-func toolJournalMismatch() tool {
-	return tool{
-		name: "journal_mismatch_check", module: "general_ledger",
-		desc: "Find completed sales invoices in a date range whose payments don't reconcile with the invoice total (paid - change + receivable vs subtotal - discount + tax + other_cost), off by more than Rp1 (beyond normal rounding). " +
-			"Use this when a \"jurnal tidak seimbang\" / unbalanced auto-journal error names a date: it names the exact invoice(s) causing it. Currently covers the sales_daily source only.",
-		schema: schema(map[string]any{"from": pFrom, "to": pTo, "outlet_id": pOutlet}),
-		run: func(e *env, p params) (any, error) {
-			from, to, outs, err := e.window(p)
-			if err != nil {
-				return nil, err
-			}
-			rows, tr, err := e.rows(`WITH pay AS (
-					SELECT s.doc_no, o.name AS outlet, (s.created_at AT TIME ZONE o.timezone)::date AS tgl,
-					       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.other_cost, s.change, s.receivable,
-					       coalesce((SELECT sum(p.amount) FROM sale_payments p WHERE p.tenant_id = s.tenant_id AND p.sale_id = s.id), 0) AS paid
-					FROM sales s JOIN outlets o ON o.tenant_id = s.tenant_id AND o.id = s.outlet_id
-					WHERE `+saleWin+`
-				), mismatch AS (
-					SELECT doc_no, outlet, tgl,
-					       (paid - change + receivable) - (subtotal - discount + tax_store + tax_gov + other_cost) AS off
-					FROM pay
-				)
-				SELECT doc_no, outlet, tgl, off AS mismatch FROM mismatch
-				WHERE abs(off) > 1
-				ORDER BY abs(off) DESC`, e.a.TenantID, outs, from, to)
-			return result(rows, tr, nil), err
-		},
-	}
-}
-
-func toolAccounting() tool {
-	return tool{
-		name: "accounting_balances", module: "general_ledger",
-		desc: "General-ledger movement per account from POSTED journals in a date range (drafts excluded): code, name, class, debit, credit and balance on the account's normal side. " +
-			"Also totals by class (asset, liability, equity, revenue, cogs, expense) with a derived net_profit = revenue - cogs - expense, and how many draft journals are still unposted. Not limited by outlet.",
-		schema: schema(map[string]any{"from": pFrom, "to": pTo, "class": enum("Optional filter to one account class.", "asset", "liability", "equity", "revenue", "cogs", "expense")}),
-		run: func(e *env, p params) (any, error) {
-			from, to, err := e.dateRange(p)
-			if err != nil {
-				return nil, err
-			}
-			class, err := p.oneOf("class", "", "asset", "liability", "equity", "revenue", "cogs", "expense")
-			if err != nil {
-				return nil, err
-			}
-			rows, tr, err := e.rows(`SELECT a.code, a.name, a.class, sum(l.debit) AS debit, sum(l.credit) AS credit,
-					CASE WHEN a.normal_side = 'debit' THEN sum(l.debit) - sum(l.credit) ELSE sum(l.credit) - sum(l.debit) END AS balance
-				FROM journal_lines l
-				JOIN journal_entries je ON je.tenant_id = l.tenant_id AND je.id = l.entry_id AND je.status = 'posted'
-				JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
-				WHERE l.tenant_id = $1 AND l.entry_date BETWEEN $2::date AND $3::date AND ($4 = '' OR a.class = $4)
-				GROUP BY a.id, a.code, a.name, a.class, a.normal_side ORDER BY a.code`, e.a.TenantID, from, to, class)
-			if err != nil {
-				return nil, err
-			}
-			classes, _, err := e.rows(`SELECT a.class,
-					sum(CASE WHEN a.normal_side = 'debit' THEN l.debit - l.credit ELSE l.credit - l.debit END) AS balance
-				FROM journal_lines l
-				JOIN journal_entries je ON je.tenant_id = l.tenant_id AND je.id = l.entry_id AND je.status = 'posted'
-				JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
-				WHERE l.tenant_id = $1 AND l.entry_date BETWEEN $2::date AND $3::date GROUP BY a.class ORDER BY a.class`, e.a.TenantID, from, to)
-			if err != nil {
-				return nil, err
-			}
-			drafts, _, err := e.rows(`SELECT count(*) AS draft_journals FROM journal_entries WHERE tenant_id = $1 AND status = 'draft' AND entry_date BETWEEN $2::date AND $3::date`, e.a.TenantID, from, to)
-			if err != nil {
-				return nil, err
-			}
-			return result(rows, tr, map[string]any{"by_class": classes, "drafts": drafts[0], "net_profit": netProfit(classes)}), nil
-		},
-	}
-}
-
-// netProfit = pendapatan − HPP − beban dari saldo per kelas (string desimal); nil bila tidak ada kelas laba-rugi.
-func netProfit(classes []map[string]any) any {
-	var rev, cogs, exp string
-	for _, c := range classes {
-		bal, _ := c["balance"].(string)
-		switch c["class"] {
-		case "revenue":
-			rev = bal
-		case "cogs":
-			cogs = bal
-		case "expense":
-			exp = bal
-		}
-	}
-	if rev == "" && cogs == "" && exp == "" {
-		return nil
-	}
-	return subDec(subDec(rev, cogs), exp)
-}
-
 func registry() []tool {
 	return []tool{
 		toolListOutlets(), toolSalesSummary(), toolTopItems(), toolSalesByCategory(), toolReturnsSummary(), toolMemberOverview(),
 		toolStockOverview(), toolStockItems(), toolSlowMoving(), toolOpnameSummary(),
 		toolReceivables(), toolPayables(), toolPurchasesSummary(),
-		toolCashShifts(), toolPettyCash(), toolListPettyCash(), toolAccounting(), toolJournalMismatch(),
+		toolCashShifts(),
 	}
 }

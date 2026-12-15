@@ -14,7 +14,7 @@
   import GoogleButton from '#lib/components/GoogleButton.svelte';
   import ErayaMark from '#lib/components/ErayaMark.svelte';
   import { googleEnabled, initGoogleForHost, PENDING_KEY } from '#lib/auth/google.ts';
-  import { erayaEnabled, putErayaPending, startEraya, takeErayaPending } from '#lib/auth/eraya.ts';
+  import { autoErayaIfAsked, erayaEnabled, putErayaPending, startEraya, takeErayaPending } from '#lib/auth/eraya.ts';
   import Turnstile from '#lib/components/Turnstile.svelte';
   import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { captchaHeaders, captchaOn } from '#lib/captcha.ts';
@@ -37,6 +37,8 @@
     request<{ available: boolean }>('/public/mobile/apk/info', {}, null).then((r) => (apkReady = r.available)).catch(() => {});
     const eraya = takeErayaPending('login');
     if (eraya) void erayaLogin(eraya.token);
+    // Dibuka dari SIMRS (menu Farmasi) dengan ?eraya=1: langsung masuk lewat SSO, tanpa menekan tombol.
+    else autoErayaIfAsked(safeNext(new URL(location.href).searchParams.get('next')) ?? '');
     if (isCustomDomain) {
       request<{ tenant_name: string }>(`/public/branding?host=${encodeURIComponent(location.hostname)}`, {}, null)
         .then((r) => (brand = r.tenant_name))
@@ -257,7 +259,12 @@
             <ErayaMark class="h-4 w-auto" />{t('auth.eraya.signIn')}
           </button>
         {/if}
-        {#if $googleEnabled}
+        {#if erayaEnabled}
+          <!-- SSO hidup: Google lewat SSO supaya sesinya sama dengan Eraya dan berlaku juga di SIMRS. -->
+          <button type="button" class="btn btn-outline w-full h-10 !text-[12.5px] justify-center" disabled={loading} onclick={() => startEraya('login', safeNext(new URL(location.href).searchParams.get('next')) ?? '', 'google')}>
+            <i class="fa-brands fa-google text-[13px]"></i>Google
+          </button>
+        {:else if $googleEnabled}
           <GoogleButton onCredential={googleLogin} />
         {:else}
           <button type="button" class="btn btn-outline w-full !text-[12.5px] justify-center"><i class="fa-brands fa-google text-[13px]"></i>Google</button>

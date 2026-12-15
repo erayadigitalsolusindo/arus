@@ -103,7 +103,7 @@ func TestGatewayEndToEnd(t *testing.T) {
 		r.Use(httpx.RequireAuth(tokens), res.Authenticate)
 		r.With(authz.Require("items", authz.ActView)).Get("/items", echo)
 		r.With(authz.Require("items", authz.ActView)).Post("/items", echo)
-		r.With(authz.Require("journals", authz.ActCreate)).Post("/accounting/journals", echo)
+		r.With(authz.Require("suppliers", authz.ActCreate)).Post("/purchasing/orders", echo)
 	})
 	mux.Get("/auth/me", echo)
 	NewGateway(store, rdb, tokens, mux, slogDiscard()).Mount(mux)
@@ -179,7 +179,7 @@ func TestGatewayEndToEnd(t *testing.T) {
 	if rec, out = call("GET", Prefix+"/auth/me", "", nil, ok); rec.Code != 404 {
 		t.Errorf("rute /auth tidak boleh lewat gateway: %d %v", rec.Code, out)
 	}
-	if rec, out = call("POST", Prefix+"/accounting/journals", `{}`, nil, ok); rec.Code != 403 || errCode(out) != "FORBIDDEN" {
+	if rec, out = call("POST", Prefix+"/purchasing/orders", `{}`, nil, ok); rec.Code != 403 || errCode(out) != "FORBIDDEN" {
 		t.Errorf("izin akun layanan ditegakkan handler asli: %d %v", rec.Code, out)
 	}
 

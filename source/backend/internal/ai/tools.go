@@ -33,11 +33,11 @@ const (
 )
 
 type env struct {
-	ctx     context.Context
-	tx      pgx.Tx
-	a       authz.Actor
-	today   time.Time // tanggal lokal hari ini (zona waktu outlet aktif)
-	canCost bool
+	ctx      context.Context
+	tx       pgx.Tx
+	a        authz.Actor
+	today    time.Time // tanggal lokal hari ini (zona waktu outlet aktif)
+	canCost  bool
 	maxRange int // rentang tanggal maksimum (hari) menurut kebijakan platform; 0 = bawaan
 }
 

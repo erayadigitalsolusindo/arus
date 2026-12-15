@@ -320,7 +320,7 @@ UPDATE sales SET status = 'superseded', superseded_by = @superseded_by
 WHERE tenant_id = @tenant_id AND id = @id AND status = 'completed';
 
 -- name: SalesMarkVoid :execrows
-UPDATE sales SET status = 'void', void_reason = @reason, voided_at = now(), voided_by = sqlc.narg('voided_by')
+UPDATE sales SET status = 'void', void_reason = @reason, voided_at = now(), voided_by = sqlc.narg('voided_by'), erapay_pending = false
 WHERE tenant_id = @tenant_id AND id = @id AND status = 'completed';
 
 -- name: SalesClearEraPayPending :execrows

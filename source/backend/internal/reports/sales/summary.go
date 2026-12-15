@@ -218,7 +218,7 @@ func adjustReturn(ctx context.Context, tx pgx.Tx, tenant, returnID uuid.UUID, si
 
 // Ringkasan per pemilik barang titipan (migration 00149): grain (outlet, tanggal LOKAL outlet, pemilik). Nota completed
 // menambah penjualan/komisi/bagian pemilik pada tanggal nota; retur membalik bagian pemilik pada tanggal retur
-// (komisi nota asal dibalik proporsional terhadap nilai retur, sama dengan jurnal otomatis). Nota tanpa baris titipan: no-op.
+// (komisi nota asal dibalik proporsional terhadap nilai retur). Nota tanpa baris titipan: no-op.
 func adjustOwnerSale(ctx context.Context, tx pgx.Tx, tenant, saleID uuid.UUID, sign int) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO sales_daily_owner_summary AS d (tenant_id, outlet_id, day, owner_id, gross, commission, share)

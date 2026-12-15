@@ -74,13 +74,6 @@ var qaCatalog = []QAApp{
 			{"web.report.stock", "Laporan persediaan sesuai saldo stok"},
 			{"web.report.range", "Rentang satu tahun dan data banyak tetap cepat (tanpa timeout)"},
 		}},
-		{Key: "acc", Title: "Akuntansi (SIAK)", Items: []QAItem{
-			{"web.acc.journal", "Jurnal manual: debit = kredit, posting, periode tertutup ditolak"},
-			{"web.acc.auto", "Jurnal otomatis dari penjualan/pembelian terbentuk dan seimbang"},
-			{"web.acc.bank", "Rekonsiliasi bank manual sampai finalisasi"},
-			{"web.acc.fs", "Neraca dan Laba Rugi cocok dengan buku besar"},
-			{"web.acc.year", "Tutup tahun membuat draf penutup yang bisa diposting"},
-		}},
 		{Key: "iam", Title: "Pengguna, role, paket", Items: []QAItem{
 			{"web.iam.role", "Matriks izin: menu dan tombol hilang bila izin dicabut"},
 			{"web.iam.limit", "Batas pengguna paket menolak pengguna baru dengan pesan upgrade"},
@@ -166,7 +159,7 @@ var qaCatalog = []QAApp{
 			{"cross.tenant.iso", "Tenant A tidak bisa membaca/menulis data tenant B (API dan RLS)"},
 			{"cross.tenant.body", "tenant_id/outlet_id di body request diabaikan"},
 			{"cross.idem", "Idempotency-Key mencegah transaksi ganda di web dan mobile"},
-			{"cross.money", "Pembulatan uang konsisten web, mobile, laporan, jurnal"},
+			{"cross.money", "Pembulatan uang konsisten web, mobile, laporan"},
 			{"cross.tz", "Tanggal bisnis mengikuti zona waktu outlet di semua laporan"},
 		}},
 		{Key: "infra", Title: "Infrastruktur", Items: []QAItem{

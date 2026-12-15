@@ -8,7 +8,7 @@ import '../../core/api/api_error.dart';
 import '../../l10n/gen/app_localizations.dart';
 
 /// Chat HalloArus (asisten AI) bertema terminal IT. Memakai POST /ai/chat yang sama dengan web; riwayat
-/// dikirim utuh tiap giliran. Usulan aksi tulis dari AI (kas kecil, dll.) belum ditampilkan di mobile: lakukan di web.
+/// dikirim utuh tiap giliran. Usulan aksi tulis dari AI belum ditampilkan di mobile: lakukan di web.
 Future<void> showHalloArusPage(BuildContext context) =>
     Navigator.of(context)
         .push<void>(MaterialPageRoute(builder: (_) => const HalloArusPage()));

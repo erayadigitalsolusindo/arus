@@ -188,10 +188,6 @@ func TestToolsRunAgainstRealSchema(t *testing.T) {
 		"payables_summary":       {`{}`},
 		"purchases_summary":      {`{}`, `{"group_by":"supplier"}`, `{"group_by":"month"}`, `{"group_by":"payment_type"}`, `{"group_by":"outlet"}`},
 		"cash_shifts_summary":    {`{}`, `{"group_by":"cashier"}`, `{"group_by":"day"}`},
-		"petty_cash_summary":     {`{}`, `{"group_by":"outlet"}`, `{"group_by":"day"}`},
-		"list_petty_cash":        {`{}`},
-		"accounting_balances":    {`{}`, `{"class":"revenue"}`},
-		"journal_mismatch_check": {`{}`},
 	}
 	today, _, _ := it.svc.context(context.Background(), it.actor)
 	for _, tl := range it.svc.tools {

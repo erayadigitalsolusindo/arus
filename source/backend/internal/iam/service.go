@@ -42,6 +42,7 @@ type Service struct {
 	resolver *authz.Resolver
 	sessions *pauth.Sessions
 	hashSem  chan struct{}
+	sso      SSOProvisi // nil = tombol "Jadikan Login SSO" mati
 }
 
 func NewService(pool *pgxpool.Pool, resolver *authz.Resolver, sessions *pauth.Sessions) *Service {

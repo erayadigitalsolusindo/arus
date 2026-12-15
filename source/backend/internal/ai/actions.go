@@ -18,30 +18,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
-	"github.com/shopspring/decimal"
 
 	"aciraba/internal/approval"
 	"aciraba/internal/audit"
 	"aciraba/internal/authz"
 	"aciraba/internal/platform/db"
-	"aciraba/internal/platform/sanitize"
 	"aciraba/internal/shift"
 )
 
 const (
 	actionTTL = 15 * time.Minute
-
-	KindPettyAdd  = "petty_cash_add"
-	KindPettyVoid = "petty_cash_void"
-
-	pettyCategoryMax = 40
-	pettyNoteMax     = 300
 )
 
 var (
@@ -68,17 +59,6 @@ type storedAction struct {
 	UserID   uuid.UUID       `json:"user_id"`
 	OutletID uuid.UUID       `json:"outlet_id"`
 	Payload  json.RawMessage `json:"payload"`
-}
-
-type pettyAddPayload struct {
-	Direction string `json:"direction"`
-	Amount    string `json:"amount"`
-	Category  string `json:"category"`
-	Note      string `json:"note"`
-}
-
-type pettyVoidPayload struct {
-	MovementID uuid.UUID `json:"movement_id"`
 }
 
 // ActionResult = hasil persetujuan.
@@ -150,14 +130,14 @@ func (s *Service) mfaOn(ctx context.Context, tenant, user uuid.UUID) error {
 }
 
 // WithActions mengaktifkan aksi tulis (butuh Redis untuk menyimpan usulan).
-func (s *Service) WithActions(shifts *shift.Service, approvals *approval.Service) *Service {
-	s.shifts, s.approvals = shifts, approvals
+func (s *Service) WithActions(approvals *approval.Service) *Service {
+	s.approvals = approvals
 	return s
 }
 
 // canWrite = pengguna ini diberi tool usulan.
 func (s *Service) canWrite(a authz.Actor) bool {
-	return s.shifts != nil && s.approvals != nil && s.rdb != nil && a.OutletID != uuid.Nil &&
+	return s.approvals != nil && s.rdb != nil && a.OutletID != uuid.Nil &&
 		a.Impersonator == uuid.Nil && a.Perms.Has(Module, authz.ActCreate)
 }
 
@@ -171,32 +151,11 @@ func (s *Service) writeAllowed(ctx context.Context, a authz.Actor) bool {
 }
 
 func writeToolDefs() []toolDef {
-	return []toolDef{
-		{
-			Name: "propose_petty_cash_entry",
-			Description: "Propose recording ONE petty-cash movement (cash out or cash in of the drawer, e.g. an expense from a receipt photo) in the user's open cashier shift. " +
-				"This does NOT save anything: it creates a proposal card the user must approve on screen. Use one entry per receipt total, not per line item. " +
-				"Never invent numbers: if the amount or date is unreadable or ambiguous, ask the user instead of proposing.",
-			InputSchema: schema(map[string]any{
-				"direction": enum("`out` = money leaves the drawer (expense); `in` = money added to the drawer.", "out", "in"),
-				"amount":    map[string]any{"type": "string", "description": "Positive amount in rupiah, digits only with optional 2 decimals, e.g. \"85000\" or \"85000.50\"."},
-				"category":  map[string]any{"type": "string", "description": "Short category, max 40 chars, e.g. Operasional, Makan, Transport, Perlengkapan."},
-				"note":      map[string]any{"type": "string", "description": "Short description: store name, receipt date/number, what was bought. Max 300 chars."},
-			}, "direction", "amount", "category"),
-		},
-		{
-			Name: "propose_void_petty_cash_entry",
-			Description: "Propose cancelling (voiding) one petty-cash entry of a still-open shift. This is a deletion: it does NOT run now; the user must approve on screen " +
-				"AND an approver types their PIN and 2FA code there. Never ask for either in chat. Use list_petty_cash first to get the entry id.",
-			InputSchema: schema(map[string]any{
-				"movement_id": map[string]any{"type": "string", "description": "Petty-cash entry id (uuid) from list_petty_cash."},
-			}, "movement_id"),
-		},
-	}
+	return []toolDef{}
 }
 
 func isWriteTool(name string) bool {
-	return name == "propose_petty_cash_entry" || name == "propose_void_petty_cash_entry" || isMasterTool(name)
+	return isMasterTool(name)
 }
 
 func (s *Service) actKey(tenant uuid.UUID, id string) string {
@@ -233,10 +192,6 @@ func (s *Service) propose(ctx context.Context, a authz.Actor, name string, raw j
 		modelView map[string]any
 	)
 	switch name {
-	case "propose_petty_cash_entry":
-		st, err = s.proposePettyAdd(ctx, a, p)
-	case "propose_void_petty_cash_entry":
-		st, err = s.proposePettyVoid(ctx, a, p)
 	case ToolProposeMaster:
 		st, modelView, err = s.proposeMaster(ctx, a, p)
 	default:
@@ -268,102 +223,6 @@ func (s *Service) propose(ctx context.Context, a authz.Actor, name string, raw j
 		"note":       "NOT saved yet. The user must press Approve on the card shown on screen and the approver must enter their PIN and 2FA code there (never ask for either in chat). Tell the user this; do not claim it is saved.",
 	})
 	return st.PendingAction, string(out), nil
-}
-
-func amountParam(p params) (decimal.Decimal, error) {
-	var s string
-	switch v := p["amount"].(type) {
-	case string:
-		s = v
-	case float64:
-		s = strconv.FormatFloat(v, 'f', -1, 64)
-	}
-	d, err := decimal.NewFromString(s)
-	if err != nil || !d.IsPositive() || !d.Equal(d.Round(2)) || d.GreaterThanOrEqual(decimal.NewFromInt(1_000_000_000_000)) {
-		return decimal.Zero, errors.New("`amount` harus angka positif rupiah (maks 2 desimal); bila angka di nota tidak jelas, tanyakan pengguna")
-	}
-	return d, nil
-}
-
-func (s *Service) proposePettyAdd(ctx context.Context, a authz.Actor, p params) (storedAction, error) {
-	if !a.Perms.Has(shift.ModuleCashier, authz.ActCreate) {
-		return storedAction{}, errors.New("pengguna tidak punya izin mencatat kas kecil")
-	}
-	dir, err := p.oneOf("direction", "", "out", "in")
-	if err != nil || dir == "" {
-		return storedAction{}, errors.New("`direction` harus `out` atau `in`")
-	}
-	amt, err := amountParam(p)
-	if err != nil {
-		return storedAction{}, err
-	}
-	cat, code := sanitize.Name(p.str("category"), pettyCategoryMax)
-	if code != "" {
-		return storedAction{}, errors.New("`category` wajib diisi (maks 40 karakter, tanpa karakter aneh)")
-	}
-	note, code := sanitize.Multiline(p.str("note"), pettyNoteMax)
-	if code != "" {
-		return storedAction{}, errors.New("`note` tidak valid (maks 300 karakter)")
-	}
-	err = s.readTx(ctx, a, func(tx pgx.Tx) error {
-		var open bool
-		err := tx.QueryRow(ctx, `SELECT true FROM cash_shifts WHERE tenant_id = $1 AND outlet_id = $2 AND user_id = $3 AND status = 'open'`,
-			a.TenantID, a.OutletID, a.UserID).Scan(&open)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("pengguna belum membuka shift kasir di outlet ini; minta pengguna membuka shift di menu Kasir dulu")
-		}
-		return err
-	})
-	if err != nil {
-		return storedAction{}, err
-	}
-	payload, _ := json.Marshal(pettyAddPayload{Direction: dir, Amount: amt.StringFixed(2), Category: cat, Note: note})
-	return storedAction{
-		PendingAction: PendingAction{Kind: KindPettyAdd,
-			Fields: map[string]string{"direction": dir, "amount": amt.StringFixed(2), "category": cat, "note": note}},
-		Payload: payload,
-	}, nil
-}
-
-func (s *Service) proposePettyVoid(ctx context.Context, a authz.Actor, p params) (storedAction, error) {
-	id, err := uuid.Parse(p.str("movement_id"))
-	if err != nil {
-		return storedAction{}, errors.New("`movement_id` bukan uuid; ambil dari list_petty_cash")
-	}
-	var fields map[string]string
-	err = s.readTx(ctx, a, func(tx pgx.Tx) error {
-		var outlet, owner uuid.UUID
-		var status, dir, cat, note string
-		var amt decimal.Decimal
-		var voided *time.Time
-		var created time.Time
-		err := tx.QueryRow(ctx, `SELECT m.outlet_id, c.user_id, c.status, m.direction, m.amount, m.category, m.note, m.voided_at, m.created_at
-			FROM cash_movements m JOIN cash_shifts c ON c.tenant_id = m.tenant_id AND c.id = m.shift_id
-			WHERE m.tenant_id = $1 AND m.id = $2`, a.TenantID, id).Scan(&outlet, &owner, &status, &dir, &amt, &cat, &note, &voided, &created)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && outlet != a.OutletID && !a.Outlets[outlet]) {
-			return errors.New("catatan kas kecil tidak ditemukan")
-		}
-		if err != nil {
-			return err
-		}
-		own := owner == a.UserID && outlet == a.OutletID
-		if !own && !a.Perms.Has(shift.Module, authz.ActUpdate) {
-			return errors.New("pengguna tidak berhak membatalkan catatan ini")
-		}
-		if voided != nil {
-			return errors.New("catatan kas kecil ini sudah dibatalkan")
-		}
-		if status != "open" {
-			return errors.New("shift catatan ini sudah ditutup; pembatalan hanya bisa selama shift terbuka")
-		}
-		fields = map[string]string{"direction": dir, "amount": amt.StringFixed(2), "category": cat, "note": note, "created": created.UTC().Format(time.RFC3339)}
-		return nil
-	})
-	if err != nil {
-		return storedAction{}, err
-	}
-	payload, _ := json.Marshal(pettyVoidPayload{MovementID: id})
-	return storedAction{PendingAction: PendingAction{Kind: KindPettyVoid, Fields: fields}, Payload: payload}, nil
 }
 
 func (s *Service) loadAction(ctx context.Context, a authz.Actor, id string) (storedAction, error) {
@@ -406,9 +265,8 @@ func (s *Service) ConfirmAction(ctx context.Context, a authz.Actor, id string, a
 	if err := s.mfaOn(ctx, a.TenantID, ap.UserID); err != nil {
 		return nil, err
 	}
-	var verified approval.Approver
-	if err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) (err error) {
-		verified, err = s.approvals.VerifyFor(ctx, tx, a, approverModule(st.Kind), a.OutletID, ap.UserID, ap.Pin)
+	if err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		_, err := s.approvals.VerifyFor(ctx, tx, a, approverModule(st.Kind), a.OutletID, ap.UserID, ap.Pin)
 		return err
 	}); err != nil {
 		return nil, err
@@ -418,28 +276,6 @@ func (s *Service) ConfirmAction(ctx context.Context, a authz.Actor, id string, a
 	}
 	approver := &ap.UserID
 	switch st.Kind {
-	case KindPettyAdd:
-		if !a.Perms.Has(shift.ModuleCashier, authz.ActCreate) {
-			return nil, ErrActionForbid
-		}
-		var pl pettyAddPayload
-		if err := json.Unmarshal(st.Payload, &pl); err != nil {
-			return nil, ErrActionNotFound
-		}
-		// Kunci idempotensi diturunkan dari id usulan: klik ganda / kirim ulang tidak mencatat dua kali.
-		if _, err := s.shifts.AddMovement(ctx, a, "ai-"+id, shift.MovementInput{
-			Direction: pl.Direction, Amount: json.Number(pl.Amount), Category: pl.Category, Note: pl.Note, Approval: ap, Verified: &verified,
-		}); err != nil {
-			return nil, err
-		}
-	case KindPettyVoid:
-		var pl pettyVoidPayload
-		if err := json.Unmarshal(st.Payload, &pl); err != nil {
-			return nil, ErrActionNotFound
-		}
-		if err := s.shifts.VoidMovement(ctx, a, pl.MovementID); err != nil {
-			return nil, err
-		}
 	case KindMaster:
 		if err := s.execMaster(ctx, a, st.Payload); err != nil {
 			return nil, err

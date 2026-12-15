@@ -67,7 +67,10 @@ const shell: Messages['shell'] = {
     reviewPending: 'EraPayマーチャントはメール確認とEraPayの承認を待っています。ここでの「アクティブ」はテナント接続が成功したことを意味します。',
     retry: 'もう一度試す',
     enter: 'ERAPAYへ移動',
-    entering: 'EraPayを開いています…'
+    entering: 'EraPayを開いています…',
+    iasIntro: '会計アプリです。同じErayaアカウントでログインします。ErayaでARUSにログインしている場合、パスワードの再入力は不要です。',
+    iasEnter: 'IASへ移動',
+    iasJournals: 'IASへの仕訳を設定'
   },
   signOut: 'ログアウト',
   currentOutlet: '現在の店舗',

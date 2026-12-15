@@ -22,13 +22,12 @@ func NewHandler(svc *Service, resolver *authz.Resolver, tokens *pauth.TokenIssue
 	return &Handler{svc: svc, resolver: resolver, tokens: tokens, log: log}
 }
 
-// Routes: status boleh dibaca semua pengguna masuk; menutup wizard hanya untuk pemilik bagan akun (accounts.create),
-// orang yang sama yang bisa memasang template.
+// Routes: status boleh dibaca semua pengguna masuk; menutup wizard hanya untuk yang boleh menambah barang (items.create).
 func (h *Handler) Routes(r chi.Router) {
 	r.Route("/onboarding", func(r chi.Router) {
 		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
 		r.Get("/", h.Get)
-		r.With(authz.Require("accounts", authz.ActCreate)).Post("/complete", h.Complete)
+		r.With(authz.Require("items", authz.ActCreate)).Post("/complete", h.Complete)
 	})
 }
 

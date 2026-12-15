@@ -10,48 +10,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-type Account struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	ParentID   pgtype.UUID
-	Code       string
-	Name       string
-	Kind       string
-	Class      string
-	NormalSide string
-	IsCashBank bool
-	Active     bool
-	CreatedAt  pgtype.Timestamptz
-	IsSystem   bool
-}
-
-type AccountMapping struct {
-	TenantID  uuid.UUID
-	Key       string
-	AccountID uuid.UUID
-	UpdatedAt pgtype.Timestamptz
-}
-
-type AccountPeriodBalance struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	AccountID   uuid.UUID
-	PeriodMonth pgtype.Date
-	Debit       decimal.Decimal
-	Credit      decimal.Decimal
-}
-
-type AccountingPeriod struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	StartDate pgtype.Date
-	EndDate   pgtype.Date
-	Status    string
-	ClosedAt  pgtype.Timestamptz
-	ClosedBy  pgtype.UUID
-	CreatedAt pgtype.Timestamptz
-}
-
 type AiAction struct {
 	ID             uuid.UUID
 	TenantID       uuid.UUID
@@ -255,28 +213,6 @@ type BackupRun struct {
 	Detail        string
 }
 
-type BankReconciliation struct {
-	ID               uuid.UUID
-	TenantID         uuid.UUID
-	OutletID         uuid.UUID
-	AccountID        uuid.UUID
-	PeriodMonth      pgtype.Date
-	StatementOpening decimal.Decimal
-	StatementClosing decimal.Decimal
-	Status           string
-	CreatedBy        uuid.UUID
-	CompletedBy      pgtype.UUID
-	CompletedAt      pgtype.Timestamptz
-	CreatedAt        pgtype.Timestamptz
-}
-
-type BankReconciliationMatch struct {
-	TenantID         uuid.UUID
-	ReconciliationID uuid.UUID
-	JournalLineID    uuid.UUID
-	MatchedAt        pgtype.Timestamptz
-}
-
 type Brand struct {
 	ID        uuid.UUID
 	TenantID  uuid.UUID
@@ -284,25 +220,6 @@ type Brand struct {
 	Active    bool
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
-}
-
-type CashMovement struct {
-	ID           uuid.UUID
-	TenantID     uuid.UUID
-	OutletID     uuid.UUID
-	ShiftID      uuid.UUID
-	MethodID     uuid.UUID
-	Direction    string
-	Amount       decimal.Decimal
-	Category     string
-	Note         string
-	CreatedBy    uuid.UUID
-	ApprovedBy   pgtype.UUID
-	ApprovedName pgtype.Text
-	IdemKey      string
-	CreatedAt    pgtype.Timestamptz
-	VoidedAt     pgtype.Timestamptz
-	VoidedBy     pgtype.UUID
 }
 
 type CashShift struct {
@@ -394,9 +311,11 @@ type ErapayCharge struct {
 }
 
 type ErapayMethod struct {
-	TenantID  uuid.UUID
-	MethodID  uuid.UUID
-	CreatedAt pgtype.Timestamptz
+	TenantID    uuid.UUID
+	MethodID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	MdrBps      int32
+	PlatformBps int32
 }
 
 type ErapaySetting struct {
@@ -415,6 +334,68 @@ type ErapayWebhookEvent struct {
 	TenantID   uuid.UUID
 	EventID    uuid.UUID
 	ReceivedAt pgtype.Timestamptz
+}
+
+type IasAccountMap struct {
+	TenantID    uuid.UUID
+	Key         string
+	AccountCode string
+	CompanyID   uuid.UUID
+}
+
+type IasCompany struct {
+	ID       uuid.UUID
+	TenantID uuid.UUID
+	// Id perusahaan di IAS; NULL = koneksi lama yang identitasnya belum dibaca.
+	IasCompanyID pgtype.UUID
+	Name         string
+	// NULL = diputus; baris tetap ada karena jurnal lama dan pemetaannya merujuk ke sini.
+	KeyID     pgtype.Text
+	SecretEnc pgtype.Text
+	CreatedAt pgtype.Timestamptz
+}
+
+type IasJournal struct {
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	OutletID       uuid.UUID
+	Source         string
+	Day            pgtype.Date
+	Seq            int32
+	Ref            string
+	Status         string
+	ReversalStatus pgtype.Text
+	// Jurnal sudah dibalik di IAS dan hari itu dikirim ulang: tidak dihitung lagi.
+	Closed   bool
+	Number   pgtype.Text
+	Memo     string
+	Total    decimal.Decimal
+	DocCount int32
+	// Baris yang dikirim ARUS; dasar hitung selisih, jadi suntingan akuntan di IAS tidak dibalikkan.
+	Lines      []byte
+	TargetHash string
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+type IasOutletCompany struct {
+	TenantID  uuid.UUID
+	OutletID  uuid.UUID
+	FromDate  pgtype.Date
+	CompanyID uuid.UUID
+}
+
+type IasSetting struct {
+	TenantID uuid.UUID
+	Active   bool
+	// Transaksi sebelum tanggal ini tidak pernah dijurnal.
+	StartDate       pgtype.Date
+	RunningSince    pgtype.Timestamptz
+	LastRunAt       pgtype.Timestamptz
+	LastErrorCode   pgtype.Text
+	LastErrorDetail pgtype.Text
+	UpdatedAt       pgtype.Timestamptz
+	RunTime         pgtype.Time
 }
 
 type Item struct {
@@ -510,63 +491,6 @@ type ItemWholesaleTier struct {
 	OutletID pgtype.UUID
 	MinQty   decimal.Decimal
 	Price    decimal.Decimal
-}
-
-type JournalCounter struct {
-	TenantID uuid.UUID
-	Type     string
-	Year     int32
-	LastNo   int64
-}
-
-type JournalEntry struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	DocNo      pgtype.Text
-	EntryDate  pgtype.Date
-	Type       string
-	Status     string
-	Narration  string
-	SourceType pgtype.Text
-	SourceRef  pgtype.Text
-	ReversesID pgtype.UUID
-	CreatedBy  pgtype.UUID
-	CreatedAt  pgtype.Timestamptz
-	PostedBy   pgtype.UUID
-	PostedAt   pgtype.Timestamptz
-}
-
-type JournalLine struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	EntryID   uuid.UUID
-	Seq       pgtype.Int8
-	EntryDate pgtype.Date
-	LineNo    int32
-	AccountID uuid.UUID
-	Debit     decimal.Decimal
-	Credit    decimal.Decimal
-	Memo      string
-}
-
-type JournalTemplate struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Type      string
-	Narration string
-	CreatedBy uuid.UUID
-	CreatedAt pgtype.Timestamptz
-}
-
-type JournalTemplateLine struct {
-	TenantID   uuid.UUID
-	TemplateID uuid.UUID
-	LineNo     int32
-	AccountID  uuid.UUID
-	Side       string
-	Memo       string
 }
 
 type McpGrant struct {
@@ -671,28 +595,27 @@ type OauthClient struct {
 }
 
 type Outlet struct {
-	ID                     uuid.UUID
-	TenantID               uuid.UUID
-	Code                   string
-	Name                   string
-	TaxStorePct            decimal.Decimal
-	TaxGovPct              decimal.Decimal
-	Timezone               string
-	Active                 bool
-	CreatedAt              pgtype.Timestamptz
-	UpdatedAt              pgtype.Timestamptz
-	StockLockedAt          pgtype.Timestamptz
-	OpsStartDate           pgtype.Date
-	Address                string
-	Phone                  string
-	ReceiptHeader          string
-	ReceiptFooter          string
-	PettyCashApprovalLimit decimal.Decimal
-	Latitude               pgtype.Numeric
-	Longitude              pgtype.Numeric
-	ReceiptStyle           []byte
-	ReceiptLogo            string
-	ReceiptTemplate        string
+	ID              uuid.UUID
+	TenantID        uuid.UUID
+	Code            string
+	Name            string
+	TaxStorePct     decimal.Decimal
+	TaxGovPct       decimal.Decimal
+	Timezone        string
+	Active          bool
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	StockLockedAt   pgtype.Timestamptz
+	OpsStartDate    pgtype.Date
+	Address         string
+	Phone           string
+	ReceiptHeader   string
+	ReceiptFooter   string
+	Latitude        pgtype.Numeric
+	Longitude       pgtype.Numeric
+	ReceiptStyle    []byte
+	ReceiptLogo     string
+	ReceiptTemplate string
 }
 
 type OwnerPayout struct {
@@ -788,7 +711,6 @@ type PaymentMethod struct {
 	FeePct       decimal.Decimal
 	FeeFlat      decimal.Decimal
 	FeeBearer    string
-	AccountID    pgtype.UUID
 	SmallTxLimit decimal.Decimal
 	SmallTxFlat  decimal.Decimal
 }
@@ -1363,6 +1285,121 @@ type Salesperson struct {
 	UpdatedAt     pgtype.Timestamptz
 }
 
+type SimrsIdempotency struct {
+	TenantID    uuid.UUID
+	Endpoint    string
+	Key         string
+	RequestHash string
+	StatusHttp  int32
+	Respons     []byte
+	CreatedAt   pgtype.Timestamptz
+}
+
+type SimrsIssue struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	OutletID  uuid.UUID
+	DocNo     string
+	RefType   string
+	RefNo     string
+	Note      string
+	Status    string
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	VoidedBy  pgtype.UUID
+	VoidedAt  pgtype.Timestamptz
+	Bucket    string
+}
+
+type SimrsIssueCounter struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	Day      pgtype.Date
+	LastNo   int32
+}
+
+type SimrsIssueLine struct {
+	TenantID   uuid.UUID
+	IssueID    uuid.UUID
+	ItemID     uuid.UUID
+	Qty        decimal.Decimal
+	LotID      uuid.UUID
+	BatchNo    string
+	ExpiryDate pgtype.Date
+}
+
+type SimrsLot struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ItemID     uuid.UUID
+	BatchNo    string
+	ExpiryDate pgtype.Date
+	Qty        decimal.Decimal
+	Aktif      bool
+	CreatedAt  pgtype.Timestamptz
+}
+
+type SimrsResep struct {
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	OutletID     uuid.UUID
+	SimrsResepID string
+	Kelas        string
+	Bucket       string
+	PasienNama   string
+	DokterNama   string
+	Catatan      string
+	Status       string
+	IssueID      pgtype.UUID
+	DiprosesOleh pgtype.UUID
+	DiprosesPada pgtype.Timestamptz
+	DibuatPada   pgtype.Timestamptz
+}
+
+type SimrsResepItem struct {
+	TenantID uuid.UUID
+	ResepID  uuid.UUID
+	ItemID   uuid.UUID
+	NamaObat string
+	Qty      decimal.Decimal
+	Dosis    string
+}
+
+type SimrsTenant struct {
+	TenantID   uuid.UUID
+	Kode       string
+	Aktif      bool
+	DiubahPada pgtype.Timestamptz
+}
+
+// Satu tujuan webhook per tenant; secret disegel AES-256-GCM di aplikasi.
+type SimrsWebhook struct {
+	ID                uuid.UUID
+	TenantID          uuid.UUID
+	Url               string
+	SecretEnc         string
+	Aktif             bool
+	DibuatPada        pgtype.Timestamptz
+	DiubahPada        pgtype.Timestamptz
+	SecretBaruEnc     pgtype.Text
+	RotasiDimintaPada pgtype.Timestamptz
+}
+
+// Antrean kiriman webhook; pengirim mengambil baris dengan FOR UPDATE SKIP LOCKED.
+type SimrsWebhookKirim struct {
+	ID           int64
+	WebhookID    uuid.UUID
+	Peristiwa    string
+	Isi          []byte
+	Status       string
+	Percobaan    int32
+	BerikutPada  pgtype.Timestamptz
+	Galat        pgtype.Text
+	DibuatPada   pgtype.Timestamptz
+	TerkirimPada pgtype.Timestamptz
+}
+
 type StockBalance struct {
 	TenantID  uuid.UUID
 	OutletID  uuid.UUID
@@ -1435,6 +1472,14 @@ type StockCountLine struct {
 	CountedAt   pgtype.Timestamptz
 }
 
+type StockDepo struct {
+	TenantID  uuid.UUID
+	Code      string
+	Name      string
+	Aktif     bool
+	CreatedAt pgtype.Timestamptz
+}
+
 type StockMovement struct {
 	ID           int64
 	TenantID     uuid.UUID
@@ -1448,6 +1493,7 @@ type StockMovement struct {
 	Note         string
 	ActorID      pgtype.UUID
 	CreatedAt    pgtype.Timestamptz
+	SimrsLotID   pgtype.UUID
 }
 
 type StockTransfer struct {

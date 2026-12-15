@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
 	pauth "aciraba/internal/platform/auth"
@@ -177,7 +178,30 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := g.tokens.Issue(cred.UserID.String(), cred.TenantID.String(), cred.OutletID.String(), "api", now)
+	// 7) outlet: header X-Outlet-Id boleh memilih outlet aktif lain di tenant yang sama.
+	outletID := cred.OutletID
+	if v := strings.TrimSpace(r.Header.Get(HeaderOutlet)); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			g.deny(w, http.StatusUnprocessableEntity, "OUTLET_INVALID", "Header "+HeaderOutlet+" harus UUID outlet aktif di tenant ini.")
+			return
+		}
+		if id != cred.OutletID {
+			allowed, err := g.store.OutletAllowed(ctx, cred.TenantID, id)
+			if err != nil {
+				g.log.Error("ext outlet lookup gagal", "err", err)
+				g.deny(w, http.StatusInternalServerError, "INTERNAL", "Terjadi kesalahan pada server.")
+				return
+			}
+			if !allowed {
+				g.deny(w, http.StatusUnprocessableEntity, "OUTLET_INVALID", "Header "+HeaderOutlet+" harus UUID outlet aktif di tenant ini.")
+				return
+			}
+		}
+		outletID = id
+	}
+
+	token, err := g.tokens.Issue(cred.UserID.String(), cred.TenantID.String(), outletID.String(), "api", now)
 	if err != nil {
 		g.deny(w, http.StatusInternalServerError, "INTERNAL", "Terjadi kesalahan pada server.")
 		return

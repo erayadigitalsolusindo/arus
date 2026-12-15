@@ -51,6 +51,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.With(authz.Require("users", authz.ActUpdate)).Put("/users/{id}", h.UpdateUser)
 		r.With(authz.Require("users", authz.ActUpdate)).Put("/users/{id}/password", h.ResetPassword)
 		r.With(authz.Require("users", authz.ActUpdate)).Put("/users/{id}/verify-email", h.VerifyEmail)
+		r.With(authz.Require("users", authz.ActUpdate)).Put("/users/{id}/sso", h.LinkSSO)
 		if h.mfa != nil {
 			r.With(authz.Require("users", authz.ActUpdate)).Delete("/users/{id}/2fa", h.ResetMFA)
 		}

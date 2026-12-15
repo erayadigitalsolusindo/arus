@@ -65,7 +65,10 @@ export default {
     reviewPending: 'Status merchant EraPay masih menunggu verifikasi email dan persetujuan EraPay. Status AKTIF di sini berarti koneksi tenant berhasil.',
     retry: 'Coba lagi',
     enter: 'Masuk ke ERAPAY',
-    entering: 'Membuka EraPay…'
+    entering: 'Membuka EraPay…',
+    iasIntro: 'Aplikasi akuntansi. Masuk dengan akun Eraya yang sama; bila Anda login ke ARUS lewat Eraya, tidak perlu mengetik sandi lagi.',
+    iasEnter: 'Masuk ke IAS',
+    iasJournals: 'Atur jurnal ke IAS'
   },
   signOut: 'Keluar',
   currentOutlet: 'Outlet Sekarang',

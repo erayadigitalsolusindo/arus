@@ -2,7 +2,7 @@ package sales
 
 // Laporan penjualan PER KASIR (rekonsiliasi laci): dibaca dari shift kasir (cash_shifts + cash_shift_counts).
 // Angka "seharusnya", "fisik" dan "selisih" dibekukan saat shift ditutup, jadi identik dengan struk tutup shift dan
-// tidak berubah bila nota diedit kemudian. Retur/kas kecil/bayar piutang sudah ikut di "seharusnya" (diatribusikan ke
+// tidak berubah bila nota diedit kemudian. Retur/bayar piutang sudah ikut di "seharusnya" (diatribusikan ke
 // petugas yang memprosesnya, lihat shift/service.go recapSQL). Shift yang masih terbuka tampil tanpa rekonsiliasi.
 //
 // Siap big data: satu baris per shift (ratusan per bulan), bound waktu per outlet sargable, keyset (opened_at, id),
@@ -91,7 +91,7 @@ type CashierShift struct {
 	VoidCount    int    `json:"void_count"`
 	SalesTotal   string `json:"sales_total"`
 	CashSales    string `json:"cash_sales"`
-	CashFlows    string `json:"cash_flows"` // kas kecil, retur, bayar piutang tunai, dst. (bertanda)
+	CashFlows    string `json:"cash_flows"` // retur, bayar piutang tunai, dst. (bertanda)
 	CashExpected string `json:"cash_expected"`
 	CashCounted  string `json:"cash_counted"`
 	CashDiff     string `json:"cash_diff"`

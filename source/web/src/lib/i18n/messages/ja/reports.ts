@@ -133,7 +133,7 @@ const reports: Messages['reports'] = {
     cashExpected: 'レジ現金（あるべき額）',
     cashCounted: 'レジ現金（実査）',
     cashDiff: 'レジ現金の差異',
-    cashHint: '開始釣銭 + 現金売上 ± 小口現金・返品・売掛回収',
+    cashHint: '開始釣銭 + 現金売上 ± 返品・売掛回収',
     sales: '売上',
     shiftsLabel: 'シフト',
     openLabel: '進行中',

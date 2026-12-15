@@ -77,7 +77,7 @@ func newActEnv(t *testing.T) *actEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc.WithActions(shift.NewService(app, appr), appr).WithMFA(fakeMFA{off: map[uuid.UUID]bool{}})
+	svc.WithActions(appr).WithMFA(fakeMFA{off: map[uuid.UUID]bool{}})
 
 	e := &actEnv{app: app, rdb: rdb, svc: svc, admin: admin, tenant: uuid.New(), outlet: uuid.New(), pin: "482915"}
 	exec := func(sql string, args ...any) {
@@ -90,7 +90,7 @@ func newActEnv(t *testing.T) *actEnv {
 	exec(`INSERT INTO outlets (id, tenant_id, code, name) VALUES ($1, $2, 'main', 'Pusat')`, e.outlet, e.tenant)
 	exec(`INSERT INTO payment_methods (tenant_id, name, kind, is_system) VALUES ($1, 'Tunai', 'cash', true)`, e.tenant)
 	t.Cleanup(func() {
-		for _, tbl := range []string{"audit_log", "cash_movements", "cash_shift_flows", "cash_shift_counts", "cash_shifts", "cash_shift_counters", "payment_methods", "user_outlets", "users", "roles", "outlets"} {
+		for _, tbl := range []string{"audit_log", "cash_shift_flows", "cash_shift_counts", "cash_shifts", "cash_shift_counters", "payment_methods", "user_outlets", "users", "roles", "outlets"} {
 			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, e.tenant)
 		}
 		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, e.tenant)
@@ -139,157 +139,36 @@ func (e *actEnv) count(t *testing.T, sql string, args ...any) int {
 	return n
 }
 
-func TestAIPettyCashAddFlow(t *testing.T) {
-	e := newActEnv(t)
-	ctx := context.Background()
-
-	// Usulan saja TIDAK menulis apa pun.
-	pa, err := e.propose(t, e.cashier, "propose_petty_cash_entry", `{"direction":"out","amount":"85000","category":"Listrik","note":"Toko Listrik Jaya"}`)
-	if err != nil || pa.Kind != KindPettyAdd || !pa.NeedsPin || !pa.NeedsTotp || pa.Fields["amount"] != "85000.00" {
-		t.Fatalf("propose: %+v %v", pa, err)
-	}
-	if n := e.count(t, `SELECT count(*) FROM cash_movements WHERE tenant_id = $1`, e.tenant); n != 0 {
-		t.Fatalf("usulan belum boleh menulis, ada %d baris", n)
-	}
-	// Pengguna lain tidak bisa menyetujui usulan orang.
-	if _, err := e.svc.ConfirmAction(ctx, e.other, pa.ID, nil, ""); !errors.Is(err, ErrActionNotFound) {
-		t.Fatalf("pengguna lain: %v", err)
-	}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, pa.ID, e.good(), totpOK); err != nil {
-		t.Fatalf("confirm: %v", err)
-	}
-	if n := e.count(t, `SELECT count(*) FROM cash_movements WHERE tenant_id = $1 AND amount = 85000 AND direction = 'out' AND category = 'Listrik' AND idem_key = $2 AND created_by = $3`,
-		e.tenant, "ai-"+pa.ID, e.cashier.UserID); n != 1 {
-		t.Fatalf("catatan kas kecil harus tercatat tepat 1 kali, got %d", n)
-	}
-	if n := e.count(t, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'ai.action' AND entity_id = $2`, e.tenant, pa.ID); n != 1 {
-		t.Fatalf("audit ai.action harus 1, got %d", n)
-	}
-	// Usulan sekali pakai: klik ulang tidak mencatat dua kali.
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, pa.ID, e.good(), totpOK); !errors.Is(err, ErrActionNotFound) {
-		t.Fatalf("confirm ulang: %v", err)
-	}
-	if n := e.count(t, `SELECT count(*) FROM cash_movements WHERE tenant_id = $1`, e.tenant); n != 1 {
-		t.Fatalf("harus tetap 1 baris, got %d", n)
-	}
-
-	// Di atas batas persetujuan outlet → kartu butuh PIN; PIN salah ditolak tanpa menulis.
-	big, err := e.propose(t, e.cashier, "propose_petty_cash_entry", `{"direction":"out","amount":"150000","category":"Perlengkapan"}`)
-	if err != nil || !big.NeedsPin {
-		t.Fatalf("kas keluar besar harus butuh PIN: %+v %v", big, err)
-	}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, big.ID, nil, ""); !errors.Is(err, approval.ErrPinRequired) {
-		t.Fatalf("tanpa PIN: %v", err)
-	}
-	bad := &shift.ApprovalIn{UserID: e.approver.UserID, Pin: "111222"}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, big.ID, bad, totpOK); !errors.Is(err, approval.ErrInvalidPin) {
-		t.Fatalf("PIN salah: %v", err)
-	}
-	if n := e.count(t, `SELECT count(*) FROM cash_movements WHERE tenant_id = $1`, e.tenant); n != 1 {
-		t.Fatalf("PIN gagal tidak boleh menulis, got %d", n)
-	}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, big.ID, e.good(), totpOK); err != nil {
-		t.Fatalf("PIN benar: %v", err)
-	}
-	if n := e.count(t, `SELECT count(*) FROM cash_movements WHERE tenant_id = $1 AND amount = 150000 AND approved_by = $2`, e.tenant, e.approver.UserID); n != 1 {
-		t.Fatalf("catatan dengan penyetuju harus tercatat, got %d", n)
-	}
-
-	// Tanpa shift terbuka, usulan ditolak sejak awal (model diberi tahu, kartu tidak muncul).
-	if _, err := e.propose(t, e.other, "propose_petty_cash_entry", `{"direction":"out","amount":"1000","category":"Makan"}`); err == nil {
-		t.Fatal("tanpa shift terbuka harus ditolak")
-	}
-}
-
-func TestAIPettyCashVoidNeedsPin(t *testing.T) {
-	e := newActEnv(t)
-	ctx := context.Background()
-
-	add, err := e.propose(t, e.cashier, "propose_petty_cash_entry", `{"direction":"out","amount":"30000","category":"Makan","note":"salah catat"}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, add.ID, e.good(), totpOK); err != nil {
-		t.Fatal(err)
-	}
-	var movID uuid.UUID
-	if err := e.admin.QueryRow(ctx, `SELECT id FROM cash_movements WHERE tenant_id = $1`, e.tenant).Scan(&movID); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := e.propose(t, e.cashier, "propose_void_petty_cash_entry", `{"movement_id":"bukan-uuid"}`); err == nil {
-		t.Error("id bukan uuid harus ditolak")
-	}
-	if _, err := e.propose(t, e.cashier, "propose_void_petty_cash_entry", `{"movement_id":"`+uuid.NewString()+`"}`); err == nil {
-		t.Error("id tak dikenal harus ditolak")
-	}
-	if _, err := e.propose(t, e.other, "propose_void_petty_cash_entry", `{"movement_id":"`+movID.String()+`"}`); err == nil {
-		t.Error("kasir lain tanpa izin ubah shift tidak boleh mengusulkan pembatalan")
-	}
-	va, err := e.propose(t, e.cashier, "propose_void_petty_cash_entry", `{"movement_id":"`+movID.String()+`"}`)
-	if err != nil || !va.NeedsPin || va.Kind != KindPettyVoid || va.Fields["note"] != "salah catat" {
-		t.Fatalf("propose void: %+v %v", va, err)
-	}
-	voided := func() int {
-		return e.count(t, `SELECT count(*) FROM cash_movements WHERE tenant_id = $1 AND id = $2 AND voided_at IS NOT NULL`, e.tenant, movID)
-	}
-	// Hapus WAJIB PIN: tanpa PIN / PIN salah / penyetuju tak berizin → tidak ada yang dibatalkan, usulan tetap ada.
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, va.ID, nil, ""); !errors.Is(err, approval.ErrPinRequired) {
-		t.Fatalf("tanpa PIN: %v", err)
-	}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, va.ID, &shift.ApprovalIn{UserID: e.approver.UserID, Pin: "111222"}, totpOK); !errors.Is(err, approval.ErrInvalidPin) {
-		t.Fatalf("PIN salah: %v", err)
-	}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, va.ID, &shift.ApprovalIn{UserID: e.other.UserID, Pin: e.pin}, totpOK); !errors.Is(err, approval.ErrInvalidPin) {
-		t.Fatalf("penyetuju tak berizin: %v", err)
-	}
-	if voided() != 0 {
-		t.Fatal("tidak boleh terbatalkan tanpa PIN yang benar")
-	}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, va.ID, &shift.ApprovalIn{UserID: e.approver.UserID, Pin: e.pin}, totpOK); err != nil {
-		t.Fatalf("void dengan PIN benar: %v", err)
-	}
-	if voided() != 1 {
-		t.Fatal("catatan harus terbatalkan (soft void, baris tetap ada)")
-	}
-	if n := e.count(t, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'ai.action' AND entity_id = $2`, e.tenant, va.ID); n != 1 {
-		t.Fatalf("audit ai.action void harus 1, got %d", n)
-	}
-	// Sudah dibatalkan: tidak bisa diusulkan lagi.
-	if _, err := e.propose(t, e.cashier, "propose_void_petty_cash_entry", `{"movement_id":"`+movID.String()+`"}`); err == nil {
-		t.Error("catatan yang sudah dibatalkan tidak boleh diusulkan lagi")
-	}
-}
-
 // Semua aksi tulis wajib kode 2FA PENYETUJU: tanpa kode / kode salah / 2FA belum aktif ditolak tanpa menulis, dan percobaan salah dikunci.
 func TestAIWriteNeedsTOTP(t *testing.T) {
-	e := newActEnv(t)
+	m := newMasterEnv(t)
+	e := m.actEnv
 	ctx := context.Background()
-	rows := func() int { return e.count(t, `SELECT count(*) FROM cash_movements WHERE tenant_id = $1`, e.tenant) }
+	rows := func() int { return e.count(t, `SELECT count(*) FROM items WHERE tenant_id = $1`, e.tenant) }
 	e.rdb.Del(ctx, e.svc.totpKey(e.tenant, e.approver.UserID))
 	t.Cleanup(func() { e.rdb.Del(ctx, e.svc.totpKey(e.tenant, e.approver.UserID)) })
 
-	pa, err := e.propose(t, e.cashier, "propose_petty_cash_entry", `{"direction":"out","amount":"5000","category":"Makan"}`)
+	pa, _, err := m.master(t, m.editor, `{"entity":"item","op":"create","fields":{"name":"Uji TOTP","sell_price":"5000","unit":"pcs"}}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, pa.ID, e.good(), ""); !errors.Is(err, ErrTOTPRequired) {
+	if _, err := e.svc.ConfirmAction(ctx, m.editor, pa.ID, e.good(), ""); !errors.Is(err, ErrTOTPRequired) {
 		t.Fatalf("tanpa TOTP: %v", err)
 	}
 	for i := 0; i < totpMaxFails; i++ {
-		if _, err := e.svc.ConfirmAction(ctx, e.cashier, pa.ID, e.good(), "000000"); !errors.Is(err, ErrTOTPInvalid) {
+		if _, err := e.svc.ConfirmAction(ctx, m.editor, pa.ID, e.good(), "000000"); !errors.Is(err, ErrTOTPInvalid) {
 			t.Fatalf("TOTP salah #%d: %v", i, err)
 		}
 	}
 	var lk *TOTPLockedError
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, pa.ID, e.good(), totpOK); !errors.As(err, &lk) {
+	if _, err := e.svc.ConfirmAction(ctx, m.editor, pa.ID, e.good(), totpOK); !errors.As(err, &lk) {
 		t.Fatalf("setelah %d salah harus terkunci walau kode benar: %v", totpMaxFails, err)
 	}
 	if rows() != 0 {
 		t.Fatal("tidak boleh menulis tanpa TOTP yang benar")
 	}
 	e.rdb.Del(ctx, e.svc.totpKey(e.tenant, e.approver.UserID))
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, pa.ID, e.good(), totpOK); err != nil {
+	if _, err := e.svc.ConfirmAction(ctx, m.editor, pa.ID, e.good(), totpOK); err != nil {
 		t.Fatalf("PIN + TOTP benar: %v", err)
 	}
 	if rows() != 1 {
@@ -297,12 +176,12 @@ func TestAIWriteNeedsTOTP(t *testing.T) {
 	}
 
 	// Penyetuju tanpa 2FA aktif tidak bisa menyetujui; pengguna yang bekerja tidak perlu 2FA.
-	pb, err := e.propose(t, e.cashier, "propose_petty_cash_entry", `{"direction":"out","amount":"5000","category":"Makan"}`)
+	pb, _, err := m.master(t, m.editor, `{"entity":"item","op":"create","fields":{"name":"Uji TOTP 2","sell_price":"5000","unit":"pcs"}}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.svc.mfa = fakeMFA{off: map[uuid.UUID]bool{e.approver.UserID: true}}
-	if _, err := e.svc.ConfirmAction(ctx, e.cashier, pb.ID, e.good(), totpOK); !errors.Is(err, ErrMFANotEnabled) {
+	if _, err := e.svc.ConfirmAction(ctx, m.editor, pb.ID, e.good(), totpOK); !errors.Is(err, ErrMFANotEnabled) {
 		t.Fatalf("penyetuju tanpa 2FA harus ditolak: %v", err)
 	}
 	if rows() != 1 {

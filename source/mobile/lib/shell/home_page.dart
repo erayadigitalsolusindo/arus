@@ -16,9 +16,7 @@ import '../core/widgets/ocean_background.dart';
 import '../features/pos/outbox.dart';
 import '../features/pos/outbox_button.dart';
 import '../features/pos/pos_controller.dart';
-import '../features/pos/petty_cash_page.dart';
 import '../features/pos/pos_repository.dart';
-import '../features/pos/shift_dialog.dart';
 import '../features/ai/halloarus_page.dart';
 import '../features/manage/item_manage_page.dart';
 import '../features/manage/purchase_pages.dart';
@@ -63,17 +61,6 @@ class HomePage extends ConsumerWidget {
             () => context.go('/kasir'),
           )
         : null;
-    final petty = p.permissions.can('sales_orders', 'create')
-        ? _MenuEntry(Icons.payments_outlined, l.pettyMenu, () async {
-            final shift = await ref.read(shiftProvider.future);
-            if (!context.mounted) return;
-            if (shift == null) {
-              await showOpenShiftDialog(context);
-              return;
-            }
-            await showPettyCashPage(context, shift.id);
-          })
-        : null;
     final barang = p.permissions.can('items', 'view')
         ? _MenuEntry(
             Icons.inventory_2_outlined,
@@ -112,7 +99,7 @@ class HomePage extends ConsumerWidget {
         : null;
     // Beranda hanya tiga pintasan; sisanya lewat tombol SEMUA MENU.
     final main = [?kasir, ?laporan, ?barang];
-    final all = [?kasir, ?petty, ?barang, ?pembelian, ?settlement, ?laporan];
+    final all = [?kasir, ?barang, ?pembelian, ?settlement, ?laporan];
 
     return OutletLocationGate(
       child: Scaffold(

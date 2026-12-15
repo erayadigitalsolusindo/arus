@@ -28,8 +28,8 @@ export type AiPolicy = {
 export type AiSettings = { configured: boolean; active: boolean; free: FreeInfo; connector_url?: string; provider: Provider; providers: ProviderInfo[]; history: HistoryInfo; policy: AiPolicy };
 export type ChatImage = { media_type: string; data: string };
 export type ChatMessage = { role: 'user' | 'assistant'; content: string; images?: ChatImage[] };
-export type ActionKind = 'petty_cash_add' | 'petty_cash_void' | 'master_change';
-/** Usulan aksi tulis dari AI; `fields` dibuat server (bukan teks model): kas kecil = direction, amount, category, note, created; master_change = entity, op, target, dan `chg.<kolom>` (nilai baru, atau `lama → baru`). */
+export type ActionKind = 'master_change';
+/** Usulan aksi tulis dari AI; `fields` dibuat server (bukan teks model): master_change = entity, op, target, dan `chg.<kolom>` (nilai baru, atau `lama → baru`). */
 export type PendingAction = { id: string; kind: ActionKind; needs_pin: boolean; needs_totp: boolean; expires_at: string; fields: Record<string, string> };
 export type ToolCall = { name: string; input?: Record<string, unknown>; error?: boolean };
 export type ChatResult = { reply: string; provider: Provider; model: string; tools_used: ToolCall[]; usage: { input_tokens: number; output_tokens: number }; free?: FreeInfo; actions?: PendingAction[]; conversation_id?: string };

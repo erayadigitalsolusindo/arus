@@ -46,7 +46,7 @@ void main() {
         ],
         'flows': [
           {
-            'source': 'petty_cash_in',
+            'source': 'deposit_topup',
             'name': 'Tunai',
             'amount': '5000.00',
             'count': 1,
@@ -68,7 +68,7 @@ void main() {
       expect(all, contains('Tunai (1)'));
       expect(all, contains('QRIS (1)'));
       expect(all, contains('Nota batal'));
-      expect(all, contains('Kas kecil masuk - Tunai'));
+      expect(all, contains('Top-up deposit - Tunai'));
       expect(all, contains('Seharusnya ada (cek fisik)'));
       expect(lines.every((t) => t.length <= Paper.mm58.cols), isTrue);
     },

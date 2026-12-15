@@ -31,7 +31,7 @@ const extapi: Messages['extapi'] = {
     },
     overview: {
       title: 'Overview',
-      lead: 'One API to sync your store data with other applications: items, stock, sales, purchases, accounting journals, and reports.',
+      lead: 'One API to sync your store data with other applications: items, stock, sales, purchases, and reports.',
       rest: { title: 'REST + JSON', text: 'Path-based resources, standard HTTP methods, JSON bodies, and correct status codes.' },
       hmac: { title: 'HMAC signed', text: 'Every request is signed with your secret. Body, path, and time are protected against tampering and replay.' },
       ip: { title: 'IP allowlist', text: 'A credential only works from registered IP addresses/CIDRs. A leaked secret is useless from anywhere else.' },

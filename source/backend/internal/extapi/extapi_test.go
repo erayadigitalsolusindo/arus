@@ -16,18 +16,18 @@ import (
 // Vektor uji yang sama dipajang di portal dokumentasi: developer memverifikasi implementasinya terhadap nilai ini.
 const (
 	vecSecret = "sk_test_0123456789abcdef"
-	vecSig    = "4bc13ded8954dee32457b668cb562c1939966f9196610b8034fbb1e7642a1366" // JANGAN diubah tanpa memperbarui portal dokumentasi
+	vecSig    = "79474419417fd5fba4e79c8dbd1a0774fadd3ff0980c72ddf159bbbfeecae56a" // JANGAN diubah tanpa memperbarui portal dokumentasi
 )
 
 func vector() (string, string) {
 	q := url.Values{"to": {"2026-10-31"}, "from": {"2026-10-01"}, "outlet_id": {"a b"}}
-	sts := StringToSign("get", "/ext/v1/accounting/journals", q, "1760000000", "nonce-0123456789abcdef", BodyHash(nil))
+	sts := StringToSign("get", "/ext/v1/items", q, "1760000000", "nonce-0123456789abcdef", BodyHash(nil))
 	return sts, Sign(vecSecret, sts)
 }
 
 func TestCanonicalString(t *testing.T) {
 	sts, _ := vector()
-	want := "HMAC-SHA256\nGET\n/ext/v1/accounting/journals\nfrom=2026-10-01&outlet_id=a+b&to=2026-10-31\n1760000000\nnonce-0123456789abcdef\n" +
+	want := "HMAC-SHA256\nGET\n/ext/v1/items\nfrom=2026-10-01&outlet_id=a+b&to=2026-10-31\n1760000000\nnonce-0123456789abcdef\n" +
 		"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	if sts != want {
 		t.Fatalf("string kanonik:\n%q\nwant\n%q", sts, want)
@@ -77,7 +77,7 @@ func TestIPAllowed(t *testing.T) {
 func TestBlocked(t *testing.T) {
 	for p, want := range map[string]bool{
 		"/auth/login": true, "/platform/tenants": true, "/public/x": true, "/mcp": true, "/oauth/token": true, "/ext/v1/x": true,
-		"/accounting/journals": false, "/authors": false, "/items": false,
+		"/purchasing/orders": false, "/authors": false, "/items": false,
 	} {
 		if Blocked(p) != want {
 			t.Errorf("Blocked(%q) != %v", p, want)
@@ -101,9 +101,9 @@ func TestBrandValidate(t *testing.T) {
 
 func TestAutoSummaryAndGroup(t *testing.T) {
 	for _, c := range []struct{ m, p, want string }{
-		{"GET", "/accounting/journals", "Daftar accounting journals"},
-		{"GET", "/accounting/journals/{id}", "Detail journals"},
-		{"POST", "/accounting/journals/{id}/post", "Posting journals"},
+		{"GET", "/purchasing/orders", "Daftar purchasing orders"},
+		{"GET", "/purchasing/orders/{id}", "Detail orders"},
+		{"POST", "/purchasing/orders/{id}/post", "Posting orders"},
 		{"GET", "/reports/sales/by-date", "Laporan sales by-date"},
 		{"DELETE", "/items/{id}", "Hapus items"},
 	} {
@@ -120,7 +120,7 @@ func TestAutoSummaryAndGroup(t *testing.T) {
 func TestCatalogDiscoversPermissions(t *testing.T) {
 	r := chi.NewRouter()
 	ok := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
-	r.With(authz.Require("journals", authz.ActCreate)).Post("/accounting/journals", ok)
+	r.With(authz.Require("suppliers", authz.ActCreate)).Post("/purchasing/orders", ok)
 	r.With(authz.RequireAny([2]string{"items", authz.ActView}, [2]string{"stock_card", authz.ActView})).Get("/items/search", ok)
 	r.Get("/open/thing", ok)
 	r.Get("/auth/me", ok)
@@ -134,7 +134,7 @@ func TestCatalogDiscoversPermissions(t *testing.T) {
 	if _, found := by["GET /platform/tenants"]; found {
 		t.Error("rute /platform tidak boleh masuk katalog")
 	}
-	if e := by["POST /accounting/journals"]; len(e.Permissions) != 1 || e.Permissions[0] != (PermRef{"journals", "create"}) || e.Auth != "hmac" {
+	if e := by["POST /purchasing/orders"]; len(e.Permissions) != 1 || e.Permissions[0] != (PermRef{"suppliers", "create"}) || e.Auth != "hmac" {
 		t.Errorf("Require: %+v", e)
 	}
 	if e := by["GET /items/search"]; len(e.Permissions) != 2 {
@@ -146,7 +146,7 @@ func TestCatalogDiscoversPermissions(t *testing.T) {
 	if e := by["GET /auth/me"]; e.Auth != "jwt" {
 		t.Errorf("auth harus jwt: %+v", e)
 	}
-	if len(cat.Filter([]string{"accounting"}).Endpoints) != len(cat.Endpoints)-1 {
+	if len(cat.Filter([]string{"purchasing"}).Endpoints) != len(cat.Endpoints)-1 {
 		t.Error("Filter tidak menyembunyikan grup")
 	}
 	_ = httptest.NewRecorder

@@ -106,7 +106,7 @@ export default {
     docTitle: 'Izinkan Claude | ACIRABA',
     title: 'Izinkan {name} membaca data ARUS?',
     lead: 'Anda masuk sebagai {user}. {name} (kembali ke {host}) meminta izin untuk:',
-    c1: 'Membaca ringkasan penjualan, stok, piutang/hutang, kas, dan akuntansi sesuai hak akses Anda.',
+    c1: 'Membaca ringkasan penjualan, stok, piutang/hutang, dan kas sesuai hak akses Anda.',
     c2: 'Melihat pelanggan hanya sebagai "Pelanggan 1, 2, …" (nama, telepon, alamat tidak pernah dikirim).',
     c3: 'Tidak bisa menambah, mengubah, atau menghapus data apa pun.',
     allow: 'Izinkan',
@@ -117,7 +117,7 @@ export default {
   },
   empty: {
     title: 'Tanya apa saja tentang data usaha Anda',
-    hint: 'HalloArus membaca penjualan, stok, piutang/hutang, kas, dan akuntansi sesuai hak akses Anda, lalu menyimpulkan dan memberi saran.'
+    hint: 'HalloArus membaca penjualan, stok, piutang/hutang, dan kas sesuai hak akses Anda, lalu menyimpulkan dan memberi saran.'
   },
   suggestions: {
     s1: 'Bagaimana penjualan 30 hari terakhir dibanding 30 hari sebelumnya?',
@@ -152,7 +152,7 @@ export default {
     done: 'Tersimpan',
     cancelled: 'Dibatalkan',
     expired: 'Kedaluwarsa',
-    kind: { petty_cash_add: 'Usulan: catat kas kecil', petty_cash_void: 'Usulan: batalkan catatan kas kecil', master_change: 'Usulan: ubah data master' },
+    kind: { master_change: 'Usulan: ubah data master' },
     ent: { item: 'Barang', member: 'Pelanggan', supplier: 'Supplier', voucher: 'Kupon', storefront: 'Storefront' },
     op: { create: 'Tambah baru', update: 'Ubah', set_active: 'Aktif / nonaktif' },
     target: 'Data',
@@ -194,13 +194,6 @@ export default {
       active: 'Status'
     },
     masterWarn: 'Tidak ada hapus permanen: menonaktifkan hanya menyembunyikan data. Perubahan baru berlaku setelah penyetuju memasukkan PIN dan kode 2FA.',
-    direction: 'Jenis',
-    dir: { out: 'Kas keluar', in: 'Kas masuk' },
-    amount: 'Jumlah',
-    category: 'Kategori',
-    note: 'Catatan',
-    created: 'Dicatat',
-    voidWarn: 'Pembatalan mengubah uang laci yang dihitung saat tutup shift dan tidak bisa diulang.',
     pinHint: 'PIN dan kode 2FA penyetuju diketik oleh penyetuju di sini dan dikirim langsung ke server; tidak pernah dikirim ke AI.',
     totp: 'Kode 2FA penyetuju',
     approve: 'Setujui',
@@ -261,11 +254,6 @@ export default {
     receivables_summary: 'Piutang & umur piutang',
     payables_summary: 'Hutang pemasok',
     purchases_summary: 'Ringkasan pembelian',
-    cash_shifts_summary: 'Kontrol shift kasir',
-    petty_cash_summary: 'Kas kecil',
-    list_petty_cash: 'Daftar catatan kas kecil',
-    propose_petty_cash_entry: 'Usulan catat kas kecil',
-    propose_void_petty_cash_entry: 'Usulan batalkan kas kecil',
-    accounting_balances: 'Saldo akun (buku besar)'
+    cash_shifts_summary: 'Kontrol shift kasir'
   }
 };

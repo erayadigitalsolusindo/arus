@@ -39,7 +39,7 @@ Aturan: kerjakan berurutan; jangan lompat fase tanpa persetujuan pengguna. Setia
 - [ ] 5.3 Edit/void nota, retur penjualan, pembayaran piutang, saldo awal piutang (FR-ONB-04) — **sebagian: edit/batal nota, pembayaran piutang/cicilan + daftar piutang, dan retur penjualan (FR-AR-01..03) selesai 2026-10-09**; **batal retur penjualan + deposit member selesai 2026-10-10**; **saldo awal piutang (FR-ONB-04) selesai 2026-10-10**; sisa: pembatalan pembayaran piutang (FR-AR-07, tidak menghalangi go-live)
 - [x] 5.4 print-agent Go + cetak struk — **selesai 2026-10-10 (untuk web): cetak struk lewat browser selesai 2026-10-10** (model struk server `GET /sales/{id}/receipt`, cetak ulang tercatat, 58/80 mm, Chrome `--kiosk-printing`; panduan `source/deploy/PC-KASIR.md`); **print-agent ESC/POS selesai 2026-10-10** (`source/print-agent`, template tetap di web `escpos.ts`); **struk tutup shift + cetak rekap Penjualan Hari Ini selesai 2026-10-10** (`lib/pos/report-receipts.ts`); uji printer fisik oleh pengguna: berhasil; sisa: struk retur/bayar piutang/top-up (belum diminta), Bluetooth/Android (Fase 10). Laci uang tidak dipakai Kotak Cantik
 - [x] 5.5 **Shift kasir (FR-POS-16)** — selesai 2026-10-10: buka shift wajib + modal awal, tutup shift dengan hitung fisik per metode, selisih wajib catatan + PIN (`shift_close.approve`), rekap beku, Daftar Shift (`/shifts`)
-- [x] 5.5b **Kas kecil kasir (FR-POS-23)** — selesai 2026-10-11: migration `00064_cash_movements`, `internal/shift/pettycash*.go` (`POST /shifts/petty-cash`, `/{id}/void`, `PUT /limit`), masuk rekap shift + `sales/list.go` flows; web `PettyCashModal` (tombol di `PosScreen`), Android `petty_cash_page.dart`; test `TestPettyCash`. **Laporan kas kecil per kategori** selesai 2026-10-13 (`GET /accounting/reports/petty-cash`, `/accounting/petty-cash`); jurnal otomatis kas kecil tersedia di 8a.3 tahap 4
+- [x] 5.5b ~~Kas kecil kasir (FR-POS-23)~~ — **dihapus 2026-12-14** bersama modul akuntansi (migration `00159_remove_accounting`).
 
 **Fase 6 — Pembelian** (keputusan 2026-10-09; UI `purchase-orders.html`, `suppliers.html`)
 - [x] 6.1 **HPP per cabang**: tabel `item_outlet_costs` (`00035`); `items.avg_cost/last_cost` = HPP awal/bawaan cabang yang belum punya baris. Penjualan, pecah satuan, opname, daftar/detail item memakai HPP cabang
@@ -57,19 +57,16 @@ Aturan: kerjakan berurutan; jangan lompat fase tanpa persetujuan pengguna. Setia
 - [x] 7.2 Laporan persedian barang (`GET /reports/stock/valuation`, keyset per nama, saldo `stock_balances` (tanpa filter tanggal) atau `balance_after` movement terakhir per bucket (dengan `to`), total seluruh hasil filter di luar paginasi, indeks `00078`) + halaman `/reports/stock/valuation`; izin modul baru `stock_reports.view` — selesai 2026-10-15
 - [ ] 7.3 Sisa Fase 7: mutasi stok (sesuai PRD §6.3); laporan pembelian dan **laporan hutang/piutang** (beredar+aging, pembayaran, saldo per pihak, buku bantu, saldo di pemasok; `/reports/{payables,receivables}/*`, `/reports/supplier-credits`) sudah selesai 2026-10-15; ringkasan harian `sales_daily_summary` (migration `00077`) belum diaktifkan — hook tulis dibebas-pintaskan sampai volume data membutuhkan (keputusan 2026-10-15)
 
-**Fase 8 — Modul opsional (sesuai scope 1.1)**: Resto/KDS (`table-floor-map.html`, `kds-queue.html`, Redis Pub/Sub), SIAK akuntansi (`ledger-explorer.html`, `accounting-dashboard.html`), Acipay, payment gateway
+**Fase 8 — Modul opsional (sesuai scope 1.1)**: Resto/KDS (`table-floor-map.html`, `kds-queue.html`, Redis Pub/Sub), Acipay, payment gateway
 
-**Fase 8a — Akuntansi SIAK (dimulai 2026-10-11; rancangan `docs/ARCHITECTURE.md` §4b, PRD §7.9)**
-- [x] 8a.1 Fase A: COA (+template retail), periode, jurnal manual JU/KM/KK/TK, buku besar, kas/bank
-- [x] 8a.2 Fase B: neraca saldo, laba rugi, neraca, kas/bank, jurnal umum, laporan kas kecil per kategori, rekonsiliasi bank manual, dan draf jurnal penutup tahun (posting penutup tetap oleh akuntan; diperbarui 2026-10-13)
-- [ ] 8a.3 Fase C: jurnal otomatis + pemetaan akun per metode bayar (penjualan harian per outlet; pembelian/piutang/hutang/retur per dokumen)
-  - [x] tahap 1: pemetaan akun (`account_mappings`, halaman pengaturan)
-  - [x] tahap 2: draf penjualan harian + posting massal (tombol di halaman jurnal); [x] job malam; [x] tahap 3: pembelian/retur/piutang/hutang/deposit; [x] tahap 4: opname/kas shift/kas kecil
+**Fase 8a — Akuntansi SIAK: DIHAPUS 2026-12-14** (akuntansi dibangun sebagai modul mandiri terpisah; ARUS tidak lagi memiliki jurnal/COA).
+- [x] 8a.1 Jurnal ringkasan harian ke IAS (`/ias`, izin `ias`): draf per outlet/hari/sumber, pembaruan draf, jurnal selisih setelah diposting (2026-12-16).
+- [x] 8a.2 Jurnal IAS ke beberapa perusahaan (dipilih per outlet, pemetaan akun per perusahaan) + jurnal opname dan mutasi stok (2026-12-16).
 
 **Fase 8b — HalloArus: asisten AI hanya-baca (permintaan pengguna 2026-10-11)**
 - [x] 8b.1 Menu Utama → HalloArus (`/halloarus`, izin `ai_assistant`): chat dengan Claude, API key milik tenant (BYOK, dienkripsi), 16 tool baca di semua domain (penjualan, stok, piutang/hutang, pembelian, kas/shift, akuntansi), transaksi READ ONLY, pelanggan dianonimkan
 - [x] 8b.3 Akun gratis (kuota harian, key platform) dan connector MCP untuk langganan Claude pengguna
-- [x] 8b.4 (2026-11-06) Aksi tulis HalloArus lewat USULAN + persetujuan pengguna di kartu: catat kas kecil (termasuk dari foto nota, penyedia Claude) dan batalkan kas kecil (wajib PIN penyetuju); izin `ai_assistant.create`; MCP tetap hanya-baca
+- [x] 8b.4 (2026-11-06) Aksi tulis HalloArus lewat USULAN + persetujuan pengguna di kartu: izin `ai_assistant.create`; MCP tetap hanya-baca
 - [x] 8b.6 (2026-11-06) Penyedia AI kustom per tenant (OpenAI-compatible: base URL + model + key terenkripsi, anti-SSRF, maks 5)
 - [x] 8b.7 (2026-11-06) Riwayat percakapan terenkripsi (pemilik saja, 90 hari, saklar tenant, percakapan sementara, hapus semua) + redesain tampilan HalloArus bertema AI
 - [x] 8b.8 (2026-11-06) Kebijakan HalloArus oleh Platform Admin: aturan global + pengecualian per tenant (domain data, aksi tulis, HPP/laba, BYOK/kustom, foto nota, riwayat, MCP, akun gratis, batas pemakaian); aturan platform menang atas izin role (`/platform/halloarus`)

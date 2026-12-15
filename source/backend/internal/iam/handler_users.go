@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"errors"
 	"net/http"
 
 	"aciraba/internal/platform/httpx"
@@ -90,6 +91,35 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// LinkSSO membuat akun SSO Eraya dari nama + email pengguna ini lalu menautkannya.
+// Sandi sementara hanya kembali untuk akun SSO baru.
+func (h *Handler) LinkSSO(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	sandi, baru, err := h.svc.TautkanSSO(r.Context(), actor(r), id)
+	switch {
+	case errors.Is(err, ErrSSOMati):
+		httpx.Error(w, http.StatusServiceUnavailable, "SSO_DISABLED", "Pembuatan akun SSO belum diaktifkan di server.")
+		return
+	case errors.Is(err, ErrSSOTakAktif):
+		httpx.Error(w, http.StatusConflict, "ACCOUNT_DISABLED", "Akun dinonaktifkan. Hubungi administrator.")
+		return
+	case errors.Is(err, ErrSSOSudahLain):
+		httpx.Error(w, http.StatusConflict, "SSO_LINKED_OTHER", "Akun ini sudah tertaut ke akun Eraya lain.")
+		return
+	case errors.Is(err, ErrSSOGagal):
+		h.log.Error("taut sso gagal", "err", err)
+		httpx.Error(w, http.StatusBadGateway, "SSO_FAILED", "SSO tidak menjawab atau menolak permintaan. Coba lagi.")
+		return
+	case err != nil:
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"akun_baru": baru, "sandi_sementara": sandi})
 }
 
 // VerifyEmail menandai email pengguna lain sebagai terverifikasi (manual, mis. saat email macet atau tanpa internet).

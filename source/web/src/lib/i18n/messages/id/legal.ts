@@ -18,7 +18,7 @@ export default {
     title: 'Syarat Layanan',
     s1: {
       title: '1. Ringkasan singkat',
-      body: `- ARUS adalah layanan kasir, stok, pembelian, laporan, dan akuntansi untuk usaha ritel dan makanan-minuman. Dengan mendaftar atau memakainya, Anda menyetujui syarat ini.
+      body: `- ARUS adalah layanan kasir, stok, pembelian, dan laporan untuk usaha ritel dan makanan-minuman. Dengan mendaftar atau memakainya, Anda menyetujui syarat ini.
 - Data usaha Anda tetap milik Anda. Kami hanya memprosesnya untuk menyediakan layanan (lihat Kebijakan Privasi).
 - ARUS hanya boleh dipakai untuk transaksi yang sah dan sesuai hukum yang berlaku di Indonesia dan di negara tempat usaha Anda beroperasi. Transaksi ilegal dilarang keras (bagian 7).
 - Kami dapat menangguhkan atau menghentikan akun yang melanggar, dan bekerja sama dengan otoritas yang berwenang.
@@ -37,9 +37,9 @@ export default {
     },
     s3: {
       title: '3. Layanan yang kami sediakan',
-      body: `- Kasir (web dan Android), shift, kas kecil, retur, kredit dan piutang, member, serta cetak struk.
+      body: `- Kasir (web dan Android), shift, retur, kredit dan piutang, member, serta cetak struk.
 - Stok dan master data: ledger stok, opname, mutasi antar cabang, pembelian, hutang, dan harga per cabang.
-- Laporan, dasbor, dan akuntansi (SIAK), dengan ekspor Excel dan PDF.
+- Laporan dan dasbor, dengan ekspor Excel dan PDF.
 - Fitur opsional: asisten AI HalloArus, API eksternal, pembayaran QRIS lewat EraPay, domain kustom.
 - Paket langganan dengan batas dan modul yang berbeda (bagian 5).
 
@@ -86,7 +86,7 @@ Dilarang keras memakai ARUS untuk:
 | Barang atau jasa terlarang | Narkotika dan zat terlarang, senjata atau bahan peledak ilegal, barang curian atau palsu, satwa dan tumbuhan dilindungi, serta barang yang dilarang diperdagangkan
 | Perjudian dan penipuan | Perjudian ilegal, skema piramida atau ponzi, penipuan penjualan, dan pemalsuan transaksi
 | Pencucian uang dan pendanaan terorisme | Menyamarkan asal uang, memecah transaksi untuk menghindari pelaporan, atau mendanai kegiatan terlarang (UU No. 8 Tahun 2010 dan UU No. 9 Tahun 2013)
-| Pemalsuan pembukuan dan penghindaran pajak | Membuat nota atau jurnal fiktif, menyembunyikan penjualan, atau memanipulasi laporan untuk menghindari kewajiban pajak
+| Pemalsuan pembukuan dan penghindaran pajak | Membuat nota fiktif, menyembunyikan penjualan, atau memanipulasi laporan untuk menghindari kewajiban pajak
 | Pelanggaran hak konsumen | Menjual barang kedaluwarsa atau berbahaya, harga menyesatkan, atau menahan hak konsumen (UU No. 8 Tahun 1999)
 | Pelanggaran data pribadi dan sistem elektronik | Memakai data pelanggan tanpa dasar sah, akses ilegal, atau penyalahgunaan sistem elektronik (UU No. 27 Tahun 2022 dan UU ITE)
 | Pelanggaran sanksi dan perizinan | Bertransaksi dengan pihak yang terkena sanksi atau menjual barang yang memerlukan izin tanpa izin tersebut
@@ -117,9 +117,9 @@ Bila Anda melihat penyalahgunaan ARUS, laporkan ke info@erayadigital.co.id.`
 - Sengketa, pengembalian dana, dan chargeback dengan pelanggan atau penyedia adalah urusan Anda dengan pihak tersebut.`
     },
     s10: {
-      title: '10. Fitur AI, laporan, akuntansi, dan pajak',
+      title: '10. Fitur AI, laporan, dan pajak',
       body: `- Jawaban asisten AI (HalloArus atau connector MCP) dibuat otomatis dan dapat keliru atau tidak lengkap. Periksa kembali sebelum dipakai mengambil keputusan.
-- Hasil AI, dasbor, laporan, dan jurnal otomatis adalah alat bantu. Semuanya bukan nasihat hukum, pajak, keuangan, atau akuntansi.
+- Hasil AI, dasbor, dan laporan adalah alat bantu. Semuanya bukan nasihat hukum, pajak, keuangan, atau akuntansi.
 - Anda dan akuntan Anda bertanggung jawab atas kebenaran pembukuan, laporan keuangan, dan kewajiban pajak usaha Anda, termasuk penerbitan faktur atau bukti pajak yang diwajibkan.
 - Struk dan nota dari ARUS adalah bukti transaksi usaha Anda; kami tidak menerbitkannya atas nama kami.`
     },
@@ -189,7 +189,7 @@ Pertanyaan tentang syarat ini: Eraya Digital Solusindo, info@erayadigital.co.id.
     title: 'Kebijakan Privasi',
     s1: {
       title: '1. Ringkasan singkat',
-      body: `- Kami hanya memproses data yang diperlukan untuk menjalankan ARUS (kasir, stok, pembelian, laporan, akuntansi) bagi usaha Anda.
+      body: `- Kami hanya memproses data yang diperlukan untuk menjalankan ARUS (kasir, stok, pembelian, laporan) bagi usaha Anda.
 - Kami tidak menjual data, tidak menampilkan iklan, dan tidak memakai pelacak atau analitik pihak ketiga di aplikasi web maupun Android.
 - Data tiap usaha (tenant) dipisahkan di server dan di database (Row Level Security), sehingga satu usaha tidak bisa melihat usaha lain.
 - Password disimpan sebagai hash argon2id, tidak pernah dalam bentuk aslinya.
@@ -221,17 +221,16 @@ Bila usaha Anda menyimpan data pribadi pelanggan atau pegawai, usaha Anda bertan
       body: `Data yang Anda masukkan ke ARUS adalah milik usaha Anda. Kami tidak memakainya untuk tujuan lain selain menyediakan layanan.
 
 | Modul | Contoh data
-| Penjualan dan kasir | Nota, baris barang, harga, pembayaran per metode, kasir, shift, kas kecil
+| Penjualan dan kasir | Nota, baris barang, harga, pembayaran per metode, kasir, shift
 | Member | Nama, jenis kelamin, telepon, email, alamat, poin, deposit, level
 | Piutang dan hutang | Pihak, jumlah, cicilan, jatuh tempo, pelunasan
 | Stok dan pembelian | Barang, gambar, pemasok, pembelian, opname, mutasi
-| Akuntansi (SIAK) | Bagan akun, jurnal, rekonsiliasi bank
 
 ARUS tidak dirancang untuk menyimpan NIK, data biometrik, atau nomor kartu pembayaran. Mohon tidak memasukkannya ke kolom catatan.`
     },
     s5: {
       title: '5. Tujuan dan dasar pemrosesan',
-      body: `- Menyediakan fitur ARUS: kasir, stok, pembelian, laporan, dan akuntansi.
+      body: `- Menyediakan fitur ARUS: kasir, stok, pembelian, dan laporan.
 - Mengautentikasi pengguna dan mencegah penyalahgunaan (batas percobaan login, pembatasan laju, 2FA untuk admin platform).
 - Mencatat audit perubahan penting: siapa, melakukan apa, kapan, dan dari alamat IP mana.
 - Mengirim email transaksional seperti verifikasi email dan reset password.
@@ -366,7 +365,6 @@ Pertanyaan atau permintaan terkait privasi: Eraya Digital Solusindo, info@erayad
 | Penjualan | Daftar penjualan, retur penjualan, dan kupon belanja
 | Pembelian dan hutang | Faktur beli, retur beli, dan pembayaran hutang pemasok
 | Laporan | Penjualan, pembelian, retur, hutang, piutang, dan persediaan, dengan ekspor Excel dan PDF
-| SIAK | Akuntansi: kode akun, jurnal, buku besar, neraca, laba rugi, kas dan bank
 | HalloArus | Asisten AI hanya-baca untuk bertanya soal angka toko
 | Pengguna, Role dan Hak Akses, Outlet | Mengatur orang, izin, dan cabang
 | Audit Log | Jejak siapa mengubah apa dan kapan
@@ -410,11 +408,10 @@ Pintasan keyboard (tekan F1 di kasir untuk melihat daftarnya):
 Di dialog bayar: F1 tunai, F2 kredit, F3 non-tunai, F4 split.`
     },
     s5: {
-      title: '5. Shift dan kas kecil',
+      title: '5. Shift',
       body: `- Nota hanya bisa disimpan saat shift terbuka. Bila muncul pesan "Buka shift kasir dulu", buka shift dengan mengisi modal awal.
 - Saat menutup shift, hitung uang fisik per metode pembayaran. Bila ada selisih, catatan wajib diisi dan perlu PIN penyetuju.
 - Struk tutup shift dan rekap harian dapat dicetak untuk serah terima.
-- Kas kecil (kas masuk dan keluar) dicatat per shift; nominal di atas batas tertentu memerlukan persetujuan dengan PIN.
 - Satu kasir sebaiknya satu shift pada satu waktu agar laci kas mudah direkonsiliasi. Laporan "Per Kasir" menampilkan selisih tiap shift.`
     },
     s6: {
@@ -476,12 +473,11 @@ Panduan lengkapnya ada di berkas PC-KASIR.md di repositori.`
 - Biaya MDR metode bayar diatur di menu Data Metode Pembayaran, termasuk aturan transaksi kecil.`
     },
     s12: {
-      title: '12. Laporan, dasbor, dan akuntansi',
+      title: '12. Laporan dan dasbor',
       body: `- Laporan Penjualan: per faktur, per faktur detail, per barang, per kasir, omset pelanggan, pelanggan per faktur, dan per tanggal.
 - Ada juga Laporan Pembelian, Retur, Hutang, Piutang, Master, dan nilai Persediaan.
 - Semua laporan bisa diekspor ke Excel dan PDF. Rentang tanggal maksimal 366 hari; pakai filter outlet, kasir, atau kategori untuk mempersempit.
 - Dasbor menampilkan ringkasan dan peringatan, misalnya stok menipis.
-- SIAK: jurnal dibuat sebagai draf lalu diposting oleh akuntan (tidak bisa diubah setelah posting). Penjualan dapat dijurnalkan otomatis. Tersedia buku besar, neraca saldo, laba rugi, neraca, kas dan bank, rekonsiliasi bank, dan tutup tahun.
 - HalloArus menjawab pertanyaan tentang angka toko. Data pelanggan tidak dikirim ke penyedia AI.`
     },
     s13: {
@@ -491,7 +487,7 @@ Panduan lengkapnya ada di berkas PC-KASIR.md di repositori.`
 - Izinkan Kamera untuk memindai barcode, dan Perangkat di sekitar untuk printer Bluetooth.
 - Pasangkan printer thermal di pengaturan Android lebih dulu, lalu pilih di Pengaturan printer aplikasi (58 atau 80 mm).
 - APK unduhan langsung memeriksa versi baru dan menawarkan pembaruan otomatis. Versi Google Play diperbarui lewat Google Play.
-- Fitur lengkap: kasir, shift, kas kecil, member, QRIS, kredit, nota pending, dan Penjualan hari ini.
+- Fitur lengkap: kasir, shift, member, QRIS, kredit, nota pending, dan Penjualan hari ini.
 - Belum tersedia: retur penjualan, mode offline, dan printer yang hanya mendukung BLE.`
     },
     s14: {
@@ -568,7 +564,7 @@ Owner juga dapat menonaktifkan pegawai sendiri di menu Pengguna tanpa menunggu k
 | Profil akun: nama, email, nomor HP, dan peran | Penghapusan akun pengguna atau usaha
 | Password (hash), PIN penyetuju, kode 2FA, dan sesi login | Penghapusan akun pengguna atau usaha
 | Kredensial API, token connector MCP, dan API key AI yang dipasang usaha | Penghapusan usaha
-| Data usaha: transaksi, stok, pembelian, member, piutang dan hutang, jurnal akuntansi, dan laporan | Penghapusan usaha
+| Data usaha: transaksi, stok, pembelian, member, piutang dan hutang, dan laporan | Penghapusan usaha
 | Gambar barang dan berkas yang diunggah | Penghapusan usaha
 | Audit log usaha | Penghapusan usaha
 

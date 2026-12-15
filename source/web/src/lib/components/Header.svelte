@@ -3,12 +3,13 @@
   import { t } from '#lib/i18n/index.ts';
   import ShortcutBar from '#lib/components/ShortcutBar.svelte';
   import LanguageSwitcher from '#lib/components/LanguageSwitcher.svelte';
-  import { session, logout } from '#lib/auth/session.svelte.ts';
+  import { can, session, logout } from '#lib/auth/session.svelte.ts';
   import { initials } from '#lib/auth/initials.ts';
   import { me } from '#lib/profile/me.svelte.ts';
   import Modal from '#lib/components/Modal.svelte';
   import ErapayLogo from '#lib/components/ErapayLogo.svelte';
   import { api } from '#lib/api/client.ts';
+  import { IAS_SSO_URL } from '#lib/ias/api.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
 
   let { onmenu }: { onmenu: () => void } = $props();
@@ -268,5 +269,22 @@
         </button>
       {/if}
     </div>
+    {#if IAS_SSO_URL}
+      <div class="surface-card p-4 sm:p-5 mt-4">
+        <img src="/ias-logo.webp" alt="IAS" width="1728" height="576" class="ias-logo h-14 w-auto" />
+        <p class="mt-3 text-sm text-[var(--text-secondary)]">{t('shell.ecosystem.iasIntro')}</p>
+        <a href={IAS_SSO_URL} target="_blank" rel="noopener noreferrer" class="btn btn-primary mt-4 w-full"><i class="icon-external-link me-1.5"></i>{t('shell.ecosystem.iasEnter')}</a>
+        {#if can('ias', 'view')}
+          <a href="/ias" class="btn btn-outline mt-2 w-full" onclick={() => (ecosystemOpen = false)}>{t('shell.ecosystem.iasJournals')}</a>
+        {/if}
+      </div>
+    {/if}
   </Modal>
 {/if}
+
+<style>
+  /* Logo IAS berwarna biru tua: beri garis tepi putih di mode gelap (sama seperti di IAS). */
+  :global(:root[data-theme='dark']) .ias-logo {
+    filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff);
+  }
+</style>

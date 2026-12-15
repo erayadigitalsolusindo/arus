@@ -23,7 +23,7 @@
 $ arus status
   backend   Go modular monolith ........ ±37 modul · ±290 endpoint · 117 migration
   database  PostgreSQL + RLS per tenant . tanpa stored procedure bisnis
-  web       SvelteKit 3 SPA ............. kasir modern + klasik · laporan · SIAK
+  web       SvelteKit 3 SPA ............. kasir modern + klasik · laporan
   mobile    Flutter (Android) ........... kasir lengkap · offline tunai · struk Bluetooth · rilis Play
   printer   print-agent Go (ESC/POS) .... kurir RAW di PC kasir
   go-live   pilot 1 toko ritel .......... sedang disiapkan
@@ -58,7 +58,7 @@ Dibangun ulang dari nol untuk menggantikan sistem lama (CodeIgniter 4 + Node.js 
 - Bayar tunai, non-tunai, split, **kredit + DP**, **QRIS EraPay** (+ simpan paksa bila gateway tak terjangkau, dengan PIN penyetuju)
 - Member, poin, kupon, salesman, biaya lain dinamis; peringatan stok kurang dan harga di bawah HPP
 - **Shift kasir**: modal awal, hitung fisik per metode, selisih wajib catatan + PIN
-- **Kas kecil** per shift, struk 58/80 mm, struk tutup shift, rekap harian
+- Struk 58/80 mm, struk tutup shift, rekap harian
 - Edit/batal nota lewat **revisi**, retur penjualan
 - **Onboarding** tenant baru: wizard profil → cabang → master dasar → **import barang + saldo awal stok dari Excel/CSV** (template, pratinjau, laporan masalah)
 
@@ -97,10 +97,6 @@ Dibangun ulang dari nol untuk menggantikan sistem lama (CodeIgniter 4 + Node.js 
 - **Penjualan Langsung** real-time (SSE)
 - Laporan penjualan (per faktur, detail, barang, kasir/rekonsiliasi laci, pelanggan, tanggal), pembelian, retur, hutang/piutang, master, nilai persediaan
 - Ekspor **Excel + PDF** · rentang sampai 1 tahun · paginasi keyset (diukur di 330 rb nota)
-
-**📚 Akuntansi (SIAK)**
-- Bagan akun, periode, jurnal draf → posting immutable, buku besar, neraca saldo, laba rugi, neraca
-- Kas & bank, rekonsiliasi bank, kas kecil, **tutup tahun**, jurnal otomatis dari transaksi
 
 </td></tr>
 <tr><td valign="top">
@@ -209,7 +205,7 @@ Buka <http://localhost:5200> → **Register** untuk membuat tenant dan Owner per
 | Opsional | Perintah |
 |---|---|
 | Data contoh | `cd source/backend && go run ./cmd/seeddemo` |
-| Data demo 1 bulan (tenant lengkap + akuntansi) | `go run ./cmd/seedlive` (lihat [`docs/DEV-ENV.md`](docs/DEV-ENV.md)) |
+| Data demo 1 bulan (tenant lengkap) | `go run ./cmd/seedlive` (lihat [`docs/DEV-ENV.md`](docs/DEV-ENV.md)) |
 | Penjualan dummy untuk laporan | `go run ./cmd/seedsales` |
 | Mobile | `cd source/mobile && flutter pub get && flutter run` |
 | Print-agent | [`source/print-agent`](source/print-agent) + [`PC-KASIR.md`](source/deploy/PC-KASIR.md) |
@@ -299,7 +295,7 @@ Test membuat dan membersihkan tenant uji sendiri; pakai database dev, bukan prod
 Kasir native (Flutter) dengan API Go yang sama dengan web.
 
 - **Kasir lengkap**: katalog bergambar, scan kamera + pemindai HID, keranjang dengan harga dari server, bayar tunai/non-tunai/split/**kredit**, **QRIS EraPay**, member & tukar poin, salesman, ubah harga dengan PIN penyetuju, biaya lain, nota pending, pintasan barang, filter kategori
-- **Shift**: buka/tutup dengan hitung fisik, kas kecil, Penjualan hari ini, pindah cabang
+- **Shift**: buka/tutup dengan hitung fisik, Penjualan hari ini, pindah cabang
 - **Transaksi tunai offline**: nota masuk antrean di perangkat (Idempotency-Key tetap), katalog/metode bayar/shift di-cache, sinkron otomatis saat online; tutup shift menunggu antrean kosong
 - **Kelola barang** (foto, satuan, kategori, stok opname per barang), catat pembelian tunai, **laporan** penjualan per hari/metode bayar, **HalloArus**
 - Masuk dengan Google atau **Eraya (SSO)**, mode Penjualan/Persediaan
@@ -344,7 +340,7 @@ Integrasi server-ke-server lewat gateway **`/ext/v1/*`** dengan tanda tangan **H
     └── deploy/            # compose dev, PC-KASIR.md, aapanel/, manual/, edge/ (Caddy)
 ```
 
-Modul backend (`source/backend/internal/`): `auth` `authz` `iam` `audit` `outlet` `catalog` `item` `member` `voucher` `wallet` `paymentmethod` `posshortcut` `sales` `shift` `receivable` `stock` `purchasing` `payable` `approval` `accounting` `reports` `dashboard` `live` `ai` `erapay` `plan` `subscription` `extapi` `platformadmin` dan lainnya. Setiap modul: `service.go` · `handler.go` · `queries.sql` · `*_test.go`.
+Modul backend (`source/backend/internal/`): `auth` `authz` `iam` `audit` `outlet` `catalog` `item` `member` `voucher` `wallet` `paymentmethod` `posshortcut` `sales` `shift` `receivable` `stock` `purchasing` `payable` `approval` `reports` `dashboard` `live` `ai` `erapay` `plan` `subscription` `extapi` `platformadmin` dan lainnya. Setiap modul: `service.go` · `handler.go` · `queries.sql` · `*_test.go`.
 
 ## 📊 Status & Roadmap
 
@@ -358,7 +354,7 @@ Modul backend (`source/backend/internal/`): `auth` `authz` `iam` `audit` `outlet
 | 5 | Kasir: nota, kredit, revisi, retur, piutang, shift, struk | 🟡 Sisa catatan per baris; offline baru di mobile (tunai) |
 | 6 | Pembelian, retur beli, hutang | 🟡 Saldo awal hutang, pembatalan pembayaran, PO belum |
 | 7 | Laporan | 🟡 Penjualan, pembelian, retur, hutang/piutang, master, persediaan sudah; sisanya bertahap |
-| 8 | Modul opsional: akuntansi, AI, payment gateway, API eksternal | 🟡 SIAK, HalloArus, EraPay QRIS, API HMAC berjalan; resto/KDS belum |
+| 8 | Modul opsional: AI, payment gateway, API eksternal | 🟡 HalloArus, EraPay QRIS, API HMAC berjalan; resto/KDS belum |
 | 9 | Wizard onboarding & go-live | 🟡 Wizard + import selesai; gladi bersih & go-live belum |
 | 10 | Kasir mobile Android | 🟡 Berjalan + siap Play + tunai offline (v1.1.5); sisa retur dan uji lapangan |
 | Platform | Paket langganan, domain kustom, QA/QC, hapus tenant | ✅ Berjalan; domain kustom (Caddy edge) sudah diuji end-to-end |

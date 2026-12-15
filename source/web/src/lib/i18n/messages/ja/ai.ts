@@ -112,7 +112,7 @@ const ai: Messages['ai'] = {
     docTitle: 'Claude を許可 | ACIRABA',
     title: '{name} が ARUS データを読み取ることを許可しますか？',
     lead: '{user} としてログインしています。{name}（{host} に戻ります）が以下への許可を求めています：',
-    c1: 'アクセス権限の範囲で、売上・在庫・売掛金/買掛金・現金・会計のサマリーを読み取ります。',
+    c1: 'アクセス権限の範囲で、売上・在庫・売掛金/買掛金・現金のサマリーを読み取ります。',
     c2: '顧客は「Pelanggan 1、2、…」としてのみ表示されます（氏名・電話番号・住所は送信されません）。',
     c3: 'データの追加・変更・削除はできません。',
     allow: '許可',
@@ -123,7 +123,7 @@ const ai: Messages['ai'] = {
   },
   empty: {
     title: 'ビジネスデータについて何でも質問できます',
-    hint: 'HalloArus はアクセス権限の範囲で売上・在庫・売掛金/買掛金・現金・会計を読み取り、まとめとアドバイスを提供します。'
+    hint: 'HalloArus はアクセス権限の範囲で売上・在庫・売掛金/買掛金・現金を読み取り、まとめとアドバイスを提供します。'
   },
   suggestions: {
     s1: '直近30日間の売上は、その前の30日間と比べてどうでしたか？',
@@ -158,7 +158,7 @@ const ai: Messages['ai'] = {
     done: '保存済み',
     cancelled: 'キャンセル済み',
     expired: '期限切れ',
-    kind: { petty_cash_add: '提案：小口現金の記録', petty_cash_void: '提案：小口現金の取り消し', master_change: '提案：マスターデータの変更' },
+    kind: { master_change: '提案：マスターデータの変更' },
     ent: { item: '商品', member: '会員', supplier: '仕入先', voucher: 'クーポン', storefront: 'ストアフロント' },
     op: { create: '新規作成', update: '編集', set_active: '有効 / 無効' },
     target: '対象',
@@ -200,13 +200,6 @@ const ai: Messages['ai'] = {
       active: '状態'
     },
     masterWarn: '完全な削除はありません。無効化はデータを非表示にするだけです。承認者がPINと2FAコードを入力すると変更が反映されます。',
-    direction: '種類',
-    dir: { out: '現金支出', in: '現金入金' },
-    amount: '金額',
-    category: 'カテゴリ',
-    note: 'メモ',
-    created: '記録日時',
-    voidWarn: '取り消しはシフト締め時に数えるレジ現金に影響し、元に戻せません。',
     pinHint: '承認者がPINと2FAコードをここで入力します。サーバーに直接送信され、AIには送られません。',
     totp: '承認者の2FAコード',
     approve: '承認',
@@ -267,12 +260,7 @@ const ai: Messages['ai'] = {
     receivables_summary: '売掛金と滞留期間',
     payables_summary: '仕入先買掛金',
     purchases_summary: '仕入サマリー',
-    cash_shifts_summary: 'レジシフト管理',
-    petty_cash_summary: '小口現金',
-    list_petty_cash: '小口現金の一覧',
-    propose_petty_cash_entry: '小口現金の記録を提案',
-    propose_void_petty_cash_entry: '小口現金の取り消しを提案',
-    accounting_balances: '勘定残高（元帳）'
+    cash_shifts_summary: 'レジシフト管理'
   }
 };
 

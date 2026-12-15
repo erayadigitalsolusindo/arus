@@ -268,7 +268,7 @@ FakeAdapter posServer({
           ],
           'flows': [
             {
-              'source': 'petty_cash_in',
+              'source': 'deposit_topup',
               'name': 'Tunai',
               'kind': 'cash',
               'amount': '5000.00',
@@ -516,6 +516,18 @@ Future<void> slidePay(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Lencana jumlah pada ikon keranjang (bukan lencana lain, mis. lonceng).
+final cartBadge = find.ancestor(
+  of: find.byIcon(Icons.shopping_cart_outlined),
+  matching: find.byType(Badge),
+);
+
+/// Ketuk barang membuka sheet jumlah; konfirmasi untuk memasukkan ke keranjang.
+Future<void> confirmQty(WidgetTester tester) async {
+  await tester.tap(find.textContaining('Tambah ke keranjang'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> settle(WidgetTester tester, [int ms = 600]) async {
   await tester.pump(Duration(milliseconds: ms));
   await tester.pump(const Duration(milliseconds: 50));
@@ -529,6 +541,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Kopi Bubuk'));
     await settle(tester);
+    await confirmQty(tester);
     await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
     await settle(tester, 400);
     await tester.pumpAndSettle();
@@ -541,7 +554,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Terapkan'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Titip Bu Ani'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+    await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
     await settle(tester, 400);
     await tester.pumpAndSettle();
     await slidePay(tester);
@@ -616,10 +629,11 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Kopi Bubuk'));
       await settle(tester);
+      await confirmQty(tester);
       await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
       await settle(tester, 400);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+      await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
       await settle(tester, 400);
       await tester.pumpAndSettle();
 
@@ -708,10 +722,11 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Kopi Bubuk'));
       await settle(tester);
+      await confirmQty(tester);
       await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
       await settle(tester, 400);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+      await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
       await settle(tester, 400);
       await tester.pumpAndSettle();
 
@@ -725,17 +740,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(
-        find.text('EraPay tidak dapat dihubungi? Simpan paksa'),
+        find.text('EraPay tidak merespon? Simpan paksa'),
         findsOneWidget,
       );
       expect(payEnabled(tester), isFalse);
 
       // Buka panel persetujuan: penyetuju tunggal terpilih otomatis → isi PIN.
       // (polling 3 dtk terus rebuild → hindari pumpAndSettle, pakai pump bertahap.)
-      final forceBtn = find.widgetWithText(
-        TextButton,
-        'EraPay tidak dapat dihubungi? Simpan paksa',
-      );
+      final forceBtn = find.text('EraPay tidak merespon? Simpan paksa');
       await tester.ensureVisible(forceBtn);
       await tester.tap(forceBtn);
       await settle(tester, 600);
@@ -790,7 +802,7 @@ void main() {
       ); // pintasan + kisi katalog
       await tester.tap(find.text('Kopi Bubuk').first);
       await settle(tester);
-      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
+      expect(tester.widget<Badge>(cartBadge).isLabelVisible, isTrue);
 
       // Atur: slot 2 kosong → pilih barang → PUT /pos/shortcuts/2.
       await tester.tap(find.byIcon(Icons.dashboard_customize_outlined));
@@ -816,6 +828,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Kopi Bubuk'));
     await settle(tester);
+    await confirmQty(tester);
     await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
     await settle(tester, 400);
     await tester.pumpAndSettle();
@@ -829,7 +842,7 @@ void main() {
     expect(quotes.last.data['salesperson_id'], 'sp1');
     expect(find.text('Dewi'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+    await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
     await settle(tester, 400);
     await tester.pumpAndSettle();
     // Tombol nominal cepat tunai: pecahan di atas total.
@@ -852,6 +865,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Kopi Bubuk'));
       await settle(tester);
+      await confirmQty(tester);
       await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
       await settle(tester, 400);
       await tester.pumpAndSettle();
@@ -862,7 +876,7 @@ void main() {
         find.widgetWithText(TextField, 'Keterangan (opsional)'),
         'Bu Ani',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Tunda'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Tahan'));
       await tester.pumpAndSettle();
 
       // Tersimpan di perangkat per kasir + cabang; keranjang kosong lagi.
@@ -876,18 +890,17 @@ void main() {
         findsOneWidget,
       ); // lembar keranjang menutup di HP
       expect(
-        tester.widget<Badge>(find.byType(Badge)).isLabelVisible,
+        tester.widget<Badge>(cartBadge).isLabelVisible,
         isFalse,
       ); // keranjang kosong
 
       await tester.pump(const Duration(seconds: 6)); // snackbar hilang
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
-      await settle(tester, 400);
+      await tester.tap(find.byIcon(Icons.menu)); // panel outlet (drawer)
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.pending_actions_outlined));
       await tester.pumpAndSettle();
-      expect(find.text('Nota pending (1/20)'), findsOneWidget);
+      expect(find.text('Transaksi Tunggu (1/100)'), findsOneWidget);
       expect(find.text('Pending 1 · Bu Ani'), findsOneWidget);
       expect(find.textContaining('1 baris'), findsOneWidget);
       final before = quotes.length;
@@ -899,7 +912,7 @@ void main() {
       expect(quotes.length, greaterThan(before));
       expect(prefs.getString('pos.pending.v1.u1.o1'), isNull);
       expect(find.text('Pending 1 dibuka'), findsOneWidget);
-      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
+      expect(tester.widget<Badge>(cartBadge).isLabelVisible, isTrue);
       expect(find.text('Rp 12.000'), findsWidgets);
     },
   );
@@ -939,12 +952,11 @@ void main() {
     await boot(tester, posServer(), resetPrefs: false);
     await tester.tap(find.text('Kasir'));
     await settle(tester);
-    await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
-    await settle(tester, 400);
+    await tester.tap(find.byIcon(Icons.menu)); // panel outlet (drawer)
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.pending_actions_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('Nota pending (1/20)'), findsOneWidget);
+    expect(find.text('Transaksi Tunggu (1/100)'), findsOneWidget);
     expect(find.text('Pending 2 · Lama 2'), findsOneWidget);
     expect(find.textContaining('Lama 1'), findsNothing);
   });
@@ -958,6 +970,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Kopi Bubuk'));
       await settle(tester);
+      await confirmQty(tester);
       await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
       await settle(tester, 400);
       await tester.pumpAndSettle();
@@ -967,7 +980,7 @@ void main() {
       await settle(tester);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+      await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
       await settle(tester, 400);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kredit'));
@@ -1022,7 +1035,8 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Kopi Bubuk'));
     await settle(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+    await confirmQty(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
     await settle(tester, 400);
     await tester.pumpAndSettle();
     expect(find.textContaining('Kredit hanya untuk member'), findsOneWidget);
@@ -1042,6 +1056,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Kopi Bubuk'));
       await settle(tester);
+      await confirmQty(tester);
       await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
       await settle(tester, 400);
       await tester.pumpAndSettle();
@@ -1085,7 +1100,7 @@ void main() {
       expect(find.textContaining('disetujui Sari Owner'), findsOneWidget);
       expect(find.text('Rp 10.000'), findsWidgets);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+      await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
       await settle(tester, 400);
       await tester.pumpAndSettle();
       await slidePay(tester);
@@ -1103,6 +1118,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Kopi Bubuk'));
     await settle(tester);
+    await confirmQty(tester);
     await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
     await settle(tester, 400);
     await tester.pumpAndSettle();
@@ -1139,7 +1155,8 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Kopi Bubuk'));
       await settle(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+      await confirmQty(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
       await settle(tester, 400);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tunai').last);
@@ -1162,6 +1179,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Kopi Bubuk'));
       await settle(tester);
+      await confirmQty(tester);
       await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
       await settle(tester, 400);
       await tester.pumpAndSettle();
@@ -1199,7 +1217,7 @@ void main() {
       expect(quotes.last.data['redeem_points'], 100);
       expect(find.text('Rp 2.000'), findsWidgets);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+      await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
       await settle(tester, 400);
       await tester.pumpAndSettle();
       expect(find.textContaining('Ani Member · 500 poin'), findsOneWidget);
@@ -1221,7 +1239,8 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Kopi Bubuk'));
     await settle(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+    await confirmQty(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
     await settle(tester, 400);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tunai').last);
@@ -1291,20 +1310,19 @@ void main() {
     },
   );
 
-  testWidgets('beranda pantai: papan hari ini memuat total, nota, dan shift', (
+  testWidgets('beranda pantai: sapaan, toko/cabang, pintasan Kasir, Profil, Semua menu', (
     tester,
   ) async {
     await boot(tester, posServer());
     await settle(tester);
-    // Akordeon tertutup secara default.
-    expect(find.text('Penjualan hari ini'), findsOneWidget);
-    expect(find.text('Rp 12.000'), findsNothing);
-    await tester.tap(find.text('Penjualan hari ini'));
-    await tester.pumpAndSettle();
-    expect(find.text('Rp 12.000'), findsWidgets);
-    expect(find.text('Nota'), findsOneWidget);
-    expect(find.text('Shift'), findsOneWidget);
+    expect(find.textContaining('Budi'), findsOneWidget); // sapaan
+    expect(find.text('Toko Maju'), findsOneWidget);
+    expect(find.text('Pusat'), findsOneWidget);
     expect(find.text('Kasir'), findsOneWidget);
+    expect(find.text('PROFIL'), findsOneWidget);
+    expect(find.text('SEMUA MENU'), findsOneWidget);
+    // Ringkasan penjualan tidak lagi di beranda (ada di Penjualan hari ini pada kasir).
+    expect(find.text('Penjualan hari ini'), findsNothing);
   });
 
   testWidgets('beranda: laporan penjualan hanya untuk izin sales_reports', (
@@ -1312,7 +1330,7 @@ void main() {
   ) async {
     await boot(tester, posServer());
     await settle(tester);
-    expect(find.text('Penjualan'), findsNothing);
+    expect(find.text('Laporan'), findsNothing);
   });
 
   testWidgets(
@@ -1330,20 +1348,25 @@ void main() {
         ),
       );
       await settle(tester);
-      await tester.ensureVisible(find.text('Penjualan'));
-      await tester.tap(find.text('Penjualan'));
+      await tester.tap(find.text('Laporan'));
       await tester.pumpAndSettle();
-      expect(reports.last.queryParameters['hide_empty'], true);
+      await tester.tap(find.text('Laporan Penjualan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Per tanggal'));
+      await tester.pumpAndSettle();
       expect(reports.last.queryParameters.containsKey('all_outlets'), isFalse);
-      // Omzet dijumlah dari baris harian: 30.000 + 12.000.
-      expect(find.text('Rp 42.000'), findsWidgets);
-      expect(find.text('Per metode bayar'), findsOneWidget);
-      expect(find.text('Rp 35.000'), findsOneWidget); // Tunai 30.000 + 5.000
-      expect(find.text('Per hari'), findsOneWidget);
+      // Ringkasan server-less: omzet dijumlah dari baris harian, 30.000 + 12.000.
+      expect(find.text('Total penjualan'), findsOneWidget);
+      expect(find.text('Rp 42.000'), findsOneWidget);
+      expect(find.text('2026-10-09'), findsOneWidget);
+      expect(find.text('2026-10-10'), findsOneWidget);
+      expect(find.text('QRIS'), findsOneWidget);
       // Semua cabang → permintaan ulang dengan all_outlets.
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.byIcon(Icons.store_outlined));
       await tester.pumpAndSettle();
-      expect(reports.last.queryParameters['all_outlets'], true);
+      await tester.tap(find.text('Semua cabang'));
+      await tester.pumpAndSettle();
+      expect(reports.last.queryParameters['all_outlets'], 'true');
     },
   );
 
@@ -1361,7 +1384,7 @@ void main() {
     expect(find.text('Laporan per metode bayar'), findsOneWidget);
     expect(find.text('1 nota'), findsOneWidget);
     expect(find.text('Seharusnya ada (cek fisik)'), findsOneWidget);
-    expect(find.text('Kas kecil masuk · Tunai'), findsOneWidget);
+    expect(find.text('Top-up deposit · Tunai'), findsOneWidget);
     // Tanpa EraPay aktif: tidak ada tombol settlement.
     expect(find.text('Settlement QRIS'), findsNothing);
     await tester.tap(find.text('MAIN-261010-0001'));
@@ -1436,6 +1459,7 @@ void main() {
       // Tambah barang → total dihitung server.
       await tester.tap(find.text('Kopi Bubuk'));
       await settle(tester);
+      await confirmQty(tester);
       expect(find.text('Rp 12.000'), findsWidgets);
 
       // Tambah qty → quote ulang, total 24.000.
@@ -1449,7 +1473,7 @@ void main() {
       // Kembali ke 1 lalu bayar.
       await tester.tap(find.byIcon(Icons.remove).last);
       await settle(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Konfirmasi').last);
+      await tester.tap(find.widgetWithText(FilledButton, 'Bayar').last);
       await settle(tester, 400);
       await tester.pumpAndSettle();
       expect(find.text('Pembayaran'), findsOneWidget);
@@ -1473,7 +1497,7 @@ void main() {
       await tester.tap(find.text('Transaksi baru'));
       await settle(tester, 400);
       expect(find.text('—'), findsOneWidget); // total kosong = keranjang kosong
-      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
+      expect(tester.widget<Badge>(cartBadge).isLabelVisible, isFalse);
     },
   );
 
@@ -1490,14 +1514,15 @@ void main() {
       expect(find.text('MAIN'), findsNothing);
       await tester.tap(find.text('Kopi Bubuk'));
       await settle(tester);
-      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
+      await confirmQty(tester);
+      expect(tester.widget<Badge>(cartBadge).isLabelVisible, isTrue);
 
       // Aplikasi dibuka lagi (pohon widget baru, penyimpanan sama): keranjang pulih dan total dihitung ulang server.
       await tester.pumpWidget(const SizedBox());
       await boot(tester, posServer(), resetPrefs: false);
       await tester.tap(find.text('Kasir'));
       await settle(tester, 800);
-      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
+      expect(tester.widget<Badge>(cartBadge).isLabelVisible, isTrue);
       await tester.tap(find.byIcon(Icons.shopping_cart_outlined));
       await settle(tester, 400);
       await tester.pumpAndSettle();
@@ -1517,17 +1542,24 @@ void main() {
   testWidgets('tema gelap dan terang tersedia lewat tombol tema', (
     tester,
   ) async {
-    await boot(tester, posServer());
+    // Dialog pengaturan lebar 360: butuh layar lebih lebar dari 400 agar tak overflow.
+    await boot(tester, posServer(), size: const Size(600, 900));
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.theme!.brightness, Brightness.light);
     expect(app.darkTheme!.brightness, Brightness.dark);
-    await tester.tap(find.byIcon(Icons.brightness_auto)); // sistem → terang
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.light_mode_outlined)); // terang → gelap
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gelap'));
     await tester.pump();
     expect(
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.dark,
+    );
+    await tester.tap(find.text('Terang'));
+    await tester.pump();
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.light,
     );
   });
 
@@ -1554,20 +1586,27 @@ void main() {
   });
 
   testWidgets('bahasa bisa diganti ke English dan kembali', (tester) async {
-    await boot(tester, posServer());
+    // Dialog pengaturan lebar 360: butuh layar lebih lebar dari 400 agar tak overflow.
+    await boot(tester, posServer(), size: const Size(600, 900));
     expect(find.text('Kasir'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.translate));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('English'));
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle();
     expect(find.text('Cashier'), findsOneWidget);
     expect(find.text('Kasir'), findsNothing);
+    await tester.ensureVisible(find.text('Indonesia'));
+    await tester.tap(find.text('Indonesia'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kasir'), findsOneWidget);
   });
 
   testWidgets('pindah cabang dari beranda tanpa PIN', (tester) async {
     final switches = <RequestOptions>[];
     await boot(tester, posServer(switches: switches));
-    await tester.tap(find.text('Pindah cabang'));
+    await tester.tap(find.text('Pusat')); // kartu toko/cabang di beranda
+
     await settle(tester, 400);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cabang Dua'));
@@ -1585,6 +1624,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Kopi Bubuk'));
     await settle(tester);
+    await confirmQty(tester);
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pindah cabang'));

@@ -1,11 +1,11 @@
 // Command seedlive membuat TENANT DEMO BARU berisi data satu bulan yang konsisten (penjualan, pembelian, stok, hutang,
-// piutang, retur, shift kasir, dan jurnal akuntansi) untuk demo di server live.
+// piutang, retur, dan shift kasir) untuk demo di server live.
 //
 //	cd /www/wwwroot/arus/api && ./seedlive            # dry-run: hanya cek koneksi, tidak menulis apa pun
 //	cd /www/wwwroot/arus/api && ./seedlive --yes      # eksekusi
 //
 // Cara kerja: semua data ditulis lewat API ARUS yang sama dengan aplikasi (jadi stok = ledger, hutang/piutang, poin,
-// idempotensi, audit, dan jurnal otomatis berlaku seperti data sungguhan), lalu waktunya dimundurkan ke 30 hari terakhir
+// idempotensi, dan audit berlaku seperti data sungguhan), lalu waktunya dimundurkan ke 30 hari terakhir
 // (lihat backdate.go). Tidak menyentuh tenant lain.
 //
 // Env: SEED_API_URL (bawaan http://127.0.0.1:8080 — jalankan di server), MIGRATE_DATABASE_URL (pemilik skema; untuk memundurkan waktu),
@@ -251,10 +251,7 @@ func (d *demo) setup(email, pass string) error {
 		{id: str(o2, "id"), code: "mall", name: "Cabang Mall", openHour: 10, closeHour: 21, salesPerDay: 10, stockFactor: 0.7},
 	}
 
-	d.logf("[2/4] Bagan akun & master data …")
-	if err := a.post("/accounting/accounts/seed-retail", nil, nil); err != nil {
-		return fmt.Errorf("seed COA: %w", err)
-	}
+	d.logf("[2/4] Master data …")
 	mk := func(path, name string, store map[string]string) error {
 		var m map[string]any
 		if err := a.post("/catalog/"+path, map[string]any{"name": name}, &m); err != nil {
@@ -308,7 +305,7 @@ func (d *demo) setup(email, pass string) error {
 		_ = i
 	}
 
-	// metode pembayaran: ambil id; Debit diberi MDR toko 0,7% agar biaya admin muncul di akuntansi.
+	// metode pembayaran: ambil id; Debit diberi MDR toko 0,7% agar biaya admin muncul di laporan.
 	var pm struct {
 		Data []map[string]any `json:"data"`
 	}

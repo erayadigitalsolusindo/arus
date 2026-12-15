@@ -38,6 +38,8 @@ const (
 	RefTransferIn     = "TRANSFER_IN"
 	RefUnitConversion = "UNIT_CONVERSION"
 	RefAdjustment     = "ADJUSTMENT"
+	RefIssue          = "ISSUE"      // pengeluaran resmi modul pharmext (resep)
+	RefIssueVoid      = "ISSUE_VOID" // pembatalan pengeluaran resmi
 )
 
 var (
@@ -48,10 +50,52 @@ var (
 	ErrOpeningLocked = errors.New("saldo awal sudah dikunci")
 )
 
+// IzinkanBucket menambah nilai bucket yang sah di luar tiga bucket toko bawaan. Dipanggil sekali oleh modul
+// yang punya bucket sendiri (mis. pharmext) saat didaftarkan di cmd/api/modules.go; mencabut modul = baris
+// pemanggilnya ikut hilang, bucket itu otomatis ditolak lagi di sini.
+//
+// Catatan: ini daftar GLOBAL satu proses, hanya penyaring struktural (nilai dikenal atau tidak). Tidak menjamin
+// tenant pemanggil benar-benar berhak memakainya — untuk itu pakai BucketValidForTenant yang mengecek stock_depo
+// per tenant (migrasi 00157).
+func IzinkanBucket(nilai string) { validBuckets[nilai] = true }
+
+// BucketValid melaporkan apakah nilai adalah bucket yang sah (bawaan atau yang diizinkan modul), tanpa
+// memandang tenant. Dipakai hanya untuk penyaringan struktural; keputusan akhir ada di BucketValidForTenant.
+func BucketValid(nilai string) bool { return validBuckets[nilai] }
+
+// BucketValidForTenant melaporkan apakah bucket sah dipakai TENANT INI. Bucket toko (display/warehouse/returns)
+// selalu sah tanpa query. Bucket lain (depo departemen RS, dst.) harus punya baris aktif di stock_depo milik
+// tenant tersebut — begitu tenant retail tidak pernah punya baris di sana, bucket itu otomatis ditolak untuknya
+// meski secara global dikenal (lewat IzinkanBucket). Dipanggil di dalam transaksi tx yang sudah di-SetTenant.
+func BucketValidForTenant(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, bucket string) (bool, error) {
+	switch bucket {
+	case BucketDisplay, BucketWarehouse, BucketReturns:
+		return true, nil
+	}
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stock_depo WHERE tenant_id = $1 AND code = $2 AND aktif)`,
+		tenantID, bucket).Scan(&ok)
+	return ok, err
+}
+
+// requireBucketTenant = BucketValidForTenant yang langsung mengembalikan ErrInvalid bila tidak sah. Dipanggil
+// oleh Apply dan oleh paket ini sendiri (transfer, opname, pecah satuan) sebelum menulis movement.
+func requireBucketTenant(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, bucket string) error {
+	ok, err := BucketValidForTenant(ctx, tx, tenantID, bucket)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: bucket %q tidak diaktifkan untuk tenant ini", ErrInvalid, bucket)
+	}
+	return nil
+}
+
 var (
 	validBuckets = map[string]bool{BucketDisplay: true, BucketWarehouse: true, BucketReturns: true}
 	validRefs    = map[string]bool{RefOpening: true, RefSale: true, RefSaleVoid: true, RefSaleReturn: true, RefPurchase: true,
-		RefPurchaseReturn: true, RefPurchaseVoid: true, RefOpname: true, RefTransferOut: true, RefTransferIn: true, RefUnitConversion: true, RefAdjustment: true}
+		RefPurchaseReturn: true, RefPurchaseVoid: true, RefOpname: true, RefTransferOut: true, RefTransferIn: true, RefUnitConversion: true, RefAdjustment: true,
+		RefIssue: true, RefIssueVoid: true}
 	maxQty = decimal.New(1, 12)
 )
 
@@ -111,6 +155,9 @@ func nullUUID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: i
 // oleh pemanggil. Dua kasir bersamaan menjual barang yang sama aman: baris saldo dikunci oleh satu pernyataan atomik.
 func Apply(ctx context.Context, tx pgx.Tx, m Movement) (Result, error) {
 	if err := m.validate(); err != nil {
+		return Result{}, err
+	}
+	if err := requireBucketTenant(ctx, tx, m.TenantID, m.Bucket); err != nil {
 		return Result{}, err
 	}
 	q := gen.New(tx)

@@ -1,6 +1,6 @@
 // Command seedclear menghapus SEMUA transaksi (penjualan, retur, piutang, pembayaran
 // piutang, voucher, pembelian, retur beli, hutang, gerakan stok, saldo, poin member,
-// jurnal otomatis, shift kasir, kas kecil, ringkasan harian, dan penomoran) pada satu
+// shift kasir, ringkasan harian, dan penomoran) pada satu
 // tenant dev. Pasangan cmd/seedsales: dipakai saat ingin mengosongkan transaksi untuk
 // mengulang pengujian dari nol (total reset).
 //
@@ -35,12 +35,12 @@ import (
 )
 
 // Langkah hapus, urutan anak-dalam-lebih-dulu sesuai peta FK:
-//   sales → sale_lines/sale_payments/sale_costs/sale_vouchers/sales_returns/receivables/erapay_charges
-//   receivables ← receivable_payments ← receivable_settlements
-//   purchases → purchase_lines/purchase_costs/payables/purchase_returns
-//   payables ← payable_payments ← payable_settlements
-//   sales/purchases punya self-FK Rantai (supersedes/root): drop dulu, baru hapus.
-//   journal_lines ← journal_entries (hanya sumber otomatis transaksi).
+//
+//	sales → sale_lines/sale_payments/sale_costs/sale_vouchers/sales_returns/receivables/erapay_charges
+//	receivables ← receivable_payments ← receivable_settlements
+//	purchases → purchase_lines/purchase_costs/payables/purchase_returns
+//	payables ← payable_payments ← payable_settlements
+//	sales/purchases punya self-FK Rantai (supersedes/root): drop dulu, baru hapus.
 type step struct {
 	name string
 	sql  string
@@ -66,12 +66,10 @@ var steps = []step{
 	{"payables", `DELETE FROM payables WHERE tenant_id = $1`},
 	{"purchase_costs", `DELETE FROM purchase_costs WHERE tenant_id = $1`},
 	{"purchase_lines", `DELETE FROM purchase_lines WHERE tenant_id = $1`},
-	// ── Pembayaran poin & jurnal otomatis ───────────────────────────────
+	// ── Pembayaran poin ───────────────────────────────
 	{"member_point_movements", `DELETE FROM member_point_movements WHERE tenant_id = $1`},
 	{"member_deposit_movements", `DELETE FROM member_deposit_movements WHERE tenant_id = $1`},
 	{"supplier_credit_movements", `DELETE FROM supplier_credit_movements WHERE tenant_id = $1`},
-	{"journal_lines", `DELETE FROM journal_lines WHERE tenant_id = $1`},
-	{"journal_entries", `DELETE FROM journal_entries WHERE tenant_id = $1`},
 	// ── Induk transaksi ────────────────────────────────────────────────
 	// Nota revisi saling mereferensi dengan nota aslinya (supersedes_id ← →
 	// superseded_by, keduanya RESTRICT) sehingga DELETE biasa buntu. Solusi:
@@ -110,7 +108,6 @@ var steps = []step{
 	{"cash_shift_counts", `DELETE FROM cash_shift_counts WHERE tenant_id = $1`},
 	{"cash_shift_flows", `DELETE FROM cash_shift_flows WHERE tenant_id = $1`},
 	{"cash_shifts", `DELETE FROM cash_shifts WHERE tenant_id = $1`},
-	{"cash_movements", `DELETE FROM cash_movements WHERE tenant_id = $1`},
 	// ── Kolom turunan member ────────────────────────────────────────────
 	{"members.points/lifetime", `UPDATE members SET points = 0, lifetime_points = 0 WHERE tenant_id = $1`},
 }
@@ -139,15 +136,12 @@ var countTables = []struct {
 	{"member_point_movements", `SELECT count(*) FROM member_point_movements WHERE tenant_id = $1`},
 	{"member_deposit_movements", `SELECT count(*) FROM member_deposit_movements WHERE tenant_id = $1`},
 	{"supplier_credit_movements", `SELECT count(*) FROM supplier_credit_movements WHERE tenant_id = $1`},
-	{"journal_entries", `SELECT count(*) FROM journal_entries WHERE tenant_id = $1`},
-	{"journal_lines", `SELECT count(*) FROM journal_lines WHERE tenant_id = $1`},
 	{"stock_movements", `SELECT count(*) FROM stock_movements WHERE tenant_id = $1`},
 	{"stock_balances", `SELECT count(*) FROM stock_balances WHERE tenant_id = $1`},
 	{"stock_count_lines", `SELECT count(*) FROM stock_count_lines WHERE tenant_id = $1`},
 	{"sales_daily_summary", `SELECT count(*) FROM sales_daily_summary WHERE tenant_id = $1`},
 	{"sales_daily_method_summary", `SELECT count(*) FROM sales_daily_method_summary WHERE tenant_id = $1`},
 	{"cash_shifts", `SELECT count(*) FROM cash_shifts WHERE tenant_id = $1`},
-	{"cash_movements", `SELECT count(*) FROM cash_movements WHERE tenant_id = $1`},
 }
 
 func main() {
@@ -204,7 +198,7 @@ func main() {
 
 	if !confirm {
 		fmt.Printf("\nDRY-RUN: %d nota akan dihapus berserta seluruh transaksi terkait\n", n)
-		fmt.Println("(retur, piutang, pembelian, hutang, gerakan stok, saldo, poin member, jurnal, shift,")
+		fmt.Println("(retur, piutang, pembelian, hutang, gerakan stok, saldo, poin member, shift,")
 		fmt.Println("ringkasan harian, dan penomoran). Master barang/metode/member/akun tidak dihapus;")
 		fmt.Println("audit tetap (append-only). Jalankan dengan --yes untuk benar-benar menghapus.")
 		return

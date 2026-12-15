@@ -5,7 +5,6 @@
   import Modal from '#lib/components/Modal.svelte';
   import Select from '#lib/components/Select.svelte';
   import { ApiError } from '#lib/api/client.ts';
-  import { todayISO } from '#lib/accounting/api.ts';
   import { paymentMethodsLookup, type PaymentMethod } from '#lib/catalog/api.ts';
   import { consignment as api, type OwnerReportRow, type Payout } from '#lib/consignment/api.ts';
   import { can } from '#lib/auth/session.svelte.ts';
@@ -17,6 +16,10 @@
   const money = (s: string) => formatCurrency(Number(s));
   const cents = (s: string) => Math.round(Number(s) * 100);
 
+  const todayISO = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
   let from = $state(todayISO().slice(0, 8) + '01');
   let to = $state(todayISO());
   let rows = $state<OwnerReportRow[]>([]);

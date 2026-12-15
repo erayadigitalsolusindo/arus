@@ -3,6 +3,7 @@
 import { redirect } from '@sveltejs/kit';
 import { goto } from '$app/navigation';
 import { api, refreshSession, setAccessToken, setAuthListener, setImpersonating, setImpersonationEndListener, CSRF_HEADERS, type AuthResponse, type Identity, type Permissions } from '#lib/api/client.ts';
+import { ERAYA_ISSUER, erayaEnabled } from '#lib/auth/eraya.ts';
 
 type Status = 'unknown' | 'authed' | 'anon';
 
@@ -207,6 +208,12 @@ export async function logout() {
   }
   dropSession();
   channel?.postMessage('logout');
+  // Akhiri juga sesi SSO Eraya; pengguna mendarat di /login lewat post_logout_redirect_uri.
+  if (erayaEnabled) {
+    const q = new URLSearchParams({ post_logout_redirect_uri: `${location.origin}/login` });
+    location.href = `${ERAYA_ISSUER}/oauth/logout?${q}`;
+    return;
+  }
   await goto('/login');
 }
 

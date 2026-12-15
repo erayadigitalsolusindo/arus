@@ -102,7 +102,7 @@ ARUS adalah **aplikasi baru dengan data baru**. Data transaksi legacy **tidak di
 - **iOS pada rilis mobile pertama** **[KONFIRMASI Q16]**.
 - Aplikasi untuk pelanggan/member (cek poin, pesan online).
 - Marketplace atau integrasi e-commerce.
-- Akuntansi lengkap setara software akuntansi khusus (e-Faktur, konsolidasi multi-entitas).
+- Akuntansi (jurnal, buku besar, laporan keuangan): modul mandiri di luar ARUS; e-Faktur dan konsolidasi multi-entitas juga di luar scope.
 - **Migrasi data transaksi/histori dari legacy.** Histori lama tetap dapat dilihat di legacy (baca-saja) atau dari ekspor laporan.
 - Kompatibilitas dengan legacy: akun/password, format nomor nota, dan struktur data tidak harus sama.
 - Mempertahankan bug legacy (lihat §15.3).
@@ -139,7 +139,7 @@ ARUS adalah **aplikasi baru dengan data baru**. Data transaksi legacy **tidak di
 | **Kasir Mobile / Pramuniaga** [USULAN] | Kasir tanpa PC, penjual di bazar/lorong, sales keliling | Scan kamera, layar sentuh, bayar cepat, cetak struk Bluetooth, tetap jalan saat sinyal buruk | Android |
 | **Pemilik toko kecil** [USULAN] | Usaha 1 outlet, 1–2 orang, tanpa PC | Jualan dan lihat penjualan hari ini dari satu HP | Android (+ web untuk master) |
 | **Staf Gudang / Pembelian** | Penerimaan & mutasi barang | Pembelian, retur ke supplier, mutasi antar outlet/lokasi, opname | Web |
-| **Akuntan / Keuangan** | Pencatatan keuangan | Piutang, hutang, kas/bank, jurnal, neraca, laba rugi | Web |
+| **Akuntan / Keuangan** | Pencatatan keuangan | Piutang, hutang, laporan penjualan/pembelian | Web |
 | **Dapur (Resto)** | Staf dapur restoran | Antrean pesanan realtime (KDS), ubah status pesanan | Web (tablet) |
 | **Platform Admin** | Tim Erayadigital (operator ARUS) | Kelola tenant, masuk-sebagai untuk bantuan (dengan kesepakatan tertulis), audit, 2FA wajib | Web (panel terpisah) |
 | **Pelanggan/Member** | Pembeli (tidak login) | Poin, level, piutang tercatat dengan benar | — |
@@ -155,7 +155,7 @@ ARUS adalah **aplikasi baru dengan data baru**. Data transaksi legacy **tidak di
 | **R2** | Operasional Lengkap | Pembelian, retur beli, hutang (+ saldo awal hutang), opname, mutasi, pecah satuan, laporan lengkap | Toko pilot memakai ARUS untuk seluruh operasional harian |
 | **RM** [USULAN] | Kasir Mobile | Aplikasi Android untuk berjualan (§7.11) dalam tahap M1–M4 | Lihat §6.2 |
 | **R3** | Restoran | Meja, pesanan, dine-in/takeaway, KDS realtime | **[KONFIRMASI Q1]** jumlah klien resto aktif |
-| **R4** | Keuangan & Ekstensi | Akuntansi SIAK, Acipay/PPOB, payment gateway, notifikasi WhatsApp | **[KONFIRMASI Q1]** modul mana yang masih dipakai |
+| **R4** | Keuangan & Ekstensi | Acipay/PPOB, payment gateway, notifikasi WhatsApp | **[KONFIRMASI Q1]** modul mana yang masih dipakai |
 | **R5** | Peluncuran Luas | Onboarding toko lain bertahap; legacy toko yang sudah pindah menjadi baca-saja | Semua toko aktif beroperasi di ARUS |
 
 Pemetaan ke roadmap teknis ada di `docs/ROADMAP.md`.
@@ -186,7 +186,6 @@ Pemetaan ke roadmap teknis ada di `docs/ROADMAP.md`.
 | **Cetak Bluetooth / printer bawaan** | | | | M | | |
 | **Kasir offline** | | **[KONFIRMASI Q2]** | | **[KONFIRMASI Q13]** | | |
 | Restoran & KDS | | | | | M | |
-| Akuntansi SIAK | | | | | | S |
 | Acipay / PPOB | | | | | | C |
 | Payment gateway (Duitku/Tripay/Midtrans) | | | | | | C |
 
@@ -316,7 +315,6 @@ Berlaku untuk **kasir web dan Kasir Mobile**.
 | FR-POS-20 | **Biaya metode bayar**: ditanggung toko → dicatat sebagai biaya, total nota tetap. Ditanggung pelanggan → menjadi tagihan tambahan di luar total nota; pelanggan membayar total + biaya, tanpa pajak atas biaya tersebut. (Keputusan 2026-10-08.) | M | ✅ |
 | FR-POS-21 | 16 slot **pintasan barang** per kasir (sinkron di server). | C | ✅ |
 | FR-POS-22 | Nota maks 500 baris. | M | ✅ |
-| FR-POS-23 | **Kas kecil kasir** (keputusan 2026-10-11): kas keluar/masuk laci di luar penjualan (beli galon, parkir, tambah receh) pada shift terbuka; kategori + keterangan; kas keluar di atas batas outlet (`outlets.petty_cash_approval_limit`, bawaan Rp 100.000) wajib PIN penyetuju `shift_close.approve`; batal selama shift terbuka; ikut jadi "arus lain" di rekap tutup shift, rekap harian, dan struk. Web (`PettyCashModal`) + Android. | M | ✅ |
 
 **Urutan perhitungan nota (keputusan 2026-10-08; Q6 sebagian):**
 1. Harga satuan per baris = harga cabang (atau default) → harga grosir bila total qty dasar barang itu memenuhi tier → atau harga satuan tambahan.
@@ -406,18 +404,9 @@ Pengganti migrasi data. Dipakai untuk toko baru maupun toko pindahan dari legacy
 | FR-RES-04 | Notifikasi realtime ke kasir/pelayan saat status berubah. | M | ○ |
 | FR-RES-05 | Pelayan mengambil pesanan dari meja memakai Kasir Mobile (mode pesanan, tanpa pembayaran). | C | ○ |
 
-### 7.9 Akuntansi SIAK (ACC) — R4
+### 7.9 Akuntansi (ACC) — DIHAPUS dari ARUS (2026-12-14)
 
-| ID | Kebutuhan | Prioritas | Status |
-|---|---|---|---|
-| FR-ACC-01 | Bagan akun (COA) per tenant; periode akuntansi dengan tutup buku. | S | ✅ |
-| FR-ACC-02 | Jurnal otomatis dari penjualan, pembelian, pembayaran piutang/hutang. Pemetaan akun dikonfigurasi per **metode bayar** (bukan per jenis). | S | ✅ |
-| FR-ACC-03 | Jurnal manual, buku besar, kas/bank, neraca saldo, neraca, laba rugi, dan rekonsiliasi rekening koran manual per akun/outlet/bulan. Rekonsiliasi mencocokkan jurnal terposting; transaksi outstanding dibawa ke bulan berikutnya; finalisasi hanya bila saldo disesuaikan = saldo buku. Impor/feed bank otomatis tidak termasuk. | S | ✅ |
-| FR-ACC-04 | Jurnal manual: umum (JU), kas masuk/keluar (KM/KK), transfer kas (TK). Alur draf → posting; jurnal terposting tidak bisa diubah/dihapus, koreksi lewat jurnal balik. Posting ditolak bila debit ≠ kredit atau tanggal di periode tertutup. | S | ✅ |
-| FR-ACC-05 | Saldo awal akun lewat jurnal pembuka (wajib seimbang), bukan kolom di COA. Template COA retail bawaan saat tenant mengaktifkan akuntansi. | S | ✅ |
-| FR-ACC-06 | Jurnal penjualan otomatis diringkas per outlet per hari (idempoten, bisa ditelusuri ke nota); pembelian/piutang/hutang/retur per dokumen. Desain: `docs/ARCHITECTURE.md` §4b. | S | ✅ |
-
-*Given* jurnal Rp 100.000 debit dan Rp 90.000 kredit, *when* diposting, *then* ditolak `JOURNAL_UNBALANCED`. *Given* periode Oktober ditutup, *when* jurnal bertanggal 15 Okt diposting, *then* ditolak `PERIOD_CLOSED`.
+Modul akuntansi (SIAK: COA, periode, jurnal, buku besar, laporan keuangan, rekonsiliasi bank) dan **kas kecil kasir** (FR-POS-23) dihapus total dari ARUS atas keputusan pengguna; akuntansi dibangun sebagai modul mandiri terpisah. ARUS tidak lagi membuat jurnal atau memiliki tautan ke akuntansi. Tabel dibuang oleh migration `00159_remove_accounting`.
 
 ### 7.10 Platform & Ekstensi (PLT) — R4
 

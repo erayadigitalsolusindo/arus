@@ -14,7 +14,6 @@ import (
 
 	"aciraba/internal/approval"
 	"aciraba/internal/authz"
-	"aciraba/internal/shift"
 )
 
 const tinyPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
@@ -95,7 +94,7 @@ func TestWriteToolsSeparateFromRegistry(t *testing.T) {
 func writeSvc() *Service {
 	s := &Service{}
 	s.rdb = redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"}) // tak pernah dihubungi di tes unit
-	return s.WithActions(shift.NewService(nil, nil), approval.NewService(nil, nil, "uji-rahasia-uji-rahasia-uji-rahasia"))
+	return s.WithActions(approval.NewService(nil, nil, "uji-rahasia-uji-rahasia-uji-rahasia"))
 }
 
 func writeActor() authz.Actor {
@@ -121,38 +120,8 @@ func TestCanWriteGating(t *testing.T) {
 	if (&Service{}).canWrite(a) {
 		t.Error("tanpa WithActions tool tulis tidak boleh aktif")
 	}
-	if _, _, err := s.propose(context.Background(), noPerm, "propose_petty_cash_entry", json.RawMessage(`{}`)); err == nil {
+	if _, _, err := s.propose(context.Background(), noPerm, ToolProposeMaster, json.RawMessage(`{}`)); err == nil {
 		t.Error("propose tanpa izin harus ditolak walau model memanggilnya")
-	}
-}
-
-// Validasi parameter dari model terjadi sebelum menyentuh DB: angka tak jelas harus ditolak, bukan ditebak.
-func TestProposePettyAddRejectsBadInput(t *testing.T) {
-	s, a := writeSvc(), writeActor()
-	cases := map[string]string{
-		"arah salah":          `{"direction":"sideways","amount":"1000","category":"Makan"}`,
-		"arah kosong":         `{"amount":"1000","category":"Makan"}`,
-		"nominal negatif":     `{"direction":"out","amount":"-5","category":"Makan"}`,
-		"nominal nol":         `{"direction":"out","amount":"0","category":"Makan"}`,
-		"nominal bukan angka": `{"direction":"out","amount":"sekitar 50rb","category":"Makan"}`,
-		"3 desimal":           `{"direction":"out","amount":"10.555","category":"Makan"}`,
-		"terlalu besar":       `{"direction":"out","amount":1e15,"category":"Makan"}`,
-		"kategori kosong":     `{"direction":"out","amount":"1000","category":" "}`,
-		"catatan kepanjangan": `{"direction":"out","amount":"1000","category":"Makan","note":"` + strings.Repeat("x", pettyNoteMax+1) + `"}`,
-	}
-	for name, in := range cases {
-		var p params
-		if err := json.Unmarshal([]byte(in), &p); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.proposePettyAdd(context.Background(), a, p); err == nil {
-			t.Errorf("%s: harus ditolak", name)
-		}
-	}
-	kasir := a
-	kasir.Perms = authz.Permissions{Grants: map[string][]string{Module: {authz.ActView, authz.ActCreate}}}
-	if _, err := s.proposePettyAdd(context.Background(), kasir, params{"direction": "out", "amount": "1000", "category": "Makan"}); err == nil {
-		t.Error("tanpa izin kas kecil (sales_orders.create) harus ditolak")
 	}
 }
 
@@ -182,7 +151,7 @@ func TestActionOwnershipAndPinRequired(t *testing.T) {
 		return st.ID
 	}
 
-	id := save(KindPettyVoid, a)
+	id := save(KindMaster, a)
 	other := a
 	other.UserID = uuid.New()
 	if _, err := s.ConfirmAction(ctx, other, id, nil, ""); err != ErrActionNotFound {

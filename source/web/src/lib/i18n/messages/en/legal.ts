@@ -20,7 +20,7 @@ const legal: Messages['legal'] = {
     title: 'Terms of Service',
     s1: {
       title: '1. Short summary',
-      body: `- ARUS is a point-of-sale, inventory, purchasing, reporting, and accounting service for retail and food-and-beverage businesses. By registering or using it, you agree to these terms.
+      body: `- ARUS is a point-of-sale, inventory, purchasing, and reporting service for retail and food-and-beverage businesses. By registering or using it, you agree to these terms.
 - Your business data stays yours. We only process it to provide the service (see the Privacy Policy).
 - ARUS may only be used for lawful transactions that comply with the laws of Indonesia and of the country where your business operates. Illegal transactions are strictly prohibited (section 7).
 - We may suspend or terminate accounts that violate these terms and cooperate with competent authorities.
@@ -39,9 +39,9 @@ const legal: Messages['legal'] = {
     },
     s3: {
       title: '3. The service we provide',
-      body: `- Point of sale (web and Android), shifts, petty cash, returns, credit and receivables, members, and receipt printing.
+      body: `- Point of sale (web and Android), shifts, returns, credit and receivables, members, and receipt printing.
 - Stock and master data: stock ledger, stock count, inter-branch transfers, purchasing, payables, and per-branch pricing.
-- Reports, dashboards, and accounting (SIAK), with Excel and PDF export.
+- Reports and dashboards, with Excel and PDF export.
 - Optional features: the HalloArus AI assistant, the external API, QRIS payments through EraPay, and custom domains.
 - Subscription plans with different limits and modules (section 5).
 
@@ -88,7 +88,7 @@ It is strictly prohibited to use ARUS for:
 | Illegal goods or services | Narcotics and prohibited substances, illegal weapons or explosives, stolen or counterfeit goods, protected wildlife and plants, and goods banned from trade
 | Gambling and fraud | Illegal gambling, pyramid or Ponzi schemes, sales fraud, and falsified transactions
 | Money laundering and terrorist financing | Disguising the source of funds, splitting transactions to avoid reporting, or funding prohibited activity (Indonesian Law No. 8 of 2010 and Law No. 9 of 2013)
-| Falsified books and tax evasion | Creating fictitious receipts or journals, hiding sales, or manipulating reports to avoid tax obligations
+| Falsified books and tax evasion | Creating fictitious receipts, hiding sales, or manipulating reports to avoid tax obligations
 | Violating consumer rights | Selling expired or dangerous goods, misleading prices, or withholding consumer rights (Law No. 8 of 1999)
 | Violating personal data and electronic systems rules | Using customer data without a lawful basis, illegal access, or misuse of electronic systems (Law No. 27 of 2022 and the ITE Law)
 | Violating sanctions and licensing | Dealing with sanctioned parties or selling licensed goods without the required licence
@@ -119,9 +119,9 @@ If you see ARUS being misused, report it to info@erayadigital.co.id.`
 - Disputes, refunds, and chargebacks with customers or providers are between you and those parties.`
     },
     s10: {
-      title: '10. AI features, reports, accounting, and tax',
+      title: '10. AI features, reports, and tax',
       body: `- Answers from the AI assistant (HalloArus or the MCP connector) are generated automatically and may be wrong or incomplete. Verify them before relying on them for decisions.
-- AI output, dashboards, reports, and automatic journals are aids. None of them is legal, tax, financial, or accounting advice.
+- AI output, dashboards, and reports are aids. None of them is legal, tax, financial, or accounting advice.
 - You and your accountant are responsible for the accuracy of your books, financial statements, and tax obligations, including issuing any required invoices or tax documents.
 - Receipts and invoices from ARUS are your business's transaction records; we do not issue them in our name.`
     },
@@ -191,7 +191,7 @@ Questions about these terms: Eraya Digital Solusindo, info@erayadigital.co.id.`
     title: 'Privacy Policy',
     s1: {
       title: '1. Short summary',
-      body: `- We only process the data needed to run ARUS (point of sale, inventory, purchasing, reports, accounting) for your business.
+      body: `- We only process the data needed to run ARUS (point of sale, inventory, purchasing, reports) for your business.
 - We do not sell data, show ads, or use third-party trackers or analytics in the web or Android apps.
 - Each business (tenant) is separated on the server and in the database (Row Level Security), so one business cannot see another.
 - Passwords are stored as argon2id hashes, never in their original form.
@@ -223,17 +223,16 @@ If your business stores personal data of customers or employees, your business i
       body: `Data you enter into ARUS belongs to your business. We do not use it for any purpose other than providing the service.
 
 | Module | Example data
-| Sales and POS | Receipts, line items, prices, payments per method, cashier, shift, petty cash
+| Sales and POS | Receipts, line items, prices, payments per method, cashier, shift
 | Members | Name, gender, phone, email, address, points, deposit, level
 | Receivables and payables | Party, amount, installments, due date, settlement
 | Stock and purchasing | Items, images, suppliers, purchases, stock count, transfers
-| Accounting (SIAK) | Chart of accounts, journals, bank reconciliation
 
 ARUS is not designed to store national ID numbers, biometric data, or payment card numbers. Please do not enter them in note fields.`
     },
     s5: {
       title: '5. Purposes and legal basis',
-      body: `- Providing ARUS features: POS, inventory, purchasing, reports, and accounting.
+      body: `- Providing ARUS features: POS, inventory, purchasing, and reports.
 - Authenticating users and preventing abuse (login attempt limits, rate limiting, 2FA for platform admins).
 - Recording an audit trail of important changes: who did what, when, and from which IP address.
 - Sending transactional email such as email verification and password reset.
@@ -368,7 +367,6 @@ Privacy questions or requests: Eraya Digital Solusindo, info@erayadigital.co.id.
 | Sales | Sales list, sales returns, and shopping coupons
 | Purchasing and payables | Purchase invoices, purchase returns, and supplier payments
 | Reports | Sales, purchasing, returns, payables, receivables, and inventory, exportable to Excel and PDF
-| SIAK | Accounting: chart of accounts, journals, ledger, balance sheet, income statement, cash and bank
 | HalloArus | A read-only AI assistant to ask about store figures
 | Users, Roles and Permissions, Outlets | Manage people, permissions, and branches
 | Audit Log | A trail of who changed what and when
@@ -412,11 +410,10 @@ Keyboard shortcuts (press F1 in the POS to see the list):
 In the payment dialog: F1 cash, F2 credit, F3 non-cash, F4 split.`
     },
     s5: {
-      title: '5. Shifts and petty cash',
+      title: '5. Shifts',
       body: `- Receipts can only be saved while a shift is open. If you see "Open a cashier shift first", open one with an opening float.
 - When closing a shift, count the physical money per payment method. If there is a difference, a note is required and an approver PIN is needed.
 - The shift-close receipt and daily recap can be printed for handover.
-- Petty cash (cash in and out) is recorded per shift; amounts above a limit need approval with a PIN.
 - Ideally one cashier uses one shift at a time so the drawer is easy to reconcile. The "By Cashier" report shows the difference for each shift.`
     },
     s6: {
@@ -478,12 +475,11 @@ The full guide is in PC-KASIR.md in the repository.`
 - Payment method MDR fees are set under Payment Methods, including the small-transaction rule.`
     },
     s12: {
-      title: '12. Reports, dashboard, and accounting',
+      title: '12. Reports and dashboard',
       body: `- Sales reports: by invoice, invoice detail, item, cashier, customer revenue, customer invoices, and by date.
 - There are also Purchasing, Returns, Payables, Receivables, Master, and Inventory valuation reports.
 - All reports can be exported to Excel and PDF. The date range is at most 366 days; use the outlet, cashier, or category filters to narrow down.
 - The dashboard shows a summary and alerts, for example low stock.
-- SIAK: journals are created as drafts and then posted by an accountant (they cannot be changed after posting). Sales can be journaled automatically. A ledger, trial balance, income statement, balance sheet, cash and bank, bank reconciliation, and year-end close are available.
 - HalloArus answers questions about store figures. Customer data is not sent to the AI provider.`
     },
     s13: {
@@ -493,7 +489,7 @@ The full guide is in PC-KASIR.md in the repository.`
 - Allow Camera to scan barcodes, and Nearby devices for a Bluetooth printer.
 - Pair the thermal printer in Android settings first, then pick it in the app's Printer settings (58 or 80 mm).
 - The directly downloaded APK checks for new versions and offers an automatic update. The Google Play version is updated through Google Play.
-- Features: POS, shifts, petty cash, members, QRIS, credit, pending receipts, and Today's sales.
+- Features: POS, shifts, members, QRIS, credit, pending receipts, and Today's sales.
 - Not available yet: sales returns, offline mode, and BLE-only printers.`
     },
     s14: {
@@ -570,7 +566,7 @@ An Owner can also deactivate staff accounts under Users without waiting for us. 
 | Account profile: name, email, phone number, and role | User account or business deletion
 | Password (hash), approver PIN, 2FA secret, and login sessions | User account or business deletion
 | API credentials, MCP connector tokens, and AI API keys set up by the business | Business deletion
-| Business data: transactions, stock, purchases, members, receivables and payables, accounting journals, and reports | Business deletion
+| Business data: transactions, stock, purchases, members, receivables and payables, and reports | Business deletion
 | Item images and uploaded files | Business deletion
 | Business audit log | Business deletion
 

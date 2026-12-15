@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	"aciraba/internal/accounting"
 	"aciraba/internal/ai"
 	"aciraba/internal/approval"
 	"aciraba/internal/audit"
@@ -25,6 +24,7 @@ import (
 	"aciraba/internal/erapay"
 	"aciraba/internal/extapi"
 	"aciraba/internal/iam"
+	"aciraba/internal/ias"
 	"aciraba/internal/item"
 	"aciraba/internal/live"
 	"aciraba/internal/member"
@@ -32,6 +32,7 @@ import (
 	"aciraba/internal/outlet"
 	"aciraba/internal/payable"
 	"aciraba/internal/paymentmethod"
+	"aciraba/internal/pharmext"
 	"aciraba/internal/plan"
 	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/platform/background"
@@ -58,6 +59,7 @@ import (
 	"aciraba/internal/usermfa"
 	"aciraba/internal/voucher"
 	"aciraba/internal/wallet"
+	"aciraba/internal/webhook"
 )
 
 // appDeps = infrastruktur bersama yang dirakit main() lalu diteruskan ke semua modul.
@@ -89,11 +91,13 @@ func mountModules(r chi.Router, d appDeps) error {
 		return err
 	}
 	userMFA := usermfa.New(d.Pool, userTOTP, sessions)
+	// Satu klien Eraya dipakai login SSO dan pembuatan akun SSO dari halaman pengguna.
+	eraya := auth.NewEraya(d.Cfg.ErayaIssuer, d.Cfg.ErayaClientID, d.Cfg.ErayaClientSecret).WithProvisi(d.Cfg.ErayaProvisionToken)
 	authSvc := auth.NewService(auth.Deps{
 		Pool: d.Pool, Tokens: tokens, Sessions: sessions, OneTime: pauth.NewOneTime(d.Redis), Perms: perms,
 		Mailer: d.Mailer, Jobs: d.Jobs, BaseURL: d.Cfg.AppBaseURL, Approvals: approvalSvc,
 		Google: auth.NewGoogleVerifierWith(d.Cfg.GoogleClientIDs, domainGoogleIDs(d.Pool)), MFA: userMFA,
-		Eraya: auth.NewEraya(d.Cfg.ErayaIssuer, d.Cfg.ErayaClientID, d.Cfg.ErayaClientSecret),
+		Eraya: eraya,
 	})
 	auth.NewHandler(auth.HandlerDeps{
 		Service: authSvc, Log: d.Log, Redis: d.Redis,
@@ -144,8 +148,15 @@ func mountModules(r chi.Router, d appDeps) error {
 	// API eksternal bertanda tangan HMAC (/ext/v1/*) meneruskan ke router yang sama; portal dokumentasi publik.
 	extapi.NewGateway(extStore, d.Redis, tokens, r, d.Log).Mount(r)
 	extapi.NewDocsHandler(extStore, extCatalog, d.Redis, d.Log).Routes(r)
+	// Webhook stok: peristiwa arus keluar dari trigger DB, dikirim ke URL tenant di latar belakang.
+	whStore, err := webhook.NewStore(d.Pool, d.Cfg.JWTSecret)
+	if err != nil {
+		return err
+	}
+	go webhook.NewDispatcher(whStore, d.Log).Run(d.Ctx)
+	webhook.NewHandler(whStore, perms, tokens, d.Log).Routes(r)
 
-	iam.NewHandler(iam.NewService(d.Pool, perms, sessions), perms, tokens, d.Log).WithMFA(userMFA).Routes(r)
+	iam.NewHandler(iam.NewService(d.Pool, perms, sessions).WithSSO(eraya), perms, tokens, d.Log).WithMFA(userMFA).Routes(r)
 	outlet.NewHandler(outlet.NewService(d.Pool, perms), perms, tokens, d.Log).Routes(r)
 	audit.NewHandler(audit.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
 	catalogSvc, itemSvc, memberSvc := catalog.NewService(d.Pool), item.NewService(d.Pool, uploads), member.NewService(d.Pool, uploads)
@@ -154,6 +165,11 @@ func mountModules(r chi.Router, d appDeps) error {
 	member.NewHandler(memberSvc, perms, tokens, d.Log).Routes(r)
 	profile.NewHandler(profile.NewService(d.Pool, uploads, sessions, perms), perms, tokens, d.Redis, userMFA, d.Log).Routes(r)
 	stock.NewHandler(stock.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
+	// Modul pharmext (paket SIMRS): lot/FEFO + pengeluaran stok ber-idempotensi + kotak masuk resep. Tenant tanpa simrs_tenant = 404.
+	pharmext.DaftarBucket()
+	resepHub := pharmext.NewNotifyHub(d.Redis, d.Log)
+	go resepHub.Run(d.Ctx)
+	(&pharmext.Handler{Pool: d.Pool, Perms: perms, Tokens: tokens, Log: d.Log, Notify: resepHub}).Routes(r)
 	approval.NewHandler(approvalSvc, perms, tokens, d.Log).Routes(r)
 	pmSvc := paymentmethod.NewService(d.Pool)
 	eraSvc, err := erapay.NewService(d.Pool, d.Cfg.EraPayBaseURL, d.Cfg.JWTSecret, !d.Cfg.IsDev(), pmSvc)
@@ -201,10 +217,14 @@ func mountModules(r chi.Router, d appDeps) error {
 	dashboard.NewHandler(dashboard.NewService(d.Pool, receivableSvc, payableSvc), perms, tokens, d.Log).Routes(r)
 	wallet.NewHandler(wallet.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
 	consign.NewHandler(consign.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
+	iasSvc, err := ias.NewService(d.Ctx, d.Pool, d.Cfg.IASBaseURL, d.Cfg.JWTSecret, d.Log)
+	if err != nil {
+		return err
+	}
+	go iasSvc.RunScheduler(d.Ctx)
+	ias.NewHandler(iasSvc, perms, tokens, d.Log).Routes(r)
 	shiftSvc := shift.NewService(d.Pool, approvalSvc)
 	shift.NewHandler(shiftSvc, perms, tokens, d.Log).Routes(r)
-	accSvc := accounting.NewService(d.Pool)
-	accounting.NewHandler(accSvc, perms, tokens, d.Log).Routes(r)
 	onboarding.NewHandler(onboarding.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
 	reportsSalesSvc := reports_sales.NewService(d.Pool)
 	reports_sales.NewHandler(reportsSalesSvc, perms, tokens, d.Log).Routes(r)
@@ -216,7 +236,7 @@ func mountModules(r chi.Router, d appDeps) error {
 	if err != nil {
 		return err
 	}
-	aiSvc.WithAPIBase(d.Cfg.APIBaseURL).WithActions(shiftSvc, approvalSvc).WithMFA(userMFA).WithMasters(ai.Masters{Items: itemSvc, Members: memberSvc, Catalog: catalogSvc, Vouchers: voucherSvc, Storefront: storefrontSvc})
+	aiSvc.WithAPIBase(d.Cfg.APIBaseURL).WithActions(approvalSvc).WithMFA(userMFA).WithMasters(ai.Masters{Items: itemSvc, Members: memberSvc, Catalog: catalogSvc, Vouchers: voucherSvc, Storefront: storefrontSvc})
 	histKey := d.Cfg.AIHistoryKey
 	if histKey == "" {
 		histKey = d.Cfg.JWTSecret
@@ -227,9 +247,6 @@ func mountModules(r chi.Router, d appDeps) error {
 	platformHandler.AI = aiSvc // uji aturan HalloArus dari panel platform (dipasang setelah layanan AI ada; dipakai saat request)
 	ai.NewHandler(aiSvc, perms, tokens, d.Log).Routes(r)
 	ai.NewMCPHandler(aiSvc, perms, tokens, d.Redis, d.Log, d.Cfg.APIBaseURL, d.Cfg.AppBaseURL).Routes(r)
-	if d.Cfg.AutoJournal {
-		go accounting.NewScheduler(accSvc, d.Pool, d.Log).Run(d.Ctx) // draf jurnal otomatis tiap malam; berhenti saat shutdown
-	}
 	if d.Cfg.EraPayReconcile {
 		go subscription.NewReconciler(subSvc, d.Log).Run(d.Ctx) // aktivasi paket dari pembayaran QRIS yang lunas
 

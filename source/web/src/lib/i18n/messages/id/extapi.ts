@@ -30,7 +30,7 @@ export default {
     },
     overview: {
       title: 'Ikhtisar',
-      lead: 'Satu API untuk menyinkronkan data toko Anda dengan aplikasi lain: barang, stok, penjualan, pembelian, jurnal akuntansi, hingga laporan.',
+      lead: 'Satu API untuk menyinkronkan data toko Anda dengan aplikasi lain: barang, stok, penjualan, pembelian, hingga laporan.',
       rest: { title: 'REST + JSON', text: 'Sumber daya berbasis path, metode HTTP baku, badan JSON, dan kode status yang benar.' },
       hmac: { title: 'Bertanda tangan HMAC', text: 'Setiap request ditandatangani dengan secret Anda. Badan, path, dan waktu terlindungi dari perubahan dan pemutaran ulang.' },
       ip: { title: 'Daftar IP yang diizinkan', text: 'Kredensial hanya berlaku dari alamat IP/CIDR yang didaftarkan. Secret yang bocor tidak berguna dari IP lain.' },

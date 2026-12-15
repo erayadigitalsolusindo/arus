@@ -67,7 +67,10 @@ const shell: Messages['shell'] = {
     reviewPending: 'The EraPay merchant is still awaiting email verification and EraPay approval. ACTIVE here means the tenant link succeeded.',
     retry: 'Retry',
     enter: 'Go to ERAPAY',
-    entering: 'Opening EraPay…'
+    entering: 'Opening EraPay…',
+    iasIntro: 'The accounting app. Sign in with the same Eraya account; if you signed in to ARUS with Eraya, you do not need to type your password again.',
+    iasEnter: 'Go to IAS',
+    iasJournals: 'Set up journals to IAS'
   },
   signOut: 'Sign out',
   currentOutlet: 'Current Outlet',

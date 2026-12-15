@@ -300,6 +300,13 @@ func (s *Store) lookup(ctx context.Context, keyID string) (*lookup, error) {
 	return &l, err
 }
 
+// OutletAllowed: outlet aktif milik tenant yang sama. Dipakai header X-Outlet-Id di gateway.
+func (s *Store) OutletAllowed(ctx context.Context, tenant, outlet uuid.UUID) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT ext_outlet_allowed($1,$2)`, tenant, outlet).Scan(&ok)
+	return ok, err
+}
+
 func (s *Store) touch(id uuid.UUID, ip string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

@@ -10,17 +10,16 @@ import (
 
 // Domain data yang boleh dibaca AI. Kunci stabil (tersimpan di DB).
 const (
-	DomainSales      = "sales"
-	DomainMembers    = "members"
-	DomainStock      = "stock"
-	DomainDebts      = "debts"
-	DomainPurchases  = "purchases"
-	DomainCash       = "cash"
-	DomainAccounting = "accounting"
+	DomainSales     = "sales"
+	DomainMembers   = "members"
+	DomainStock     = "stock"
+	DomainDebts     = "debts"
+	DomainPurchases = "purchases"
+	DomainCash      = "cash"
 )
 
 // Domains = urutan tampil di panel platform.
-var Domains = []string{DomainSales, DomainMembers, DomainStock, DomainDebts, DomainPurchases, DomainCash, DomainAccounting}
+var Domains = []string{DomainSales, DomainMembers, DomainStock, DomainDebts, DomainPurchases, DomainCash}
 
 // toolDomain memetakan tool baca ke domainnya. Tool yang tidak ada di sini (list_outlets) selalu boleh.
 var toolDomain = map[string]string{
@@ -28,8 +27,7 @@ var toolDomain = map[string]string{
 	"stock_overview": DomainStock, "stock_items": DomainStock, "slow_moving_items": DomainStock, "stock_opname_summary": DomainStock,
 	"receivables_summary": DomainDebts, "payables_summary": DomainDebts,
 	"purchases_summary":   DomainPurchases,
-	"cash_shifts_summary": DomainCash, "petty_cash_summary": DomainCash, "list_petty_cash": DomainCash,
-	"accounting_balances": DomainAccounting, "journal_mismatch_check": DomainAccounting,
+	"cash_shifts_summary": DomainCash,
 }
 
 // DomainTools = daftar tool per domain (urut nama), untuk ditampilkan di panel platform.

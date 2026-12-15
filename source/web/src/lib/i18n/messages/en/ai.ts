@@ -108,7 +108,7 @@ const ai: Messages['ai'] = {
     docTitle: 'Allow Claude | ACIRABA',
     title: 'Allow {name} to read ARUS data?',
     lead: 'You are signed in as {user}. {name} (returning to {host}) is asking permission to:',
-    c1: 'Read summaries of sales, stock, receivables/payables, cash and accounting within your access rights.',
+    c1: 'Read summaries of sales, stock, receivables/payables and cash within your access rights.',
     c2: 'See customers only as "Pelanggan 1, 2, …" (names, phones and addresses are never sent).',
     c3: 'It cannot add, change or delete any data.',
     allow: 'Allow',
@@ -119,7 +119,7 @@ const ai: Messages['ai'] = {
   },
   empty: {
     title: 'Ask anything about your business data',
-    hint: 'HalloArus reads sales, stock, receivables/payables, cash and accounting within your access rights, then summarises and advises.'
+    hint: 'HalloArus reads sales, stock, receivables/payables and cash within your access rights, then summarises and advises.'
   },
   suggestions: {
     s1: 'How did the last 30 days of sales compare to the 30 days before?',
@@ -154,7 +154,7 @@ const ai: Messages['ai'] = {
     done: 'Saved',
     cancelled: 'Cancelled',
     expired: 'Expired',
-    kind: { petty_cash_add: 'Proposal: record petty cash', petty_cash_void: 'Proposal: cancel petty cash entry', master_change: 'Proposal: change master data' },
+    kind: { master_change: 'Proposal: change master data' },
     ent: { item: 'Item', member: 'Member', supplier: 'Supplier', voucher: 'Voucher', storefront: 'Storefront' },
     op: { create: 'Create', update: 'Edit', set_active: 'Activate / deactivate' },
     target: 'Record',
@@ -196,13 +196,6 @@ const ai: Messages['ai'] = {
       active: 'Status'
     },
     masterWarn: 'There is no permanent delete: deactivating only hides the record. The change applies once the approver enters their PIN and 2FA code.',
-    direction: 'Type',
-    dir: { out: 'Cash out', in: 'Cash in' },
-    amount: 'Amount',
-    category: 'Category',
-    note: 'Note',
-    created: 'Recorded',
-    voidWarn: 'Cancelling changes the drawer cash counted at shift close and cannot be repeated.',
     pinHint: 'The approver types their PIN and 2FA code here; they are sent straight to the server and never to the AI.',
     totp: 'Approver 2FA code',
     approve: 'Approve',
@@ -263,12 +256,7 @@ const ai: Messages['ai'] = {
     receivables_summary: 'Receivables & aging',
     payables_summary: 'Supplier payables',
     purchases_summary: 'Purchases summary',
-    cash_shifts_summary: 'Cashier shift control',
-    petty_cash_summary: 'Petty cash',
-    list_petty_cash: 'Petty cash entries list',
-    propose_petty_cash_entry: 'Propose petty cash entry',
-    propose_void_petty_cash_entry: 'Propose cancelling petty cash',
-    accounting_balances: 'Account balances (ledger)'
+    cash_shifts_summary: 'Cashier shift control'
   }
 };
 

@@ -59,7 +59,7 @@ class MethodTotal {
   );
 }
 
-/// Uang lain yang lewat kasir ini pada rentang (bayar piutang, retur, kas kecil, ...); [amount] bertanda (+ masuk).
+/// Uang lain yang lewat kasir ini pada rentang (bayar piutang, retur, ...); [amount] bertanda (+ masuk).
 class FlowLine {
   const FlowLine({
     required this.source,

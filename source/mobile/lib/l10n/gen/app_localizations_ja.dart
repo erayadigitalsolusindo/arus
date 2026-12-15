@@ -1206,87 +1206,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get homeStallHint => 'タップして販売を開始';
 
   @override
-  String get pettyMenu => '小口現金';
-
-  @override
-  String get pettyTitle => 'キャッシャー小口現金';
-
-  @override
-  String get pettyBody =>
-      '販売以外で引き出しから出たお金（水の補充、駐車場など）や引き出しに追加したお金を記録します。シフトを閉じるときに計算されます。';
-
-  @override
-  String get pettyOut => '現金払出';
-
-  @override
-  String get pettyIn => '現金投入';
-
-  @override
-  String get pettyAmount => '金額';
-
-  @override
-  String get pettyCategory => 'カテゴリ';
-
-  @override
-  String get pettyNote => 'メモ';
-
-  @override
-  String get pettySave => '保存';
-
-  @override
-  String get pettySaved => '小口現金を記録しました。';
-
-  @override
-  String get pettyHistory => 'このシフトの記録';
-
-  @override
-  String get pettyEmpty => 'このシフトにはまだ小口現金がありません。';
-
-  @override
-  String get pettyVoid => 'キャンセル';
-
-  @override
-  String get pettyVoided => 'キャンセル済み';
-
-  @override
-  String get pettyVoidConfirm => 'この記録をキャンセルしますか？期待される引き出し現金が再計算されます。';
-
-  @override
-  String pettyApprovedBy(String name) {
-    return '$name が承認';
-  }
-
-  @override
-  String pettyNeedApproval(String limit) {
-    return '$limit を超える現金払出にはオーナー/スーパーバイザーの承認（PIN）が必要です。';
-  }
-
-  @override
-  String get pettyCatOperational => '運営';
-
-  @override
-  String get pettyCatMeal => '飲食';
-
-  @override
-  String get pettyCatTransport => '駐車場/移動';
-
-  @override
-  String get pettyCatSupplies => '消耗品';
-
-  @override
-  String get pettyCatChange => '釣り銭補充';
-
-  @override
-  String get pettyCatMisc => 'その他';
-
-  @override
-  String get errorPettyVoided => 'この小口現金記録はすでにキャンセルされています。';
-
-  @override
   String get errorNoCashMethod => '現金支払い方法が利用できません。';
-
-  @override
-  String get homePettyHint => '引き出しの入出金を記録';
 
   @override
   String get updateTitle => 'アップデートがあります';
@@ -1605,12 +1525,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get flowSupplierCashout => '仕入先クレジット払出';
-
-  @override
-  String get flowPettyIn => '小口現金（入）';
-
-  @override
-  String get flowPettyOut => '小口現金（出）';
 
   @override
   String get recapTitle => '売上集計';
@@ -2284,7 +2198,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get errorErayaDisabled => 'Eraya ログインは有効化されていません。';
 
   @override
-  String get halloArusEmpty => '売上、在庫、仕入、小口現金など、事業について何でも聞いてください。';
+  String get halloArusEmpty => '売上、在庫、仕入など、事業について何でも聞いてください。';
 
   @override
   String get halloArusHint => '質問を入力…';

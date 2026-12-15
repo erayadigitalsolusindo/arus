@@ -34,10 +34,6 @@ type Config struct {
 	// Hapus dari lingkungan server setelah admin pertama dibuat.
 	PlatformSetupToken string
 
-	// AutoJournal: penjadwal malam yang membuat DRAF jurnal otomatis (AUTO_JOURNAL=true|false). Bawaan: nyala di luar development
-	// (di dev mati agar API yang dijalankan ulang tidak menulis draf ke data pengguna tanpa diminta).
-	AutoJournal bool
-
 	// AIPlatformKey = API key Claude milik platform untuk akun gratis HalloArus (kosong = tanpa akun gratis; tenant wajib memasang key sendiri).
 	// AIFreeDailyLimit = jumlah pertanyaan gratis per tenant per hari (bawaan 10); akun gratis selalu memakai model murah (Haiku).
 	// APIBaseURL = alamat PUBLIK API (tanpa slash akhir): dipakai metadata OAuth dan alamat connector MCP (/mcp) yang dimasukkan ke Claude.
@@ -53,6 +49,8 @@ type Config struct {
 
 	// EraPay (QRIS): alamat API EraPay (sama untuk semua tenant); kosong = integrasi mati. API key dipasang PER TENANT oleh owner (disimpan terenkripsi di DB).
 	EraPayBaseURL string
+	// IASBaseURL: origin aplikasi akuntansi IAS (sama untuk semua tenant); kosong = fitur jurnal harian mati. Kunci API dipasang per tenant.
+	IASBaseURL string
 	// EraPayPlatformKey: API key EraPay milik PLATFORM untuk menerima pembayaran paket langganan tenant (QRIS). Kosong = upgrade mandiri mati.
 	EraPayPlatformKey    string
 	EraPayProvisionToken string // shared server-to-server secret; never sent to the browser
@@ -73,6 +71,8 @@ type Config struct {
 	// ErayaIssuer/ErayaClientID/ErayaClientSecret = client OIDC untuk login SSO Eraya. Issuer atau client ID kosong = mati.
 	// Secret kosong = client publik (PKCE saja).
 	ErayaIssuer, ErayaClientID, ErayaClientSecret string
+	// ErayaProvisionToken = token mesin-ke-mesin untuk membuat akun SSO dari profil pengguna. Kosong = tombol mati.
+	ErayaProvisionToken string
 
 	// AppBaseURL = alamat SPA yang dipakai membentuk tautan di email (verifikasi, reset password), tanpa slash akhir.
 	AppBaseURL string
@@ -107,6 +107,7 @@ func Load() (Config, error) {
 		AIFreeDailyLimit:      10,
 		AIHistoryKey:          strings.TrimSpace(os.Getenv("AI_HISTORY_KEY")),
 		EraPayBaseURL:         strings.TrimRight(strings.TrimSpace(os.Getenv("ERAPAY_BASE_URL")), "/"),
+		IASBaseURL:            strings.TrimRight(strings.TrimSpace(os.Getenv("IAS_BASE_URL")), "/"),
 		EraPayProvisionToken:  strings.TrimSpace(os.Getenv("ERAPAY_ARUS_PROVISION_TOKEN")),
 		TurnstileSecret:       strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY")),
 		EraPayKeyToken:        strings.TrimSpace(os.Getenv("ERAPAY_ARUS_KEY_TOKEN")),
@@ -125,15 +126,12 @@ func Load() (Config, error) {
 		}
 	}
 	c.ErayaIssuer, c.ErayaClientID, c.ErayaClientSecret = os.Getenv("ERAYA_ISSUER"), os.Getenv("ERAYA_CLIENT_ID"), os.Getenv("ERAYA_CLIENT_SECRET")
+	c.ErayaProvisionToken = strings.TrimSpace(os.Getenv("ERAYA_PROVISION_TOKEN"))
 	c.DomainTarget = strings.ToLower(strings.TrimSpace(os.Getenv("CUSTOM_DOMAIN_TARGET")))
 	if c.DomainTarget == "" {
 		if u, err := url.Parse(c.AppBaseURL); err == nil {
 			c.DomainTarget = strings.ToLower(u.Hostname())
 		}
-	}
-	c.AutoJournal = !c.IsDev()
-	if v := os.Getenv("AUTO_JOURNAL"); v != "" {
-		c.AutoJournal = v == "true"
 	}
 	c.EraPayReconcile = !c.IsDev()
 	if v := os.Getenv("ERAPAY_RECONCILE"); v != "" {
@@ -175,6 +173,9 @@ func Load() (Config, error) {
 	}
 	if !c.IsDev() && c.EraPayBaseURL != "" && !strings.HasPrefix(c.EraPayBaseURL, "https://") {
 		errs = append(errs, errors.New("ERAPAY_BASE_URL wajib https:// di luar development"))
+	}
+	if !c.IsDev() && c.IASBaseURL != "" && !strings.HasPrefix(c.IASBaseURL, "https://") {
+		errs = append(errs, errors.New("IAS_BASE_URL wajib https:// di luar development"))
 	}
 	if c.EraPayProvisionToken != "" && len(c.EraPayProvisionToken) < 32 {
 		errs = append(errs, errors.New("ERAPAY_ARUS_PROVISION_TOKEN minimal 32 karakter bila diisi"))

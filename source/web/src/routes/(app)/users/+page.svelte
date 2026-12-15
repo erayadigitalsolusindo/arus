@@ -35,6 +35,7 @@
   let notice = $state('');
   let editor = $state<Editor | null>(null);
   let reset = $state<{ user: User; password: string; busy: boolean; error: string } | null>(null);
+  let sso = $state<{ user: User; sandi: string; copied: boolean } | null>(null);
 
   async function load() {
     loading = true;
@@ -63,6 +64,30 @@
   }
 
   const isSelf = (u: { id: string }) => u.id === session.user?.id;
+
+  /** Membuat akun SSO Eraya dari nama + email pengguna ini; password sementara tampil sekali. */
+  async function linkSSO(u: User) {
+    if (!confirm(t('iam.users.ssoConfirm', { email: u.email }))) return;
+    actionError = '';
+    try {
+      const r = await iam.linkSSO(u.id);
+      notice = t('iam.users.ssoLinked');
+      if (r.akun_baru) sso = { user: u, sandi: r.sandi_sementara, copied: false };
+    } catch (err) {
+      notice = '';
+      actionError = errorMessage(err);
+    }
+  }
+
+  async function copySandi() {
+    if (!sso) return;
+    try {
+      await navigator.clipboard.writeText(sso.sandi);
+      sso.copied = true;
+    } catch {
+      // clipboard diblokir browser: pengguna bisa menyalin manual.
+    }
+  }
 
   function openNew() {
     editor = { id: null, name: '', email: '', phone: '', password: '', roleId: '', active: true, outletIds: session.outlet ? [session.outlet.id] : [], saving: false, error: '', errors: {} };
@@ -234,6 +259,7 @@
                 {#if can('users', 'update')}
                   <button type="button" class="header-icon-btn !size-8" aria-label={t('iam.users.edit')} onclick={() => openUser(u)}><i class="icon-pencil text-[13px]"></i></button>
                   <button type="button" class="header-icon-btn !size-8" aria-label={t('iam.users.resetPassword')} onclick={() => (reset = { user: u, password: '', busy: false, error: '' })}><i class="icon-key text-[13px]"></i></button>
+                  <button type="button" class="header-icon-btn !size-8" aria-label={t('iam.users.sso')} title={t('iam.users.sso')} onclick={() => linkSSO(u)}><i class="icon-shield-check text-[13px]"></i></button>
                 {/if}
               </td>
             </tr>
@@ -334,5 +360,22 @@
         <button type="submit" class="btn btn-primary !text-[12.5px] flex-1 disabled:opacity-60" disabled={r.busy}>{r.busy ? t('iam.users.saving') : t('iam.users.save')}</button>
       </div>
     </form>
+  </Modal>
+{/if}
+
+{#if sso}
+  <Modal title="{t('iam.users.ssoPassword')} · {sso.user.name}" onclose={() => (sso = null)}>
+    <div class="space-y-3.5">
+      <p class="text-[12.5px] text-[var(--text-secondary)]">{t('iam.users.ssoPasswordHint')}</p>
+      <div class="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-sunken)] px-3 py-2.5">
+        <code class="text-[13px] break-all">{sso.sandi}</code>
+      </div>
+      <div class="flex items-center gap-2 pt-1">
+        <button type="button" class="btn btn-outline !text-[12.5px] flex-1" onclick={copySandi}>
+          <i class="{sso.copied ? 'icon-check' : 'icon-copy'} text-[13px]"></i>{sso.copied ? t('iam.users.ssoCopied') : t('iam.users.copy')}
+        </button>
+        <button type="button" class="btn btn-primary !text-[12.5px] flex-1" onclick={() => (sso = null)}>{t('iam.users.close')}</button>
+      </div>
+    </div>
   </Modal>
 {/if}

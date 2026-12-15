@@ -24,6 +24,8 @@ const (
 	HeaderTimestamp = "X-Api-Timestamp"
 	HeaderNonce     = "X-Api-Nonce"
 	HeaderSignature = "X-Api-Signature"
+	// HeaderOutlet = pilih outlet lain milik tenant yang sama; tanpa header = outlet milik kredensial.
+	HeaderOutlet = "X-Outlet-Id"
 )
 
 // CanonicalQuery mengurutkan parameter query (kunci, lalu nilai) dan meng-encode-nya. Query kosong = "".
@@ -62,7 +64,7 @@ func BodyHash(body []byte) string {
 //
 //	HMAC-SHA256
 //	<METHOD huruf besar>
-//	<path persis seperti dikirim, mis. /ext/v1/accounting/journals>
+//	<path persis seperti dikirim, mis. /ext/v1/items>
 //	<query kanonik>
 //	<timestamp unix detik>
 //	<nonce>

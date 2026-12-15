@@ -7,7 +7,6 @@ export const featureGroups = [
   { id: 'qris', icon: 'qr-code', any: ['payment_methods', 'qris_force'] },
   { id: 'members', icon: 'users', any: ['members', 'member_receivables'] },
   { id: 'purchasing', icon: 'truck', any: ['purchase_invoices', 'supplier_payables'] },
-  { id: 'accounting', icon: 'book-open', any: ['journals', 'general_ledger'] },
   { id: 'ai', icon: 'sparkles', any: ['ai_assistant'] },
   { id: 'audit', icon: 'history', any: ['audit_log'] }
 ] as const;

@@ -108,7 +108,6 @@ func (d *demo) runBatch(oi int, date time.Time, first, today bool) error {
 		}
 	}
 	d.maybeReturns()
-	d.maybePettyCash()
 
 	if !today {
 		// tutup shift: hitung fisik = seharusnya (selisih nol). API menghitung rekap dengan jam proses Go, sedangkan nota
@@ -433,20 +432,6 @@ func (d *demo) maybeReturns() {
 			continue
 		}
 		d.stats.returns++
-	}
-}
-
-var pettyWarned bool
-
-func (d *demo) maybePettyCash() {
-	if d.rng.Float64() > 0.5 {
-		return
-	}
-	notes := []string{"Beli plastik belanja", "Ongkos kirim barang", "Beli galon air minum", "Perlengkapan kebersihan toko"}
-	body := map[string]any{"direction": "out", "amount": num(10000 * (1 + d.rng.Intn(6))), "category": "operasional", "note": notes[d.rng.Intn(len(notes))]}
-	if err := d.api.post("/shifts/petty-cash", body, nil); err != nil && !pettyWarned {
-		pettyWarned = true
-		d.logf("  ! kas kecil dilewati: %v", err)
 	}
 }
 

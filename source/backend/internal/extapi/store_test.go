@@ -177,7 +177,7 @@ func TestStoreCredentialsAndBrands(t *testing.T) {
 	}
 
 	// ---- white label ----
-	b := BrandInput{Slug: "uji-" + sfx, Domain: "docs-" + sfx + ".uji.test", Active: true, Name: "Mitra API", Accent: "#ff5500", BaseURL: "https://api.uji.test", HiddenModules: []string{"ai", "accounting"}}
+	b := BrandInput{Slug: "uji-" + sfx, Domain: "docs-" + sfx + ".uji.test", Active: true, Name: "Mitra API", Accent: "#ff5500", BaseURL: "https://api.uji.test", HiddenModules: []string{"ai", "purchasing"}}
 	if f := b.Validate(); len(f) != 0 {
 		t.Fatal(f)
 	}

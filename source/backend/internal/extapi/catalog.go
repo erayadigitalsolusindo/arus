@@ -251,8 +251,8 @@ func groupOf(route string) string {
 }
 
 var verbWords = map[string]string{
-	"post": "Posting", "reverse": "Jurnal balik", "close": "Tutup", "reopen": "Buka kembali", "void": "Batalkan", "cancel": "Batalkan",
-	"approve": "Setujui", "reject": "Tolak", "seed-retail": "Isi template ritel", "generate": "Buat otomatis", "login": "Masuk",
+	"post": "Posting", "close": "Tutup", "void": "Batalkan", "cancel": "Batalkan",
+	"approve": "Setujui", "reject": "Tolak", "generate": "Buat otomatis", "login": "Masuk",
 	"logout": "Keluar", "refresh": "Perbarui token", "register": "Daftar", "send": "Kirim", "pay": "Bayar", "payments": "Pembayaran",
 }
 

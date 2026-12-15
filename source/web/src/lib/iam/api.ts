@@ -47,5 +47,7 @@ export const iam = {
   updateUser: (id: string, u: { name: string; phone: string; role_id: string; active: boolean; outlet_ids: string[] }) =>
     api<User>(`/iam/users/${id}`, { method: 'PUT', body: json(u) }),
   resetPassword: (id: string, password: string) => api<null>(`/iam/users/${id}/password`, { method: 'PUT', body: json({ password }) }),
-  verifyEmail: (id: string) => api<null>(`/iam/users/${id}/verify-email`, { method: 'PUT' })
+  verifyEmail: (id: string) => api<null>(`/iam/users/${id}/verify-email`, { method: 'PUT' }),
+  /** Membuat akun SSO Eraya dari nama + email pengguna, lalu menautkannya. */
+  linkSSO: (id: string) => api<{ akun_baru: boolean; sandi_sementara: string }>(`/iam/users/${id}/sso`, { method: 'PUT' })
 };

@@ -40,7 +40,6 @@ import 'salesperson_picker.dart';
 import 'shortcuts_strip.dart';
 import 'scan_page.dart';
 import 'shift_close_page.dart';
-import 'petty_cash_page.dart';
 import 'shift_dialog.dart';
 
 const _wideBreakpoint = 840.0;
@@ -107,16 +106,6 @@ class _PosPageState extends ConsumerState<PosPage> with WidgetsBindingObserver {
     if (openNew == null || !mounted) return;
     ref.read(cartProvider.notifier).clear();
     if (openNew) await showOpenShiftDialog(context);
-  }
-
-  /// Kas kecil hanya bisa dicatat pada shift terbuka; tanpa shift, tawarkan membuka shift.
-  Future<void> _pettyCash() async {
-    final shift = ref.read(shiftProvider).asData?.value;
-    if (shift == null) {
-      await showOpenShiftDialog(context);
-      return;
-    }
-    await showPettyCashPage(context, shift.id);
   }
 
   // Memakai context halaman (bukan laci yang sudah ditutup).
@@ -376,7 +365,6 @@ class _PosPageState extends ConsumerState<PosPage> with WidgetsBindingObserver {
                   onSalesToday: () => showSalesTodayPage(context),
                   onPrinter: () => showPrinterSheet(context),
                   onCloseShift: _closeShift,
-                  onPettyCash: _pettyCash,
                   onSwitchOutlet: _switchOutlet,
                 ),
               ),
@@ -430,8 +418,7 @@ class _PosPageState extends ConsumerState<PosPage> with WidgetsBindingObserver {
                       onSalesToday: () => showSalesTodayPage(context),
                       onPrinter: () => showPrinterSheet(context),
                       onCloseShift: _closeShift,
-                      onPettyCash: _pettyCash,
-                      onSwitchOutlet: _switchOutlet,
+                          onSwitchOutlet: _switchOutlet,
                     ),
                   ),
                 ),
@@ -465,7 +452,6 @@ class OutletPanel extends ConsumerWidget {
     required this.onSalesToday,
     required this.onPrinter,
     required this.onCloseShift,
-    required this.onPettyCash,
     required this.onSwitchOutlet,
   });
 
@@ -474,7 +460,6 @@ class OutletPanel extends ConsumerWidget {
   final VoidCallback onSalesToday;
   final VoidCallback onPrinter;
   final VoidCallback onCloseShift;
-  final VoidCallback onPettyCash;
   final VoidCallback onSwitchOutlet;
 
   @override
@@ -598,16 +583,6 @@ class OutletPanel extends ConsumerWidget {
           onTap: () {
             onClose();
             onPrinter();
-          },
-        ),
-        const SizedBox(height: 8),
-        _PanelAction(
-          icon: Icons.payments_outlined,
-          label: l.pettyMenu,
-          filled: true,
-          onTap: () {
-            onClose();
-            onPettyCash();
           },
         ),
         const SizedBox(height: 8),

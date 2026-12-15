@@ -170,7 +170,7 @@ func TestPlanModuleLockEnforced(t *testing.T) {
 	if c := call("items"); c != 200 {
 		t.Errorf("modul dalam paket: status %d, want 200", c)
 	}
-	if c := call("journals"); c != 403 {
+	if c := call("suppliers"); c != 403 {
 		t.Errorf("Owner pada modul di luar paket: status %d, want 403", c)
 	}
 	if c := call("subscription"); c != 200 {
@@ -182,7 +182,7 @@ func TestPlanModuleLockEnforced(t *testing.T) {
 		t.Fatal(err)
 	}
 	res.InvalidateTenant(tenant)
-	if c := call("journals"); c != 200 {
+	if c := call("suppliers"); c != 200 {
 		t.Errorf("paket semua modul: status %d, want 200", c)
 	}
 }

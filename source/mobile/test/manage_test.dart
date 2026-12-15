@@ -301,10 +301,7 @@ void main() {
     // Ubah: server mengganti semua field, jadi sku & brand dari barang lama ikut dikirim.
     await tester.tap(find.text('Kopi Bubuk'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Harga modal'),
-      findsNothing,
-    ); // modal hanya berubah lewat pembelian
+    expect(find.text('Harga modal'), findsOneWidget); // modal bisa diubah dari HP
     await tester.enterText(
       find.widgetWithText(TextField, 'Harga jual'),
       '13500',
@@ -317,6 +314,7 @@ void main() {
     expect(body['sell_price'], '13500');
     expect(body['brand_id'], 'b1');
     expect(body['unit_id'], 'un1');
+    expect(body.containsKey('cost'), isFalse); // modal tak diubah → tidak dikirim
 
     // Arsipkan lewat menu + konfirmasi.
     await tester.tap(find.byIcon(Icons.more_vert).first);

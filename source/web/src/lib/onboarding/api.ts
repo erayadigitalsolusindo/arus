@@ -4,8 +4,6 @@ import { api } from '#lib/api/client.ts';
 export type OnboardingStatus = {
   completed: boolean;
   email_verified: boolean;
-  account_count: number;
-  methods_unlinked: number;
   item_count: number;
   outlet_count: number;
 };

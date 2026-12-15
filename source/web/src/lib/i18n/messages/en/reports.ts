@@ -133,7 +133,7 @@ const reports: Messages['reports'] = {
     cashExpected: 'Cash drawer expected',
     cashCounted: 'Cash drawer counted',
     cashDiff: 'Cash drawer difference',
-    cashHint: 'Opening cash + cash sales ± petty cash, refunds, receivable payments',
+    cashHint: 'Opening cash + cash sales ± refunds, receivable payments',
     sales: 'Sales',
     shiftsLabel: 'Shifts',
     openLabel: 'running',

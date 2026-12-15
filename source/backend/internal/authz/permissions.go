@@ -31,11 +31,6 @@ var (
 // Modules = registri izin yang sah, berurutan seperti di UI (matriks hak akses). Menambah modul baru = tambah
 // baris di sini (+ kamus i18n `perm.module.<id>`); role lama otomatis tidak punya izinnya (default tertutup).
 var Modules = []Module{
-	{"siak", viewing},
-	{"accounts", crud}, // bagan akun SIAK
-	{"journals", []string{ActView, ActCreate, ActUpdate, ActDelete, ActApprove}}, // jurnal manual; approve = posting, jurnal balik, saldo awal
-	{"accounting_periods", []string{ActView, ActUpdate, ActApprove}},             // update = tutup buku; approve = buka kembali periode tertutup
-	{"general_ledger", viewing}, // buku besar
 	{"items", crud},
 	{"stock_card", viewing},
 	{"coupons", crud},
@@ -82,11 +77,15 @@ var Modules = []Module{
 	{"stock_conversion", []string{ActView, ActCreate}},
 	{"stock_opname", []string{ActView, ActCreate, ActApprove}},
 	{"stock_transfer", []string{ActView, ActCreate, ActApprove}},
+	{"stock_lots", viewing},                                   // modul pharmext: daftar lot/batch (FEFO)
+	{"stock_issue", []string{ActView, ActCreate, ActApprove}}, // modul pharmext: pengeluaran resmi (resep) + pembatalan
+	{"simrs_resep", []string{ActView, ActCreate, ActApprove}}, // modul pharmext: kotak masuk resep dari SIMRS (push) + serahkan/tolak
 	{"users", crud},
 	{"roles", crud},
 	{"outlets", crud},
 	{"ai_assistant", []string{ActView, ActCreate, ActUpdate}}, // HalloArus: view = memakai asisten AI (hanya-baca), create = boleh menyetujui usulan aksi tulis AI, update = kelola API key & model
 	{"storefront", []string{ActView, ActUpdate}},              // Landing page publik toko (/s/{slug}): lihat/ubah isi halaman
+	{"ias", []string{ActView, ActUpdate}},                     // jurnal harian ke IAS: lihat; update = koneksi, pemetaan akun, kirim
 	{"audit_log", viewing},
 	{"subscription", viewing}, // halaman Langganan: lihat paket & pemakaian; membeli/memperpanjang khusus Owner (dicek di layanan)
 }

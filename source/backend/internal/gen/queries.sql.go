@@ -13,372 +13,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-const accountCount = `-- name: AccountCount :one
-SELECT count(*) FROM accounts WHERE tenant_id = $1
-`
-
-func (q *Queries) AccountCount(ctx context.Context, tenantID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, accountCount, tenantID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const accountCreate = `-- name: AccountCreate :one
-INSERT INTO accounts (tenant_id, parent_id, code, name, kind, class, normal_side, is_cash_bank, is_system)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, parent_id, code, name, kind, class, normal_side, is_cash_bank, active, is_system
-`
-
-type AccountCreateParams struct {
-	TenantID   uuid.UUID
-	ParentID   pgtype.UUID
-	Code       string
-	Name       string
-	Kind       string
-	Class      string
-	NormalSide string
-	IsCashBank bool
-	IsSystem   bool
-}
-
-type AccountCreateRow struct {
-	ID         uuid.UUID
-	ParentID   pgtype.UUID
-	Code       string
-	Name       string
-	Kind       string
-	Class      string
-	NormalSide string
-	IsCashBank bool
-	Active     bool
-	IsSystem   bool
-}
-
-func (q *Queries) AccountCreate(ctx context.Context, arg AccountCreateParams) (AccountCreateRow, error) {
-	row := q.db.QueryRow(ctx, accountCreate,
-		arg.TenantID,
-		arg.ParentID,
-		arg.Code,
-		arg.Name,
-		arg.Kind,
-		arg.Class,
-		arg.NormalSide,
-		arg.IsCashBank,
-		arg.IsSystem,
-	)
-	var i AccountCreateRow
-	err := row.Scan(
-		&i.ID,
-		&i.ParentID,
-		&i.Code,
-		&i.Name,
-		&i.Kind,
-		&i.Class,
-		&i.NormalSide,
-		&i.IsCashBank,
-		&i.Active,
-		&i.IsSystem,
-	)
-	return i, err
-}
-
-const accountDelete = `-- name: AccountDelete :execrows
-DELETE FROM accounts WHERE tenant_id = $1 AND id = $2
-`
-
-type AccountDeleteParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-}
-
-func (q *Queries) AccountDelete(ctx context.Context, arg AccountDeleteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, accountDelete, arg.TenantID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const accountGet = `-- name: AccountGet :one
-SELECT id, parent_id, code, name, kind, class, normal_side, is_cash_bank, active, is_system
-FROM accounts WHERE tenant_id = $1 AND id = $2
-`
-
-type AccountGetParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-}
-
-type AccountGetRow struct {
-	ID         uuid.UUID
-	ParentID   pgtype.UUID
-	Code       string
-	Name       string
-	Kind       string
-	Class      string
-	NormalSide string
-	IsCashBank bool
-	Active     bool
-	IsSystem   bool
-}
-
-func (q *Queries) AccountGet(ctx context.Context, arg AccountGetParams) (AccountGetRow, error) {
-	row := q.db.QueryRow(ctx, accountGet, arg.TenantID, arg.ID)
-	var i AccountGetRow
-	err := row.Scan(
-		&i.ID,
-		&i.ParentID,
-		&i.Code,
-		&i.Name,
-		&i.Kind,
-		&i.Class,
-		&i.NormalSide,
-		&i.IsCashBank,
-		&i.Active,
-		&i.IsSystem,
-	)
-	return i, err
-}
-
-const accountGetByCode = `-- name: AccountGetByCode :one
-SELECT id, parent_id, code, name, kind, class, normal_side, is_cash_bank, active, is_system
-FROM accounts WHERE tenant_id = $1 AND code = $2
-`
-
-type AccountGetByCodeParams struct {
-	TenantID uuid.UUID
-	Code     string
-}
-
-type AccountGetByCodeRow struct {
-	ID         uuid.UUID
-	ParentID   pgtype.UUID
-	Code       string
-	Name       string
-	Kind       string
-	Class      string
-	NormalSide string
-	IsCashBank bool
-	Active     bool
-	IsSystem   bool
-}
-
-func (q *Queries) AccountGetByCode(ctx context.Context, arg AccountGetByCodeParams) (AccountGetByCodeRow, error) {
-	row := q.db.QueryRow(ctx, accountGetByCode, arg.TenantID, arg.Code)
-	var i AccountGetByCodeRow
-	err := row.Scan(
-		&i.ID,
-		&i.ParentID,
-		&i.Code,
-		&i.Name,
-		&i.Kind,
-		&i.Class,
-		&i.NormalSide,
-		&i.IsCashBank,
-		&i.Active,
-		&i.IsSystem,
-	)
-	return i, err
-}
-
-const accountHasChildren = `-- name: AccountHasChildren :one
-SELECT EXISTS (SELECT 1 FROM accounts WHERE tenant_id = $1 AND parent_id = $2)
-`
-
-type AccountHasChildrenParams struct {
-	TenantID uuid.UUID
-	ParentID pgtype.UUID
-}
-
-func (q *Queries) AccountHasChildren(ctx context.Context, arg AccountHasChildrenParams) (bool, error) {
-	row := q.db.QueryRow(ctx, accountHasChildren, arg.TenantID, arg.ParentID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
-const accountHasLines = `-- name: AccountHasLines :one
-SELECT EXISTS (SELECT 1 FROM journal_lines WHERE tenant_id = $1 AND account_id = $2)
-`
-
-type AccountHasLinesParams struct {
-	TenantID  uuid.UUID
-	AccountID uuid.UUID
-}
-
-func (q *Queries) AccountHasLines(ctx context.Context, arg AccountHasLinesParams) (bool, error) {
-	row := q.db.QueryRow(ctx, accountHasLines, arg.TenantID, arg.AccountID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
-const accountIsMapped = `-- name: AccountIsMapped :one
-SELECT EXISTS (SELECT 1 FROM account_mappings WHERE tenant_id = $1 AND account_id = $2)
-`
-
-type AccountIsMappedParams struct {
-	TenantID  uuid.UUID
-	AccountID uuid.UUID
-}
-
-func (q *Queries) AccountIsMapped(ctx context.Context, arg AccountIsMappedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, accountIsMapped, arg.TenantID, arg.AccountID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
-const accountList = `-- name: AccountList :many
-SELECT id, parent_id, code, name, kind, class, normal_side, is_cash_bank, active, is_system
-FROM accounts WHERE tenant_id = $1 ORDER BY code
-`
-
-type AccountListRow struct {
-	ID         uuid.UUID
-	ParentID   pgtype.UUID
-	Code       string
-	Name       string
-	Kind       string
-	Class      string
-	NormalSide string
-	IsCashBank bool
-	Active     bool
-	IsSystem   bool
-}
-
-func (q *Queries) AccountList(ctx context.Context, tenantID uuid.UUID) ([]AccountListRow, error) {
-	rows, err := q.db.Query(ctx, accountList, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AccountListRow
-	for rows.Next() {
-		var i AccountListRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ParentID,
-			&i.Code,
-			&i.Name,
-			&i.Kind,
-			&i.Class,
-			&i.NormalSide,
-			&i.IsCashBank,
-			&i.Active,
-			&i.IsSystem,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const accountUpdate = `-- name: AccountUpdate :one
-UPDATE accounts SET parent_id = $3, code = $4, name = $5, class = $6, normal_side = $7, is_cash_bank = $8, active = $9
-WHERE tenant_id = $1 AND id = $2
-RETURNING id, parent_id, code, name, kind, class, normal_side, is_cash_bank, active, is_system
-`
-
-type AccountUpdateParams struct {
-	TenantID   uuid.UUID
-	ID         uuid.UUID
-	ParentID   pgtype.UUID
-	Code       string
-	Name       string
-	Class      string
-	NormalSide string
-	IsCashBank bool
-	Active     bool
-}
-
-type AccountUpdateRow struct {
-	ID         uuid.UUID
-	ParentID   pgtype.UUID
-	Code       string
-	Name       string
-	Kind       string
-	Class      string
-	NormalSide string
-	IsCashBank bool
-	Active     bool
-	IsSystem   bool
-}
-
-func (q *Queries) AccountUpdate(ctx context.Context, arg AccountUpdateParams) (AccountUpdateRow, error) {
-	row := q.db.QueryRow(ctx, accountUpdate,
-		arg.TenantID,
-		arg.ID,
-		arg.ParentID,
-		arg.Code,
-		arg.Name,
-		arg.Class,
-		arg.NormalSide,
-		arg.IsCashBank,
-		arg.Active,
-	)
-	var i AccountUpdateRow
-	err := row.Scan(
-		&i.ID,
-		&i.ParentID,
-		&i.Code,
-		&i.Name,
-		&i.Kind,
-		&i.Class,
-		&i.NormalSide,
-		&i.IsCashBank,
-		&i.Active,
-		&i.IsSystem,
-	)
-	return i, err
-}
-
-const accountsByIDs = `-- name: AccountsByIDs :many
-SELECT id, kind, active, is_cash_bank FROM accounts WHERE tenant_id = $1 AND id = ANY($2::uuid[])
-`
-
-type AccountsByIDsParams struct {
-	TenantID uuid.UUID
-	Column2  []uuid.UUID
-}
-
-type AccountsByIDsRow struct {
-	ID         uuid.UUID
-	Kind       string
-	Active     bool
-	IsCashBank bool
-}
-
-func (q *Queries) AccountsByIDs(ctx context.Context, arg AccountsByIDsParams) ([]AccountsByIDsRow, error) {
-	rows, err := q.db.Query(ctx, accountsByIDs, arg.TenantID, arg.Column2)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AccountsByIDsRow
-	for rows.Next() {
-		var i AccountsByIDsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.Active,
-			&i.IsCashBank,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const approvalSelf = `-- name: ApprovalSelf :one
 SELECT u.password_hash, (u.pin_hash IS NOT NULL)::boolean AS has_pin, r.permissions
 FROM users u JOIN roles r ON r.tenant_id = u.tenant_id AND r.id = u.role_id
@@ -725,1097 +359,6 @@ func (q *Queries) AuthzListAccessibleOutlets(ctx context.Context, arg AuthzListA
 			return nil, err
 		}
 		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoCashMethod = `-- name: AutoCashMethod :one
-
-SELECT id, name, account_id FROM payment_methods WHERE tenant_id = $1 AND kind = 'cash' LIMIT 1
-`
-
-type AutoCashMethodRow struct {
-	ID        uuid.UUID
-	Name      string
-	AccountID pgtype.UUID
-}
-
-// ---- Jurnal otomatis: sumber lain (retur, pembelian, pembayaran piutang/hutang, deposit) ----
-func (q *Queries) AutoCashMethod(ctx context.Context, tenantID uuid.UUID) (AutoCashMethodRow, error) {
-	row := q.db.QueryRow(ctx, autoCashMethod, tenantID)
-	var i AutoCashMethodRow
-	err := row.Scan(&i.ID, &i.Name, &i.AccountID)
-	return i, err
-}
-
-const autoDepositMoves = `-- name: AutoDepositMoves :many
-SELECT m.id AS method_id, m.name, m.account_id, d.kind, count(*)::bigint AS n, coalesce(sum(d.amount), 0)::numeric(18,2) AS amount
-FROM member_deposit_movements d JOIN payment_methods m ON m.tenant_id = d.tenant_id AND m.id = d.method_id
-WHERE d.tenant_id = $1 AND d.outlet_id = $2 AND d.kind IN ('TOPUP', 'WITHDRAW') AND d.created_at >= $3 AND d.created_at < $4
-GROUP BY m.id, m.name, m.account_id, d.kind ORDER BY m.name, d.kind
-`
-
-type AutoDepositMovesParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-type AutoDepositMovesRow struct {
-	MethodID  uuid.UUID
-	Name      string
-	AccountID pgtype.UUID
-	Kind      string
-	N         int64
-	Amount    decimal.Decimal
-}
-
-func (q *Queries) AutoDepositMoves(ctx context.Context, arg AutoDepositMovesParams) ([]AutoDepositMovesRow, error) {
-	rows, err := q.db.Query(ctx, autoDepositMoves,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoDepositMovesRow
-	for rows.Next() {
-		var i AutoDepositMovesRow
-		if err := rows.Scan(
-			&i.MethodID,
-			&i.Name,
-			&i.AccountID,
-			&i.Kind,
-			&i.N,
-			&i.Amount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoJournalAdjCount = `-- name: AutoJournalAdjCount :one
-SELECT count(*)::bigint FROM journal_entries WHERE tenant_id = $1 AND source_type = $2 AND source_ref LIKE $3::text || ':adj:%'
-`
-
-type AutoJournalAdjCountParams struct {
-	TenantID   uuid.UUID
-	SourceType pgtype.Text
-	Column3    string
-}
-
-func (q *Queries) AutoJournalAdjCount(ctx context.Context, arg AutoJournalAdjCountParams) (int64, error) {
-	row := q.db.QueryRow(ctx, autoJournalAdjCount, arg.TenantID, arg.SourceType, arg.Column3)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
-const autoJournalByRef = `-- name: AutoJournalByRef :one
-SELECT id, status FROM journal_entries WHERE tenant_id = $1 AND source_type = $2 AND source_ref = $3
-`
-
-type AutoJournalByRefParams struct {
-	TenantID   uuid.UUID
-	SourceType pgtype.Text
-	SourceRef  pgtype.Text
-}
-
-type AutoJournalByRefRow struct {
-	ID     uuid.UUID
-	Status string
-}
-
-func (q *Queries) AutoJournalByRef(ctx context.Context, arg AutoJournalByRefParams) (AutoJournalByRefRow, error) {
-	row := q.db.QueryRow(ctx, autoJournalByRef, arg.TenantID, arg.SourceType, arg.SourceRef)
-	var i AutoJournalByRefRow
-	err := row.Scan(&i.ID, &i.Status)
-	return i, err
-}
-
-const autoJournalPendingAdj = `-- name: AutoJournalPendingAdj :one
-SELECT id FROM journal_entries
-WHERE tenant_id = $1 AND source_type = $2 AND status = 'draft' AND source_ref LIKE $3::text || ':adj:%' LIMIT 1
-`
-
-type AutoJournalPendingAdjParams struct {
-	TenantID   uuid.UUID
-	SourceType pgtype.Text
-	Column3    string
-}
-
-func (q *Queries) AutoJournalPendingAdj(ctx context.Context, arg AutoJournalPendingAdjParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, autoJournalPendingAdj, arg.TenantID, arg.SourceType, arg.Column3)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const autoJournalPostedNet = `-- name: AutoJournalPostedNet :many
-SELECT l.account_id, sum(l.debit - l.credit)::numeric(18,2) AS net
-FROM journal_entries e JOIN journal_lines l ON l.tenant_id = e.tenant_id AND l.entry_id = e.id
-WHERE e.tenant_id = $1 AND e.source_type = $2 AND e.status = 'posted'
-  AND (e.source_ref = $3::text OR e.source_ref LIKE $3::text || ':adj:%')
-GROUP BY l.account_id
-`
-
-type AutoJournalPostedNetParams struct {
-	TenantID   uuid.UUID
-	SourceType pgtype.Text
-	Column3    string
-}
-
-type AutoJournalPostedNetRow struct {
-	AccountID uuid.UUID
-	Net       decimal.Decimal
-}
-
-func (q *Queries) AutoJournalPostedNet(ctx context.Context, arg AutoJournalPostedNetParams) ([]AutoJournalPostedNetRow, error) {
-	rows, err := q.db.Query(ctx, autoJournalPostedNet, arg.TenantID, arg.SourceType, arg.Column3)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoJournalPostedNetRow
-	for rows.Next() {
-		var i AutoJournalPostedNetRow
-		if err := rows.Scan(&i.AccountID, &i.Net); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoOutletWindow = `-- name: AutoOutletWindow :one
-
-SELECT o.name, o.active,
-       (($1::date)::timestamp AT TIME ZONE o.timezone)::timestamptz AS t0,
-       (((($1::date) + 1)::timestamp) AT TIME ZONE o.timezone)::timestamptz AS t1,
-       (now() AT TIME ZONE o.timezone)::date AS today
-FROM outlets o WHERE o.tenant_id = $2 AND o.id = $3
-`
-
-type AutoOutletWindowParams struct {
-	Day      pgtype.Date
-	TenantID uuid.UUID
-	OutletID uuid.UUID
-}
-
-type AutoOutletWindowRow struct {
-	Name   string
-	Active bool
-	T0     pgtype.Timestamptz
-	T1     pgtype.Timestamptz
-	Today  pgtype.Date
-}
-
-// ---- Jurnal otomatis: penjualan harian per outlet ----
-func (q *Queries) AutoOutletWindow(ctx context.Context, arg AutoOutletWindowParams) (AutoOutletWindowRow, error) {
-	row := q.db.QueryRow(ctx, autoOutletWindow, arg.Day, arg.TenantID, arg.OutletID)
-	var i AutoOutletWindowRow
-	err := row.Scan(
-		&i.Name,
-		&i.Active,
-		&i.T0,
-		&i.T1,
-		&i.Today,
-	)
-	return i, err
-}
-
-const autoOwnerPayouts = `-- name: AutoOwnerPayouts :many
-SELECT m.id AS method_id, m.name, m.account_id, count(*)::bigint AS n, coalesce(sum(p.amount), 0)::numeric(18,2) AS amount
-FROM owner_payouts p JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
-WHERE p.tenant_id = $1 AND p.outlet_id = $2 AND p.created_at >= $3 AND p.created_at < $4
-GROUP BY m.id, m.name, m.account_id ORDER BY m.name
-`
-
-type AutoOwnerPayoutsParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-type AutoOwnerPayoutsRow struct {
-	MethodID  uuid.UUID
-	Name      string
-	AccountID pgtype.UUID
-	N         int64
-	Amount    decimal.Decimal
-}
-
-func (q *Queries) AutoOwnerPayouts(ctx context.Context, arg AutoOwnerPayoutsParams) ([]AutoOwnerPayoutsRow, error) {
-	rows, err := q.db.Query(ctx, autoOwnerPayouts,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoOwnerPayoutsRow
-	for rows.Next() {
-		var i AutoOwnerPayoutsRow
-		if err := rows.Scan(
-			&i.MethodID,
-			&i.Name,
-			&i.AccountID,
-			&i.N,
-			&i.Amount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoPayablePayments = `-- name: AutoPayablePayments :many
-SELECT m.id AS method_id, m.name, m.account_id, count(*)::bigint AS n, coalesce(sum(p.amount), 0)::numeric(18,2) AS amount
-FROM payable_payments p JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
-WHERE p.tenant_id = $1 AND p.outlet_id = $2 AND p.created_at >= $3 AND p.created_at < $4
-GROUP BY m.id, m.name, m.account_id ORDER BY m.name
-`
-
-type AutoPayablePaymentsParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-type AutoPayablePaymentsRow struct {
-	MethodID  uuid.UUID
-	Name      string
-	AccountID pgtype.UUID
-	N         int64
-	Amount    decimal.Decimal
-}
-
-func (q *Queries) AutoPayablePayments(ctx context.Context, arg AutoPayablePaymentsParams) ([]AutoPayablePaymentsRow, error) {
-	rows, err := q.db.Query(ctx, autoPayablePayments,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoPayablePaymentsRow
-	for rows.Next() {
-		var i AutoPayablePaymentsRow
-		if err := rows.Scan(
-			&i.MethodID,
-			&i.Name,
-			&i.AccountID,
-			&i.N,
-			&i.Amount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoPettyCash = `-- name: AutoPettyCash :many
-SELECT direction, category, count(*)::bigint AS n, coalesce(sum(amount), 0)::numeric(18,2) AS amount
-FROM cash_movements
-WHERE tenant_id = $1 AND outlet_id = $2 AND voided_at IS NULL AND created_at >= $3 AND created_at < $4
-GROUP BY direction, category ORDER BY direction, category
-`
-
-type AutoPettyCashParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-type AutoPettyCashRow struct {
-	Direction string
-	Category  string
-	N         int64
-	Amount    decimal.Decimal
-}
-
-func (q *Queries) AutoPettyCash(ctx context.Context, arg AutoPettyCashParams) ([]AutoPettyCashRow, error) {
-	rows, err := q.db.Query(ctx, autoPettyCash,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoPettyCashRow
-	for rows.Next() {
-		var i AutoPettyCashRow
-		if err := rows.Scan(
-			&i.Direction,
-			&i.Category,
-			&i.N,
-			&i.Amount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoPurchaseReturnCost = `-- name: AutoPurchaseReturnCost :one
-SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
-FROM purchase_return_lines l JOIN purchase_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
-WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3
-`
-
-type AutoPurchaseReturnCostParams struct {
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	ReturnDate pgtype.Date
-}
-
-func (q *Queries) AutoPurchaseReturnCost(ctx context.Context, arg AutoPurchaseReturnCostParams) (decimal.Decimal, error) {
-	row := q.db.QueryRow(ctx, autoPurchaseReturnCost, arg.TenantID, arg.OutletID, arg.ReturnDate)
-	var column_1 decimal.Decimal
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
-const autoPurchaseReturnRefunds = `-- name: AutoPurchaseReturnRefunds :many
-SELECT m.id AS method_id, m.name, m.account_id, coalesce(sum(r.refund), 0)::numeric(18,2) AS amount
-FROM purchase_returns r JOIN payment_methods m ON m.tenant_id = r.tenant_id AND m.id = r.refund_method_id
-WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND r.refund > 0
-GROUP BY m.id, m.name, m.account_id ORDER BY m.name
-`
-
-type AutoPurchaseReturnRefundsParams struct {
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	ReturnDate pgtype.Date
-}
-
-type AutoPurchaseReturnRefundsRow struct {
-	MethodID  uuid.UUID
-	Name      string
-	AccountID pgtype.UUID
-	Amount    decimal.Decimal
-}
-
-func (q *Queries) AutoPurchaseReturnRefunds(ctx context.Context, arg AutoPurchaseReturnRefundsParams) ([]AutoPurchaseReturnRefundsRow, error) {
-	rows, err := q.db.Query(ctx, autoPurchaseReturnRefunds, arg.TenantID, arg.OutletID, arg.ReturnDate)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoPurchaseReturnRefundsRow
-	for rows.Next() {
-		var i AutoPurchaseReturnRefundsRow
-		if err := rows.Scan(
-			&i.MethodID,
-			&i.Name,
-			&i.AccountID,
-			&i.Amount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoPurchaseReturnTotals = `-- name: AutoPurchaseReturnTotals :one
-SELECT count(*)::bigint AS n,
-       coalesce(sum(subtotal), 0)::numeric(18,2) AS subtotal,
-       coalesce(sum(tax_amount), 0)::numeric(18,2) AS tax,
-       coalesce(sum(payable_cut), 0)::numeric(18,2) AS payable_cut
-FROM purchase_returns WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND return_date = $3
-`
-
-type AutoPurchaseReturnTotalsParams struct {
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	ReturnDate pgtype.Date
-}
-
-type AutoPurchaseReturnTotalsRow struct {
-	N          int64
-	Subtotal   decimal.Decimal
-	Tax        decimal.Decimal
-	PayableCut decimal.Decimal
-}
-
-func (q *Queries) AutoPurchaseReturnTotals(ctx context.Context, arg AutoPurchaseReturnTotalsParams) (AutoPurchaseReturnTotalsRow, error) {
-	row := q.db.QueryRow(ctx, autoPurchaseReturnTotals, arg.TenantID, arg.OutletID, arg.ReturnDate)
-	var i AutoPurchaseReturnTotalsRow
-	err := row.Scan(
-		&i.N,
-		&i.Subtotal,
-		&i.Tax,
-		&i.PayableCut,
-	)
-	return i, err
-}
-
-const autoPurchaseTotals = `-- name: AutoPurchaseTotals :one
-SELECT count(*)::bigint AS n,
-       coalesce(sum(subtotal + other_cost), 0)::numeric(18,2) AS inventory,
-       coalesce(sum(tax_amount), 0)::numeric(18,2) AS tax,
-       coalesce(sum(total) FILTER (WHERE payment_type = 'credit'), 0)::numeric(18,2) AS credit_total,
-       coalesce(sum(total) FILTER (WHERE payment_type = 'cash'), 0)::numeric(18,2) AS cash_total
-FROM purchases WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND purchase_date = $3
-`
-
-type AutoPurchaseTotalsParams struct {
-	TenantID     uuid.UUID
-	OutletID     uuid.UUID
-	PurchaseDate pgtype.Date
-}
-
-type AutoPurchaseTotalsRow struct {
-	N           int64
-	Inventory   decimal.Decimal
-	Tax         decimal.Decimal
-	CreditTotal decimal.Decimal
-	CashTotal   decimal.Decimal
-}
-
-func (q *Queries) AutoPurchaseTotals(ctx context.Context, arg AutoPurchaseTotalsParams) (AutoPurchaseTotalsRow, error) {
-	row := q.db.QueryRow(ctx, autoPurchaseTotals, arg.TenantID, arg.OutletID, arg.PurchaseDate)
-	var i AutoPurchaseTotalsRow
-	err := row.Scan(
-		&i.N,
-		&i.Inventory,
-		&i.Tax,
-		&i.CreditTotal,
-		&i.CashTotal,
-	)
-	return i, err
-}
-
-const autoReceivablePayments = `-- name: AutoReceivablePayments :many
-SELECT m.id AS method_id, m.name, m.account_id, count(*)::bigint AS n,
-       coalesce(sum(p.amount), 0)::numeric(18,2) AS amount,
-       coalesce(sum(p.fee_amount), 0)::numeric(18,2) AS fee,
-       coalesce(sum(CASE WHEN p.fee_bearer = 'customer' THEN p.fee_amount ELSE 0 END), 0)::numeric(18,2) AS surcharge
-FROM receivable_payments p JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
-WHERE p.tenant_id = $1 AND p.outlet_id = $2 AND p.created_at >= $3 AND p.created_at < $4
-GROUP BY m.id, m.name, m.account_id ORDER BY m.name
-`
-
-type AutoReceivablePaymentsParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-type AutoReceivablePaymentsRow struct {
-	MethodID  uuid.UUID
-	Name      string
-	AccountID pgtype.UUID
-	N         int64
-	Amount    decimal.Decimal
-	Fee       decimal.Decimal
-	Surcharge decimal.Decimal
-}
-
-func (q *Queries) AutoReceivablePayments(ctx context.Context, arg AutoReceivablePaymentsParams) ([]AutoReceivablePaymentsRow, error) {
-	rows, err := q.db.Query(ctx, autoReceivablePayments,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoReceivablePaymentsRow
-	for rows.Next() {
-		var i AutoReceivablePaymentsRow
-		if err := rows.Scan(
-			&i.MethodID,
-			&i.Name,
-			&i.AccountID,
-			&i.N,
-			&i.Amount,
-			&i.Fee,
-			&i.Surcharge,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoSalesCogs = `-- name: AutoSalesCogs :one
-SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
-FROM sale_lines l JOIN sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
-WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
-  AND l.owner_id IS NULL
-`
-
-type AutoSalesCogsParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-func (q *Queries) AutoSalesCogs(ctx context.Context, arg AutoSalesCogsParams) (decimal.Decimal, error) {
-	row := q.db.QueryRow(ctx, autoSalesCogs,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	var column_1 decimal.Decimal
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
-const autoSalesConsigned = `-- name: AutoSalesConsigned :one
-
-SELECT coalesce(sum(l.commission), 0)::numeric(18,2) AS commission, coalesce(sum(l.owner_share), 0)::numeric(18,2) AS share
-FROM sale_lines l JOIN sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
-WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
-  AND l.owner_id IS NOT NULL
-`
-
-type AutoSalesConsignedParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-type AutoSalesConsignedRow struct {
-	Commission decimal.Decimal
-	Share      decimal.Decimal
-}
-
-// barang titipan bukan persediaan/HPP toko
-// Barang titipan: komisi toko dan bagian pemilik (hutang konsinyasi) dari baris nota.
-func (q *Queries) AutoSalesConsigned(ctx context.Context, arg AutoSalesConsignedParams) (AutoSalesConsignedRow, error) {
-	row := q.db.QueryRow(ctx, autoSalesConsigned,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	var i AutoSalesConsignedRow
-	err := row.Scan(&i.Commission, &i.Share)
-	return i, err
-}
-
-const autoSalesPayments = `-- name: AutoSalesPayments :many
-SELECT m.id AS method_id, m.name, m.kind, m.account_id,
-       coalesce(sum(p.amount), 0)::numeric(18,2) AS amount,
-       coalesce(sum(p.fee_amount), 0)::numeric(18,2) AS fee,
-       coalesce(sum(CASE WHEN p.fee_bearer = 'customer' THEN p.fee_amount ELSE 0 END), 0)::numeric(18,2) AS surcharge
-FROM sale_payments p
-JOIN sales s ON s.tenant_id = p.tenant_id AND s.id = p.sale_id
-JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
-WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
-GROUP BY m.id, m.name, m.kind, m.account_id ORDER BY m.name
-`
-
-type AutoSalesPaymentsParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-type AutoSalesPaymentsRow struct {
-	MethodID  uuid.UUID
-	Name      string
-	Kind      string
-	AccountID pgtype.UUID
-	Amount    decimal.Decimal
-	Fee       decimal.Decimal
-	Surcharge decimal.Decimal
-}
-
-func (q *Queries) AutoSalesPayments(ctx context.Context, arg AutoSalesPaymentsParams) ([]AutoSalesPaymentsRow, error) {
-	rows, err := q.db.Query(ctx, autoSalesPayments,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoSalesPaymentsRow
-	for rows.Next() {
-		var i AutoSalesPaymentsRow
-		if err := rows.Scan(
-			&i.MethodID,
-			&i.Name,
-			&i.Kind,
-			&i.AccountID,
-			&i.Amount,
-			&i.Fee,
-			&i.Surcharge,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoSalesReceivable = `-- name: AutoSalesReceivable :one
-SELECT coalesce(sum(receivable), 0)::numeric(18,2) FROM sales
-WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND created_at >= $3 AND created_at < $4
-`
-
-type AutoSalesReceivableParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-func (q *Queries) AutoSalesReceivable(ctx context.Context, arg AutoSalesReceivableParams) (decimal.Decimal, error) {
-	row := q.db.QueryRow(ctx, autoSalesReceivable,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	var column_1 decimal.Decimal
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
-const autoSalesReturnConsigned = `-- name: AutoSalesReturnConsigned :one
-SELECT coalesce(sum(x.comm), 0)::numeric(18,2) AS commission, coalesce(sum(x.net - x.comm), 0)::numeric(18,2) AS share
-FROM (
-  SELECT l.value - l.discount AS net,
-         CASE WHEN sl.line_total > 0 THEN round((l.value - l.discount) * sl.commission / sl.line_total, 2) ELSE 0 END AS comm
-  FROM sales_return_lines l JOIN sales_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
-  JOIN sale_lines sl ON sl.tenant_id = r.tenant_id AND sl.sale_id = r.sale_id AND sl.position = l.sale_position
-  WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND sl.owner_id IS NOT NULL
-) x
-`
-
-type AutoSalesReturnConsignedParams struct {
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	ReturnDate pgtype.Date
-}
-
-type AutoSalesReturnConsignedRow struct {
-	Commission decimal.Decimal
-	Share      decimal.Decimal
-}
-
-// Retur barang titipan: komisi dibalik proporsional terhadap nilai retur (value - discount) dari komisi baris nota asli.
-func (q *Queries) AutoSalesReturnConsigned(ctx context.Context, arg AutoSalesReturnConsignedParams) (AutoSalesReturnConsignedRow, error) {
-	row := q.db.QueryRow(ctx, autoSalesReturnConsigned, arg.TenantID, arg.OutletID, arg.ReturnDate)
-	var i AutoSalesReturnConsignedRow
-	err := row.Scan(&i.Commission, &i.Share)
-	return i, err
-}
-
-const autoSalesReturnCost = `-- name: AutoSalesReturnCost :one
-SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
-FROM sales_return_lines l JOIN sales_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
-JOIN sale_lines sl ON sl.tenant_id = r.tenant_id AND sl.sale_id = r.sale_id AND sl.position = l.sale_position
-WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND sl.owner_id IS NULL
-`
-
-type AutoSalesReturnCostParams struct {
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	ReturnDate pgtype.Date
-}
-
-func (q *Queries) AutoSalesReturnCost(ctx context.Context, arg AutoSalesReturnCostParams) (decimal.Decimal, error) {
-	row := q.db.QueryRow(ctx, autoSalesReturnCost, arg.TenantID, arg.OutletID, arg.ReturnDate)
-	var column_1 decimal.Decimal
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
-const autoSalesReturnRefunds = `-- name: AutoSalesReturnRefunds :many
-SELECT m.id AS method_id, m.name, m.account_id, coalesce(sum(r.refund), 0)::numeric(18,2) AS amount
-FROM sales_returns r JOIN payment_methods m ON m.tenant_id = r.tenant_id AND m.id = r.refund_method_id
-WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND r.refund > 0
-GROUP BY m.id, m.name, m.account_id ORDER BY m.name
-`
-
-type AutoSalesReturnRefundsParams struct {
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	ReturnDate pgtype.Date
-}
-
-type AutoSalesReturnRefundsRow struct {
-	MethodID  uuid.UUID
-	Name      string
-	AccountID pgtype.UUID
-	Amount    decimal.Decimal
-}
-
-func (q *Queries) AutoSalesReturnRefunds(ctx context.Context, arg AutoSalesReturnRefundsParams) ([]AutoSalesReturnRefundsRow, error) {
-	rows, err := q.db.Query(ctx, autoSalesReturnRefunds, arg.TenantID, arg.OutletID, arg.ReturnDate)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoSalesReturnRefundsRow
-	for rows.Next() {
-		var i AutoSalesReturnRefundsRow
-		if err := rows.Scan(
-			&i.MethodID,
-			&i.Name,
-			&i.AccountID,
-			&i.Amount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoSalesReturnTotals = `-- name: AutoSalesReturnTotals :one
-SELECT count(*)::bigint AS n,
-       coalesce(sum(subtotal - discount), 0)::numeric(18,2) AS revenue,
-       coalesce(sum(tax_amount), 0)::numeric(18,2) AS tax,
-       coalesce(sum(receivable_cut), 0)::numeric(18,2) AS receivable_cut
-FROM sales_returns WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND return_date = $3
-`
-
-type AutoSalesReturnTotalsParams struct {
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	ReturnDate pgtype.Date
-}
-
-type AutoSalesReturnTotalsRow struct {
-	N             int64
-	Revenue       decimal.Decimal
-	Tax           decimal.Decimal
-	ReceivableCut decimal.Decimal
-}
-
-func (q *Queries) AutoSalesReturnTotals(ctx context.Context, arg AutoSalesReturnTotalsParams) (AutoSalesReturnTotalsRow, error) {
-	row := q.db.QueryRow(ctx, autoSalesReturnTotals, arg.TenantID, arg.OutletID, arg.ReturnDate)
-	var i AutoSalesReturnTotalsRow
-	err := row.Scan(
-		&i.N,
-		&i.Revenue,
-		&i.Tax,
-		&i.ReceivableCut,
-	)
-	return i, err
-}
-
-const autoSalesTotals = `-- name: AutoSalesTotals :one
-SELECT count(*)::bigint AS n,
-       coalesce(sum(subtotal - discount), 0)::numeric(18,2) AS revenue,
-       coalesce(sum(tax_store + tax_gov), 0)::numeric(18,2) AS tax,
-       coalesce(sum(other_cost), 0)::numeric(18,2) AS other_cost,
-       coalesce(sum(change), 0)::numeric(18,2) AS change_given
-FROM sales
-WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND created_at >= $3 AND created_at < $4
-`
-
-type AutoSalesTotalsParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-type AutoSalesTotalsRow struct {
-	N           int64
-	Revenue     decimal.Decimal
-	Tax         decimal.Decimal
-	OtherCost   decimal.Decimal
-	ChangeGiven decimal.Decimal
-}
-
-func (q *Queries) AutoSalesTotals(ctx context.Context, arg AutoSalesTotalsParams) (AutoSalesTotalsRow, error) {
-	row := q.db.QueryRow(ctx, autoSalesTotals,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	var i AutoSalesTotalsRow
-	err := row.Scan(
-		&i.N,
-		&i.Revenue,
-		&i.Tax,
-		&i.OtherCost,
-		&i.ChangeGiven,
-	)
-	return i, err
-}
-
-const autoShiftVariances = `-- name: AutoShiftVariances :many
-SELECT m.id AS method_id, m.name, m.account_id, count(DISTINCT s.id)::bigint AS n,
-       coalesce(sum(GREATEST(c.diff, 0)), 0)::numeric(18,2) AS over_amount,
-       coalesce(sum(GREATEST(-c.diff, 0)), 0)::numeric(18,2) AS short_amount
-FROM cash_shift_counts c
-JOIN cash_shifts s ON s.tenant_id = c.tenant_id AND s.id = c.shift_id
-JOIN payment_methods m ON m.tenant_id = c.tenant_id AND m.id = c.method_id
-WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'closed' AND s.closed_at >= $3 AND s.closed_at < $4 AND c.diff <> 0
-GROUP BY m.id, m.name, m.account_id ORDER BY m.name
-`
-
-type AutoShiftVariancesParams struct {
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	ClosedAt   pgtype.Timestamptz
-	ClosedAt_2 pgtype.Timestamptz
-}
-
-type AutoShiftVariancesRow struct {
-	MethodID    uuid.UUID
-	Name        string
-	AccountID   pgtype.UUID
-	N           int64
-	OverAmount  decimal.Decimal
-	ShortAmount decimal.Decimal
-}
-
-func (q *Queries) AutoShiftVariances(ctx context.Context, arg AutoShiftVariancesParams) ([]AutoShiftVariancesRow, error) {
-	rows, err := q.db.Query(ctx, autoShiftVariances,
-		arg.TenantID,
-		arg.OutletID,
-		arg.ClosedAt,
-		arg.ClosedAt_2,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoShiftVariancesRow
-	for rows.Next() {
-		var i AutoShiftVariancesRow
-		if err := rows.Scan(
-			&i.MethodID,
-			&i.Name,
-			&i.AccountID,
-			&i.N,
-			&i.OverAmount,
-			&i.ShortAmount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const autoStockCountTotals = `-- name: AutoStockCountTotals :one
-
-SELECT count(DISTINCT c.id)::bigint AS n, coalesce(sum(l.diff * coalesce(l.unit_cost, 0)), 0)::numeric(18,2) AS value
-FROM stock_counts c JOIN stock_count_lines l ON l.tenant_id = c.tenant_id AND l.count_id = c.id
-WHERE c.tenant_id = $1 AND c.outlet_id = $2 AND c.status = 'completed' AND c.completed_at >= $3 AND c.completed_at < $4
-  AND l.diff IS NOT NULL AND l.diff <> 0
-`
-
-type AutoStockCountTotalsParams struct {
-	TenantID      uuid.UUID
-	OutletID      uuid.UUID
-	CompletedAt   pgtype.Timestamptz
-	CompletedAt_2 pgtype.Timestamptz
-}
-
-type AutoStockCountTotalsRow struct {
-	N     int64
-	Value decimal.Decimal
-}
-
-// ---- Jurnal otomatis tahap 4: opname, selisih kas shift, kas kecil ----
-func (q *Queries) AutoStockCountTotals(ctx context.Context, arg AutoStockCountTotalsParams) (AutoStockCountTotalsRow, error) {
-	row := q.db.QueryRow(ctx, autoStockCountTotals,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CompletedAt,
-		arg.CompletedAt_2,
-	)
-	var i AutoStockCountTotalsRow
-	err := row.Scan(&i.N, &i.Value)
-	return i, err
-}
-
-const autoSupplierCashOuts = `-- name: AutoSupplierCashOuts :many
-SELECT m.id AS method_id, m.name, m.account_id, count(*)::bigint AS n, coalesce(sum(-d.amount), 0)::numeric(18,2) AS amount
-FROM supplier_credit_movements d JOIN payment_methods m ON m.tenant_id = d.tenant_id AND m.id = d.method_id
-WHERE d.tenant_id = $1 AND d.outlet_id = $2 AND d.kind = 'CASH_OUT' AND d.created_at >= $3 AND d.created_at < $4
-GROUP BY m.id, m.name, m.account_id ORDER BY m.name
-`
-
-type AutoSupplierCashOutsParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	CreatedAt_2 pgtype.Timestamptz
-}
-
-type AutoSupplierCashOutsRow struct {
-	MethodID  uuid.UUID
-	Name      string
-	AccountID pgtype.UUID
-	N         int64
-	Amount    decimal.Decimal
-}
-
-func (q *Queries) AutoSupplierCashOuts(ctx context.Context, arg AutoSupplierCashOutsParams) ([]AutoSupplierCashOutsRow, error) {
-	rows, err := q.db.Query(ctx, autoSupplierCashOuts,
-		arg.TenantID,
-		arg.OutletID,
-		arg.CreatedAt,
-		arg.CreatedAt_2,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutoSupplierCashOutsRow
-	for rows.Next() {
-		var i AutoSupplierCashOutsRow
-		if err := rows.Scan(
-			&i.MethodID,
-			&i.Name,
-			&i.AccountID,
-			&i.N,
-			&i.Amount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const balanceAdd = `-- name: BalanceAdd :exec
-INSERT INTO account_period_balances (tenant_id, outlet_id, account_id, period_month, debit, credit)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (tenant_id, outlet_id, account_id, period_month)
-DO UPDATE SET debit = account_period_balances.debit + EXCLUDED.debit, credit = account_period_balances.credit + EXCLUDED.credit
-`
-
-type BalanceAddParams struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	AccountID   uuid.UUID
-	PeriodMonth pgtype.Date
-	Debit       decimal.Decimal
-	Credit      decimal.Decimal
-}
-
-func (q *Queries) BalanceAdd(ctx context.Context, arg BalanceAddParams) error {
-	_, err := q.db.Exec(ctx, balanceAdd,
-		arg.TenantID,
-		arg.OutletID,
-		arg.AccountID,
-		arg.PeriodMonth,
-		arg.Debit,
-		arg.Credit,
-	)
-	return err
-}
-
-const balanceList = `-- name: BalanceList :many
-SELECT outlet_id, account_id, period_month, debit, credit FROM account_period_balances
-WHERE tenant_id = $1 AND account_id = $2 ORDER BY period_month, outlet_id
-`
-
-type BalanceListParams struct {
-	TenantID  uuid.UUID
-	AccountID uuid.UUID
-}
-
-type BalanceListRow struct {
-	OutletID    uuid.UUID
-	AccountID   uuid.UUID
-	PeriodMonth pgtype.Date
-	Debit       decimal.Decimal
-	Credit      decimal.Decimal
-}
-
-func (q *Queries) BalanceList(ctx context.Context, arg BalanceListParams) ([]BalanceListRow, error) {
-	rows, err := q.db.Query(ctx, balanceList, arg.TenantID, arg.AccountID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []BalanceListRow
-	for rows.Next() {
-		var i BalanceListRow
-		if err := rows.Scan(
-			&i.OutletID,
-			&i.AccountID,
-			&i.PeriodMonth,
-			&i.Debit,
-			&i.Credit,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -2421,6 +964,980 @@ func (q *Queries) IamUpdateUser(ctx context.Context, arg IamUpdateUserParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const iasCashMethod = `-- name: IasCashMethod :one
+SELECT id, name FROM payment_methods WHERE tenant_id = $1 AND kind = 'cash' LIMIT 1
+`
+
+type IasCashMethodRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+func (q *Queries) IasCashMethod(ctx context.Context, tenantID uuid.UUID) (IasCashMethodRow, error) {
+	row := q.db.QueryRow(ctx, iasCashMethod, tenantID)
+	var i IasCashMethodRow
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
+const iasDepositMoves = `-- name: IasDepositMoves :many
+SELECT m.id AS method_id, m.name, d.kind, count(*)::bigint AS n, coalesce(sum(d.amount), 0)::numeric(18,2) AS amount
+FROM member_deposit_movements d JOIN payment_methods m ON m.tenant_id = d.tenant_id AND m.id = d.method_id
+WHERE d.tenant_id = $1 AND d.outlet_id = $2 AND d.kind IN ('TOPUP', 'WITHDRAW') AND d.created_at >= $3 AND d.created_at < $4
+GROUP BY m.id, m.name, d.kind ORDER BY m.name, d.kind
+`
+
+type IasDepositMovesParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type IasDepositMovesRow struct {
+	MethodID uuid.UUID
+	Name     string
+	Kind     string
+	N        int64
+	Amount   decimal.Decimal
+}
+
+func (q *Queries) IasDepositMoves(ctx context.Context, arg IasDepositMovesParams) ([]IasDepositMovesRow, error) {
+	rows, err := q.db.Query(ctx, iasDepositMoves,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasDepositMovesRow
+	for rows.Next() {
+		var i IasDepositMovesRow
+		if err := rows.Scan(
+			&i.MethodID,
+			&i.Name,
+			&i.Kind,
+			&i.N,
+			&i.Amount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasOutletWindow = `-- name: IasOutletWindow :one
+
+SELECT o.name, o.active,
+       (($1::date)::timestamp AT TIME ZONE o.timezone)::timestamptz AS t0,
+       (((($1::date) + 1)::timestamp) AT TIME ZONE o.timezone)::timestamptz AS t1,
+       (now() AT TIME ZONE o.timezone)::date AS today
+FROM outlets o WHERE o.tenant_id = $2 AND o.id = $3
+`
+
+type IasOutletWindowParams struct {
+	Day      pgtype.Date
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+}
+
+type IasOutletWindowRow struct {
+	Name   string
+	Active bool
+	T0     pgtype.Timestamptz
+	T1     pgtype.Timestamptz
+	Today  pgtype.Date
+}
+
+// Ringkasan transaksi satu outlet satu hari untuk jurnal harian ke IAS. Nota void/superseded tidak dihitung.
+func (q *Queries) IasOutletWindow(ctx context.Context, arg IasOutletWindowParams) (IasOutletWindowRow, error) {
+	row := q.db.QueryRow(ctx, iasOutletWindow, arg.Day, arg.TenantID, arg.OutletID)
+	var i IasOutletWindowRow
+	err := row.Scan(
+		&i.Name,
+		&i.Active,
+		&i.T0,
+		&i.T1,
+		&i.Today,
+	)
+	return i, err
+}
+
+const iasOwnerPayouts = `-- name: IasOwnerPayouts :many
+SELECT m.id AS method_id, m.name, count(*)::bigint AS n, coalesce(sum(p.amount), 0)::numeric(18,2) AS amount
+FROM owner_payouts p JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
+WHERE p.tenant_id = $1 AND p.outlet_id = $2 AND p.created_at >= $3 AND p.created_at < $4
+GROUP BY m.id, m.name ORDER BY m.name
+`
+
+type IasOwnerPayoutsParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type IasOwnerPayoutsRow struct {
+	MethodID uuid.UUID
+	Name     string
+	N        int64
+	Amount   decimal.Decimal
+}
+
+func (q *Queries) IasOwnerPayouts(ctx context.Context, arg IasOwnerPayoutsParams) ([]IasOwnerPayoutsRow, error) {
+	rows, err := q.db.Query(ctx, iasOwnerPayouts,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasOwnerPayoutsRow
+	for rows.Next() {
+		var i IasOwnerPayoutsRow
+		if err := rows.Scan(
+			&i.MethodID,
+			&i.Name,
+			&i.N,
+			&i.Amount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasPayablePayments = `-- name: IasPayablePayments :many
+SELECT m.id AS method_id, m.name, count(*)::bigint AS n, coalesce(sum(p.amount), 0)::numeric(18,2) AS amount
+FROM payable_payments p JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
+WHERE p.tenant_id = $1 AND p.outlet_id = $2 AND p.created_at >= $3 AND p.created_at < $4
+GROUP BY m.id, m.name ORDER BY m.name
+`
+
+type IasPayablePaymentsParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type IasPayablePaymentsRow struct {
+	MethodID uuid.UUID
+	Name     string
+	N        int64
+	Amount   decimal.Decimal
+}
+
+func (q *Queries) IasPayablePayments(ctx context.Context, arg IasPayablePaymentsParams) ([]IasPayablePaymentsRow, error) {
+	rows, err := q.db.Query(ctx, iasPayablePayments,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasPayablePaymentsRow
+	for rows.Next() {
+		var i IasPayablePaymentsRow
+		if err := rows.Scan(
+			&i.MethodID,
+			&i.Name,
+			&i.N,
+			&i.Amount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasPurchaseReturnCost = `-- name: IasPurchaseReturnCost :one
+SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
+FROM purchase_return_lines l JOIN purchase_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
+WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3
+`
+
+type IasPurchaseReturnCostParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ReturnDate pgtype.Date
+}
+
+func (q *Queries) IasPurchaseReturnCost(ctx context.Context, arg IasPurchaseReturnCostParams) (decimal.Decimal, error) {
+	row := q.db.QueryRow(ctx, iasPurchaseReturnCost, arg.TenantID, arg.OutletID, arg.ReturnDate)
+	var column_1 decimal.Decimal
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const iasPurchaseReturnRefunds = `-- name: IasPurchaseReturnRefunds :many
+SELECT m.id AS method_id, m.name, coalesce(sum(r.refund), 0)::numeric(18,2) AS amount
+FROM purchase_returns r JOIN payment_methods m ON m.tenant_id = r.tenant_id AND m.id = r.refund_method_id
+WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND r.refund > 0
+GROUP BY m.id, m.name ORDER BY m.name
+`
+
+type IasPurchaseReturnRefundsParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ReturnDate pgtype.Date
+}
+
+type IasPurchaseReturnRefundsRow struct {
+	MethodID uuid.UUID
+	Name     string
+	Amount   decimal.Decimal
+}
+
+func (q *Queries) IasPurchaseReturnRefunds(ctx context.Context, arg IasPurchaseReturnRefundsParams) ([]IasPurchaseReturnRefundsRow, error) {
+	rows, err := q.db.Query(ctx, iasPurchaseReturnRefunds, arg.TenantID, arg.OutletID, arg.ReturnDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasPurchaseReturnRefundsRow
+	for rows.Next() {
+		var i IasPurchaseReturnRefundsRow
+		if err := rows.Scan(&i.MethodID, &i.Name, &i.Amount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasPurchaseReturnTotals = `-- name: IasPurchaseReturnTotals :one
+SELECT count(*)::bigint AS n,
+       coalesce(sum(subtotal), 0)::numeric(18,2) AS subtotal,
+       coalesce(sum(tax_amount), 0)::numeric(18,2) AS tax,
+       coalesce(sum(payable_cut), 0)::numeric(18,2) AS payable_cut
+FROM purchase_returns WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND return_date = $3
+`
+
+type IasPurchaseReturnTotalsParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ReturnDate pgtype.Date
+}
+
+type IasPurchaseReturnTotalsRow struct {
+	N          int64
+	Subtotal   decimal.Decimal
+	Tax        decimal.Decimal
+	PayableCut decimal.Decimal
+}
+
+func (q *Queries) IasPurchaseReturnTotals(ctx context.Context, arg IasPurchaseReturnTotalsParams) (IasPurchaseReturnTotalsRow, error) {
+	row := q.db.QueryRow(ctx, iasPurchaseReturnTotals, arg.TenantID, arg.OutletID, arg.ReturnDate)
+	var i IasPurchaseReturnTotalsRow
+	err := row.Scan(
+		&i.N,
+		&i.Subtotal,
+		&i.Tax,
+		&i.PayableCut,
+	)
+	return i, err
+}
+
+const iasPurchaseTotals = `-- name: IasPurchaseTotals :one
+SELECT count(*)::bigint AS n,
+       coalesce(sum(subtotal + other_cost), 0)::numeric(18,2) AS inventory,
+       coalesce(sum(tax_amount), 0)::numeric(18,2) AS tax,
+       coalesce(sum(total) FILTER (WHERE payment_type = 'credit'), 0)::numeric(18,2) AS credit_total,
+       coalesce(sum(total) FILTER (WHERE payment_type = 'cash'), 0)::numeric(18,2) AS cash_total
+FROM purchases WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND purchase_date = $3
+`
+
+type IasPurchaseTotalsParams struct {
+	TenantID     uuid.UUID
+	OutletID     uuid.UUID
+	PurchaseDate pgtype.Date
+}
+
+type IasPurchaseTotalsRow struct {
+	N           int64
+	Inventory   decimal.Decimal
+	Tax         decimal.Decimal
+	CreditTotal decimal.Decimal
+	CashTotal   decimal.Decimal
+}
+
+func (q *Queries) IasPurchaseTotals(ctx context.Context, arg IasPurchaseTotalsParams) (IasPurchaseTotalsRow, error) {
+	row := q.db.QueryRow(ctx, iasPurchaseTotals, arg.TenantID, arg.OutletID, arg.PurchaseDate)
+	var i IasPurchaseTotalsRow
+	err := row.Scan(
+		&i.N,
+		&i.Inventory,
+		&i.Tax,
+		&i.CreditTotal,
+		&i.CashTotal,
+	)
+	return i, err
+}
+
+const iasReceivablePayments = `-- name: IasReceivablePayments :many
+SELECT m.id AS method_id, m.name, count(*)::bigint AS n,
+       coalesce(sum(p.amount), 0)::numeric(18,2) AS amount,
+       coalesce(sum(p.fee_amount), 0)::numeric(18,2) AS fee,
+       coalesce(sum(CASE WHEN p.fee_bearer = 'customer' THEN p.fee_amount ELSE 0 END), 0)::numeric(18,2) AS surcharge
+FROM receivable_payments p JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
+WHERE p.tenant_id = $1 AND p.outlet_id = $2 AND p.created_at >= $3 AND p.created_at < $4
+GROUP BY m.id, m.name ORDER BY m.name
+`
+
+type IasReceivablePaymentsParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type IasReceivablePaymentsRow struct {
+	MethodID  uuid.UUID
+	Name      string
+	N         int64
+	Amount    decimal.Decimal
+	Fee       decimal.Decimal
+	Surcharge decimal.Decimal
+}
+
+func (q *Queries) IasReceivablePayments(ctx context.Context, arg IasReceivablePaymentsParams) ([]IasReceivablePaymentsRow, error) {
+	rows, err := q.db.Query(ctx, iasReceivablePayments,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasReceivablePaymentsRow
+	for rows.Next() {
+		var i IasReceivablePaymentsRow
+		if err := rows.Scan(
+			&i.MethodID,
+			&i.Name,
+			&i.N,
+			&i.Amount,
+			&i.Fee,
+			&i.Surcharge,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasSalesCogs = `-- name: IasSalesCogs :one
+SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
+FROM sale_lines l JOIN sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
+WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
+  AND l.owner_id IS NULL
+`
+
+type IasSalesCogsParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+func (q *Queries) IasSalesCogs(ctx context.Context, arg IasSalesCogsParams) (decimal.Decimal, error) {
+	row := q.db.QueryRow(ctx, iasSalesCogs,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	var column_1 decimal.Decimal
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const iasSalesConsigned = `-- name: IasSalesConsigned :one
+
+SELECT coalesce(sum(l.commission), 0)::numeric(18,2) AS commission, coalesce(sum(l.owner_share), 0)::numeric(18,2) AS share
+FROM sale_lines l JOIN sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
+WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
+  AND l.owner_id IS NOT NULL
+`
+
+type IasSalesConsignedParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type IasSalesConsignedRow struct {
+	Commission decimal.Decimal
+	Share      decimal.Decimal
+}
+
+// barang titipan bukan persediaan/HPP toko
+// Barang titipan: komisi toko dan bagian pemilik (hutang konsinyasi) dari baris nota.
+func (q *Queries) IasSalesConsigned(ctx context.Context, arg IasSalesConsignedParams) (IasSalesConsignedRow, error) {
+	row := q.db.QueryRow(ctx, iasSalesConsigned,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	var i IasSalesConsignedRow
+	err := row.Scan(&i.Commission, &i.Share)
+	return i, err
+}
+
+const iasSalesPayments = `-- name: IasSalesPayments :many
+SELECT m.id AS method_id, m.name, m.kind,
+       coalesce(sum(p.amount), 0)::numeric(18,2) AS amount,
+       coalesce(sum(p.fee_amount), 0)::numeric(18,2) AS fee,
+       coalesce(sum(CASE WHEN p.fee_bearer = 'customer' THEN p.fee_amount ELSE 0 END), 0)::numeric(18,2) AS surcharge
+FROM sale_payments p
+JOIN sales s ON s.tenant_id = p.tenant_id AND s.id = p.sale_id
+JOIN payment_methods m ON m.tenant_id = p.tenant_id AND m.id = p.method_id
+WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4
+GROUP BY m.id, m.name, m.kind ORDER BY m.name
+`
+
+type IasSalesPaymentsParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type IasSalesPaymentsRow struct {
+	MethodID  uuid.UUID
+	Name      string
+	Kind      string
+	Amount    decimal.Decimal
+	Fee       decimal.Decimal
+	Surcharge decimal.Decimal
+}
+
+func (q *Queries) IasSalesPayments(ctx context.Context, arg IasSalesPaymentsParams) ([]IasSalesPaymentsRow, error) {
+	rows, err := q.db.Query(ctx, iasSalesPayments,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasSalesPaymentsRow
+	for rows.Next() {
+		var i IasSalesPaymentsRow
+		if err := rows.Scan(
+			&i.MethodID,
+			&i.Name,
+			&i.Kind,
+			&i.Amount,
+			&i.Fee,
+			&i.Surcharge,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasSalesReceivable = `-- name: IasSalesReceivable :one
+SELECT coalesce(sum(receivable), 0)::numeric(18,2) FROM sales
+WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND created_at >= $3 AND created_at < $4
+`
+
+type IasSalesReceivableParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+func (q *Queries) IasSalesReceivable(ctx context.Context, arg IasSalesReceivableParams) (decimal.Decimal, error) {
+	row := q.db.QueryRow(ctx, iasSalesReceivable,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	var column_1 decimal.Decimal
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const iasSalesReturnConsigned = `-- name: IasSalesReturnConsigned :one
+SELECT coalesce(sum(x.comm), 0)::numeric(18,2) AS commission, coalesce(sum(x.net - x.comm), 0)::numeric(18,2) AS share
+FROM (
+  SELECT l.value - l.discount AS net,
+         CASE WHEN sl.line_total > 0 THEN round((l.value - l.discount) * sl.commission / sl.line_total, 2) ELSE 0 END AS comm
+  FROM sales_return_lines l JOIN sales_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
+  JOIN sale_lines sl ON sl.tenant_id = r.tenant_id AND sl.sale_id = r.sale_id AND sl.position = l.sale_position
+  WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND sl.owner_id IS NOT NULL
+) x
+`
+
+type IasSalesReturnConsignedParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ReturnDate pgtype.Date
+}
+
+type IasSalesReturnConsignedRow struct {
+	Commission decimal.Decimal
+	Share      decimal.Decimal
+}
+
+// Retur barang titipan: komisi dibalik proporsional terhadap nilai retur (value - discount) dari komisi baris nota asli.
+func (q *Queries) IasSalesReturnConsigned(ctx context.Context, arg IasSalesReturnConsignedParams) (IasSalesReturnConsignedRow, error) {
+	row := q.db.QueryRow(ctx, iasSalesReturnConsigned, arg.TenantID, arg.OutletID, arg.ReturnDate)
+	var i IasSalesReturnConsignedRow
+	err := row.Scan(&i.Commission, &i.Share)
+	return i, err
+}
+
+const iasSalesReturnCost = `-- name: IasSalesReturnCost :one
+SELECT coalesce(sum(l.unit_cost * l.qty), 0)::numeric(18,2)
+FROM sales_return_lines l JOIN sales_returns r ON r.tenant_id = l.tenant_id AND r.id = l.return_id
+JOIN sale_lines sl ON sl.tenant_id = r.tenant_id AND sl.sale_id = r.sale_id AND sl.position = l.sale_position
+WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND sl.owner_id IS NULL
+`
+
+type IasSalesReturnCostParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ReturnDate pgtype.Date
+}
+
+func (q *Queries) IasSalesReturnCost(ctx context.Context, arg IasSalesReturnCostParams) (decimal.Decimal, error) {
+	row := q.db.QueryRow(ctx, iasSalesReturnCost, arg.TenantID, arg.OutletID, arg.ReturnDate)
+	var column_1 decimal.Decimal
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const iasSalesReturnRefunds = `-- name: IasSalesReturnRefunds :many
+SELECT m.id AS method_id, m.name, coalesce(sum(r.refund), 0)::numeric(18,2) AS amount
+FROM sales_returns r JOIN payment_methods m ON m.tenant_id = r.tenant_id AND m.id = r.refund_method_id
+WHERE r.tenant_id = $1 AND r.outlet_id = $2 AND r.status = 'completed' AND r.return_date = $3 AND r.refund > 0
+GROUP BY m.id, m.name ORDER BY m.name
+`
+
+type IasSalesReturnRefundsParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ReturnDate pgtype.Date
+}
+
+type IasSalesReturnRefundsRow struct {
+	MethodID uuid.UUID
+	Name     string
+	Amount   decimal.Decimal
+}
+
+func (q *Queries) IasSalesReturnRefunds(ctx context.Context, arg IasSalesReturnRefundsParams) ([]IasSalesReturnRefundsRow, error) {
+	rows, err := q.db.Query(ctx, iasSalesReturnRefunds, arg.TenantID, arg.OutletID, arg.ReturnDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasSalesReturnRefundsRow
+	for rows.Next() {
+		var i IasSalesReturnRefundsRow
+		if err := rows.Scan(&i.MethodID, &i.Name, &i.Amount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasSalesReturnTotals = `-- name: IasSalesReturnTotals :one
+SELECT count(*)::bigint AS n,
+       coalesce(sum(subtotal - discount), 0)::numeric(18,2) AS revenue,
+       coalesce(sum(tax_amount), 0)::numeric(18,2) AS tax,
+       coalesce(sum(receivable_cut), 0)::numeric(18,2) AS receivable_cut
+FROM sales_returns WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND return_date = $3
+`
+
+type IasSalesReturnTotalsParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ReturnDate pgtype.Date
+}
+
+type IasSalesReturnTotalsRow struct {
+	N             int64
+	Revenue       decimal.Decimal
+	Tax           decimal.Decimal
+	ReceivableCut decimal.Decimal
+}
+
+func (q *Queries) IasSalesReturnTotals(ctx context.Context, arg IasSalesReturnTotalsParams) (IasSalesReturnTotalsRow, error) {
+	row := q.db.QueryRow(ctx, iasSalesReturnTotals, arg.TenantID, arg.OutletID, arg.ReturnDate)
+	var i IasSalesReturnTotalsRow
+	err := row.Scan(
+		&i.N,
+		&i.Revenue,
+		&i.Tax,
+		&i.ReceivableCut,
+	)
+	return i, err
+}
+
+const iasSalesTotals = `-- name: IasSalesTotals :one
+SELECT count(*)::bigint AS n,
+       coalesce(sum(subtotal - discount), 0)::numeric(18,2) AS revenue,
+       coalesce(sum(tax_store + tax_gov), 0)::numeric(18,2) AS tax,
+       coalesce(sum(other_cost), 0)::numeric(18,2) AS other_cost,
+       coalesce(sum(change), 0)::numeric(18,2) AS change_given
+FROM sales
+WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND created_at >= $3 AND created_at < $4
+`
+
+type IasSalesTotalsParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type IasSalesTotalsRow struct {
+	N           int64
+	Revenue     decimal.Decimal
+	Tax         decimal.Decimal
+	OtherCost   decimal.Decimal
+	ChangeGiven decimal.Decimal
+}
+
+func (q *Queries) IasSalesTotals(ctx context.Context, arg IasSalesTotalsParams) (IasSalesTotalsRow, error) {
+	row := q.db.QueryRow(ctx, iasSalesTotals,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	var i IasSalesTotalsRow
+	err := row.Scan(
+		&i.N,
+		&i.Revenue,
+		&i.Tax,
+		&i.OtherCost,
+		&i.ChangeGiven,
+	)
+	return i, err
+}
+
+const iasShiftVariances = `-- name: IasShiftVariances :many
+SELECT m.id AS method_id, m.name, count(DISTINCT s.id)::bigint AS n,
+       coalesce(sum(GREATEST(c.diff, 0)), 0)::numeric(18,2) AS over_amount,
+       coalesce(sum(GREATEST(-c.diff, 0)), 0)::numeric(18,2) AS short_amount
+FROM cash_shift_counts c
+JOIN cash_shifts s ON s.tenant_id = c.tenant_id AND s.id = c.shift_id
+JOIN payment_methods m ON m.tenant_id = c.tenant_id AND m.id = c.method_id
+WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'closed' AND s.closed_at >= $3 AND s.closed_at < $4 AND c.diff <> 0
+GROUP BY m.id, m.name ORDER BY m.name
+`
+
+type IasShiftVariancesParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	ClosedAt   pgtype.Timestamptz
+	ClosedAt_2 pgtype.Timestamptz
+}
+
+type IasShiftVariancesRow struct {
+	MethodID    uuid.UUID
+	Name        string
+	N           int64
+	OverAmount  decimal.Decimal
+	ShortAmount decimal.Decimal
+}
+
+func (q *Queries) IasShiftVariances(ctx context.Context, arg IasShiftVariancesParams) ([]IasShiftVariancesRow, error) {
+	rows, err := q.db.Query(ctx, iasShiftVariances,
+		arg.TenantID,
+		arg.OutletID,
+		arg.ClosedAt,
+		arg.ClosedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasShiftVariancesRow
+	for rows.Next() {
+		var i IasShiftVariancesRow
+		if err := rows.Scan(
+			&i.MethodID,
+			&i.Name,
+			&i.N,
+			&i.OverAmount,
+			&i.ShortAmount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasStockCountTotals = `-- name: IasStockCountTotals :one
+SELECT count(DISTINCT c.id)::bigint AS n, coalesce(sum(l.diff * coalesce(l.unit_cost, 0)), 0)::numeric(18,2) AS value
+FROM stock_counts c JOIN stock_count_lines l ON l.tenant_id = c.tenant_id AND l.count_id = c.id
+JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id AND i.owner_id IS NULL -- barang titipan bukan persediaan toko
+WHERE c.tenant_id = $1 AND c.outlet_id = $2 AND c.status = 'completed' AND c.completed_at >= $3 AND c.completed_at < $4
+  AND l.diff IS NOT NULL AND l.diff <> 0
+`
+
+type IasStockCountTotalsParams struct {
+	TenantID      uuid.UUID
+	OutletID      uuid.UUID
+	CompletedAt   pgtype.Timestamptz
+	CompletedAt_2 pgtype.Timestamptz
+}
+
+type IasStockCountTotalsRow struct {
+	N     int64
+	Value decimal.Decimal
+}
+
+// shortcut: pemilik titipan dibaca dari master saat ini, bukan snapshot; simpan di stock_count_lines bila pemilik barang sering diganti.
+func (q *Queries) IasStockCountTotals(ctx context.Context, arg IasStockCountTotalsParams) (IasStockCountTotalsRow, error) {
+	row := q.db.QueryRow(ctx, iasStockCountTotals,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CompletedAt,
+		arg.CompletedAt_2,
+	)
+	var i IasStockCountTotalsRow
+	err := row.Scan(&i.N, &i.Value)
+	return i, err
+}
+
+const iasSupplierCashOuts = `-- name: IasSupplierCashOuts :many
+SELECT m.id AS method_id, m.name, count(*)::bigint AS n, coalesce(sum(-d.amount), 0)::numeric(18,2) AS amount
+FROM supplier_credit_movements d JOIN payment_methods m ON m.tenant_id = d.tenant_id AND m.id = d.method_id
+WHERE d.tenant_id = $1 AND d.outlet_id = $2 AND d.kind = 'CASH_OUT' AND d.created_at >= $3 AND d.created_at < $4
+GROUP BY m.id, m.name ORDER BY m.name
+`
+
+type IasSupplierCashOutsParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type IasSupplierCashOutsRow struct {
+	MethodID uuid.UUID
+	Name     string
+	N        int64
+	Amount   decimal.Decimal
+}
+
+func (q *Queries) IasSupplierCashOuts(ctx context.Context, arg IasSupplierCashOutsParams) ([]IasSupplierCashOutsRow, error) {
+	rows, err := q.db.Query(ctx, iasSupplierCashOuts,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasSupplierCashOutsRow
+	for rows.Next() {
+		var i IasSupplierCashOutsRow
+		if err := rows.Scan(
+			&i.MethodID,
+			&i.Name,
+			&i.N,
+			&i.Amount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasTransfersIn = `-- name: IasTransfersIn :many
+SELECT c.id AS company_id, c.name AS company_name, x.n, x.value
+FROM (
+    SELECT ias_outlet_company(t.tenant_id, t.from_outlet_id, $1::date) AS company_id, count(DISTINCT t.id)::bigint AS n,
+           coalesce(sum(round(l.qty_received * l.unit_cost, 2)), 0)::numeric(18,2) AS value
+    FROM stock_transfers t
+    JOIN stock_transfer_lines l ON l.tenant_id = t.tenant_id AND l.transfer_id = t.id
+    JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id AND i.owner_id IS NULL
+    WHERE t.tenant_id = $2 AND t.to_outlet_id = $3 AND t.to_outlet_id <> t.from_outlet_id AND t.status = 'received'
+      AND t.received_at >= $4::timestamptz AND t.received_at < $5::timestamptz
+    GROUP BY 1) x
+JOIN ias_companies c ON c.tenant_id = $2 AND c.id = x.company_id
+ORDER BY c.name, c.id
+`
+
+type IasTransfersInParams struct {
+	Day      pgtype.Date
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	T0       pgtype.Timestamptz
+	T1       pgtype.Timestamptz
+}
+
+type IasTransfersInRow struct {
+	CompanyID   uuid.UUID
+	CompanyName string
+	N           int64
+	Value       decimal.Decimal
+}
+
+// Sisi penerima, per perusahaan IAS pengirim.
+func (q *Queries) IasTransfersIn(ctx context.Context, arg IasTransfersInParams) ([]IasTransfersInRow, error) {
+	rows, err := q.db.Query(ctx, iasTransfersIn,
+		arg.Day,
+		arg.TenantID,
+		arg.OutletID,
+		arg.T0,
+		arg.T1,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasTransfersInRow
+	for rows.Next() {
+		var i IasTransfersInRow
+		if err := rows.Scan(
+			&i.CompanyID,
+			&i.CompanyName,
+			&i.N,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasTransfersOut = `-- name: IasTransfersOut :many
+SELECT c.id AS company_id, c.name AS company_name, x.n, x.n_short, x.value, x.short
+FROM (
+    SELECT ias_outlet_company(t.tenant_id, t.to_outlet_id, $1::date) AS company_id, count(DISTINCT t.id)::bigint AS n,
+           count(DISTINCT t.id) FILTER (WHERE l.qty_received < l.qty_sent)::bigint AS n_short,
+           coalesce(sum(round(l.qty_received * l.unit_cost, 2)), 0)::numeric(18,2) AS value,
+           coalesce(sum(round((l.qty_sent - l.qty_received) * l.unit_cost, 2)), 0)::numeric(18,2) AS short
+    FROM stock_transfers t
+    JOIN stock_transfer_lines l ON l.tenant_id = t.tenant_id AND l.transfer_id = t.id
+    JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id AND i.owner_id IS NULL
+    WHERE t.tenant_id = $2 AND t.from_outlet_id = $3 AND t.to_outlet_id <> t.from_outlet_id AND t.status = 'received'
+      AND t.received_at >= $4::timestamptz AND t.received_at < $5::timestamptz
+    GROUP BY 1) x
+JOIN ias_companies c ON c.tenant_id = $2 AND c.id = x.company_id
+ORDER BY c.name, c.id
+`
+
+type IasTransfersOutParams struct {
+	Day      pgtype.Date
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	T0       pgtype.Timestamptz
+	T1       pgtype.Timestamptz
+}
+
+type IasTransfersOutRow struct {
+	CompanyID   uuid.UUID
+	CompanyName string
+	N           int64
+	NShort      int64
+	Value       decimal.Decimal
+	Short       decimal.Decimal
+}
+
+// Mutasi antar outlet yang diterima hari itu, dari sisi pengirim, per perusahaan IAS penerima. Nilai dibulatkan per baris supaya
+// angka pengirim dan penerima selalu sama. n_short = dokumen yang diterima kurang.
+func (q *Queries) IasTransfersOut(ctx context.Context, arg IasTransfersOutParams) ([]IasTransfersOutRow, error) {
+	rows, err := q.db.Query(ctx, iasTransfersOut,
+		arg.Day,
+		arg.TenantID,
+		arg.OutletID,
+		arg.T0,
+		arg.T1,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasTransfersOutRow
+	for rows.Next() {
+		var i IasTransfersOutRow
+		if err := rows.Scan(
+			&i.CompanyID,
+			&i.CompanyName,
+			&i.N,
+			&i.NShort,
+			&i.Value,
+			&i.Short,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const itemByBarcode = `-- name: ItemByBarcode :many
@@ -3920,416 +3437,6 @@ func (q *Queries) ItemUpdate(ctx context.Context, arg ItemUpdateParams) error {
 		arg.TenantID,
 		arg.ID,
 	)
-	return err
-}
-
-const journalDeleteDraft = `-- name: JournalDeleteDraft :execrows
-DELETE FROM journal_entries WHERE tenant_id = $1 AND id = $2 AND status = 'draft'
-`
-
-type JournalDeleteDraftParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-}
-
-func (q *Queries) JournalDeleteDraft(ctx context.Context, arg JournalDeleteDraftParams) (int64, error) {
-	result, err := q.db.Exec(ctx, journalDeleteDraft, arg.TenantID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const journalGet = `-- name: JournalGet :one
-SELECT id, outlet_id, doc_no, entry_date, type, status, narration, reverses_id, created_by, created_at, posted_by, posted_at
-FROM journal_entries WHERE tenant_id = $1 AND id = $2
-`
-
-type JournalGetParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-}
-
-type JournalGetRow struct {
-	ID         uuid.UUID
-	OutletID   uuid.UUID
-	DocNo      pgtype.Text
-	EntryDate  pgtype.Date
-	Type       string
-	Status     string
-	Narration  string
-	ReversesID pgtype.UUID
-	CreatedBy  pgtype.UUID
-	CreatedAt  pgtype.Timestamptz
-	PostedBy   pgtype.UUID
-	PostedAt   pgtype.Timestamptz
-}
-
-func (q *Queries) JournalGet(ctx context.Context, arg JournalGetParams) (JournalGetRow, error) {
-	row := q.db.QueryRow(ctx, journalGet, arg.TenantID, arg.ID)
-	var i JournalGetRow
-	err := row.Scan(
-		&i.ID,
-		&i.OutletID,
-		&i.DocNo,
-		&i.EntryDate,
-		&i.Type,
-		&i.Status,
-		&i.Narration,
-		&i.ReversesID,
-		&i.CreatedBy,
-		&i.CreatedAt,
-		&i.PostedBy,
-		&i.PostedAt,
-	)
-	return i, err
-}
-
-const journalInsert = `-- name: JournalInsert :one
-INSERT INTO journal_entries (tenant_id, outlet_id, entry_date, type, narration, source_type, source_ref, reverses_id, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id
-`
-
-type JournalInsertParams struct {
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	EntryDate  pgtype.Date
-	Type       string
-	Narration  string
-	SourceType pgtype.Text
-	SourceRef  pgtype.Text
-	ReversesID pgtype.UUID
-	CreatedBy  pgtype.UUID
-}
-
-func (q *Queries) JournalInsert(ctx context.Context, arg JournalInsertParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, journalInsert,
-		arg.TenantID,
-		arg.OutletID,
-		arg.EntryDate,
-		arg.Type,
-		arg.Narration,
-		arg.SourceType,
-		arg.SourceRef,
-		arg.ReversesID,
-		arg.CreatedBy,
-	)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const journalLineInsert = `-- name: JournalLineInsert :exec
-INSERT INTO journal_lines (tenant_id, entry_id, entry_date, line_no, account_id, debit, credit, memo)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-`
-
-type JournalLineInsertParams struct {
-	TenantID  uuid.UUID
-	EntryID   uuid.UUID
-	EntryDate pgtype.Date
-	LineNo    int32
-	AccountID uuid.UUID
-	Debit     decimal.Decimal
-	Credit    decimal.Decimal
-	Memo      string
-}
-
-func (q *Queries) JournalLineInsert(ctx context.Context, arg JournalLineInsertParams) error {
-	_, err := q.db.Exec(ctx, journalLineInsert,
-		arg.TenantID,
-		arg.EntryID,
-		arg.EntryDate,
-		arg.LineNo,
-		arg.AccountID,
-		arg.Debit,
-		arg.Credit,
-		arg.Memo,
-	)
-	return err
-}
-
-const journalLines = `-- name: JournalLines :many
-SELECT l.line_no, l.account_id, a.code AS account_code, a.name AS account_name, l.debit, l.credit, l.memo
-FROM journal_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
-WHERE l.tenant_id = $1 AND l.entry_id = $2 ORDER BY l.line_no
-`
-
-type JournalLinesParams struct {
-	TenantID uuid.UUID
-	EntryID  uuid.UUID
-}
-
-type JournalLinesRow struct {
-	LineNo      int32
-	AccountID   uuid.UUID
-	AccountCode string
-	AccountName string
-	Debit       decimal.Decimal
-	Credit      decimal.Decimal
-	Memo        string
-}
-
-func (q *Queries) JournalLines(ctx context.Context, arg JournalLinesParams) ([]JournalLinesRow, error) {
-	rows, err := q.db.Query(ctx, journalLines, arg.TenantID, arg.EntryID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []JournalLinesRow
-	for rows.Next() {
-		var i JournalLinesRow
-		if err := rows.Scan(
-			&i.LineNo,
-			&i.AccountID,
-			&i.AccountCode,
-			&i.AccountName,
-			&i.Debit,
-			&i.Credit,
-			&i.Memo,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const journalLinesDelete = `-- name: JournalLinesDelete :exec
-DELETE FROM journal_lines WHERE tenant_id = $1 AND entry_id = $2
-`
-
-type JournalLinesDeleteParams struct {
-	TenantID uuid.UUID
-	EntryID  uuid.UUID
-}
-
-func (q *Queries) JournalLinesDelete(ctx context.Context, arg JournalLinesDeleteParams) error {
-	_, err := q.db.Exec(ctx, journalLinesDelete, arg.TenantID, arg.EntryID)
-	return err
-}
-
-const journalLockGet = `-- name: JournalLockGet :one
-SELECT id, outlet_id, doc_no, entry_date, type, status, narration, reverses_id, created_by, created_at, posted_by, posted_at
-FROM journal_entries WHERE tenant_id = $1 AND id = $2 FOR UPDATE
-`
-
-type JournalLockGetParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-}
-
-type JournalLockGetRow struct {
-	ID         uuid.UUID
-	OutletID   uuid.UUID
-	DocNo      pgtype.Text
-	EntryDate  pgtype.Date
-	Type       string
-	Status     string
-	Narration  string
-	ReversesID pgtype.UUID
-	CreatedBy  pgtype.UUID
-	CreatedAt  pgtype.Timestamptz
-	PostedBy   pgtype.UUID
-	PostedAt   pgtype.Timestamptz
-}
-
-func (q *Queries) JournalLockGet(ctx context.Context, arg JournalLockGetParams) (JournalLockGetRow, error) {
-	row := q.db.QueryRow(ctx, journalLockGet, arg.TenantID, arg.ID)
-	var i JournalLockGetRow
-	err := row.Scan(
-		&i.ID,
-		&i.OutletID,
-		&i.DocNo,
-		&i.EntryDate,
-		&i.Type,
-		&i.Status,
-		&i.Narration,
-		&i.ReversesID,
-		&i.CreatedBy,
-		&i.CreatedAt,
-		&i.PostedBy,
-		&i.PostedAt,
-	)
-	return i, err
-}
-
-const journalMarkPosted = `-- name: JournalMarkPosted :execrows
-UPDATE journal_entries SET status = 'posted', doc_no = $3, posted_by = $4, posted_at = now()
-WHERE tenant_id = $1 AND id = $2 AND status = 'draft'
-`
-
-type JournalMarkPostedParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-	DocNo    pgtype.Text
-	PostedBy pgtype.UUID
-}
-
-func (q *Queries) JournalMarkPosted(ctx context.Context, arg JournalMarkPostedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, journalMarkPosted,
-		arg.TenantID,
-		arg.ID,
-		arg.DocNo,
-		arg.PostedBy,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const journalNextNo = `-- name: JournalNextNo :one
-INSERT INTO journal_counters (tenant_id, type, year, last_no) VALUES ($1, $2, $3, 1)
-ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_no = journal_counters.last_no + 1
-RETURNING last_no
-`
-
-type JournalNextNoParams struct {
-	TenantID uuid.UUID
-	Type     string
-	Year     int32
-}
-
-func (q *Queries) JournalNextNo(ctx context.Context, arg JournalNextNoParams) (int64, error) {
-	row := q.db.QueryRow(ctx, journalNextNo, arg.TenantID, arg.Type, arg.Year)
-	var last_no int64
-	err := row.Scan(&last_no)
-	return last_no, err
-}
-
-const journalOpeningExists = `-- name: JournalOpeningExists :one
-SELECT EXISTS (
-    SELECT 1 FROM journal_entries o WHERE o.tenant_id = $1 AND o.type = 'OPENING' AND o.reverses_id IS NULL
-      AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.tenant_id = o.tenant_id AND r.reverses_id = o.id))
-`
-
-func (q *Queries) JournalOpeningExists(ctx context.Context, tenantID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, journalOpeningExists, tenantID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
-const journalReversalExists = `-- name: JournalReversalExists :one
-SELECT EXISTS (SELECT 1 FROM journal_entries WHERE tenant_id = $1 AND reverses_id = $2)
-`
-
-type JournalReversalExistsParams struct {
-	TenantID   uuid.UUID
-	ReversesID pgtype.UUID
-}
-
-func (q *Queries) JournalReversalExists(ctx context.Context, arg JournalReversalExistsParams) (bool, error) {
-	row := q.db.QueryRow(ctx, journalReversalExists, arg.TenantID, arg.ReversesID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
-const journalUpdateDraft = `-- name: JournalUpdateDraft :execrows
-UPDATE journal_entries SET outlet_id = $3, entry_date = $4, narration = $5
-WHERE tenant_id = $1 AND id = $2 AND status = 'draft'
-`
-
-type JournalUpdateDraftParams struct {
-	TenantID  uuid.UUID
-	ID        uuid.UUID
-	OutletID  uuid.UUID
-	EntryDate pgtype.Date
-	Narration string
-}
-
-func (q *Queries) JournalUpdateDraft(ctx context.Context, arg JournalUpdateDraftParams) (int64, error) {
-	result, err := q.db.Exec(ctx, journalUpdateDraft,
-		arg.TenantID,
-		arg.ID,
-		arg.OutletID,
-		arg.EntryDate,
-		arg.Narration,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const mappingInsertDefault = `-- name: MappingInsertDefault :exec
-INSERT INTO account_mappings (tenant_id, key, account_id)
-SELECT a.tenant_id, $2::text, a.id FROM accounts a WHERE a.tenant_id = $1 AND a.code = $3::text AND a.kind = 'ledger'
-ON CONFLICT DO NOTHING
-`
-
-type MappingInsertDefaultParams struct {
-	TenantID uuid.UUID
-	Column2  string
-	Column3  string
-}
-
-func (q *Queries) MappingInsertDefault(ctx context.Context, arg MappingInsertDefaultParams) error {
-	_, err := q.db.Exec(ctx, mappingInsertDefault, arg.TenantID, arg.Column2, arg.Column3)
-	return err
-}
-
-const mappingList = `-- name: MappingList :many
-SELECT m.key, a.id AS account_id, a.code, a.name, a.class, a.active
-FROM account_mappings m JOIN accounts a ON a.tenant_id = m.tenant_id AND a.id = m.account_id
-WHERE m.tenant_id = $1 ORDER BY m.key
-`
-
-type MappingListRow struct {
-	Key       string
-	AccountID uuid.UUID
-	Code      string
-	Name      string
-	Class     string
-	Active    bool
-}
-
-func (q *Queries) MappingList(ctx context.Context, tenantID uuid.UUID) ([]MappingListRow, error) {
-	rows, err := q.db.Query(ctx, mappingList, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MappingListRow
-	for rows.Next() {
-		var i MappingListRow
-		if err := rows.Scan(
-			&i.Key,
-			&i.AccountID,
-			&i.Code,
-			&i.Name,
-			&i.Class,
-			&i.Active,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const mappingUpsert = `-- name: MappingUpsert :exec
-INSERT INTO account_mappings (tenant_id, key, account_id) VALUES ($1, $2, $3)
-ON CONFLICT (tenant_id, key) DO UPDATE SET account_id = EXCLUDED.account_id, updated_at = now()
-`
-
-type MappingUpsertParams struct {
-	TenantID  uuid.UUID
-	Key       string
-	AccountID uuid.UUID
-}
-
-func (q *Queries) MappingUpsert(ctx context.Context, arg MappingUpsertParams) error {
-	_, err := q.db.Exec(ctx, mappingUpsert, arg.TenantID, arg.Key, arg.AccountID)
 	return err
 }
 
@@ -6003,49 +5110,6 @@ func (q *Queries) PayableVoid(ctx context.Context, arg PayableVoidParams) error 
 	return err
 }
 
-const paymentMethodAccountGet = `-- name: PaymentMethodAccountGet :one
-SELECT m.account_id, a.code AS account_code, a.name AS account_name
-FROM payment_methods m
-LEFT JOIN accounts a ON a.tenant_id = m.tenant_id AND a.id = m.account_id
-WHERE m.tenant_id = $1 AND m.id = $2
-`
-
-type PaymentMethodAccountGetParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-}
-
-type PaymentMethodAccountGetRow struct {
-	AccountID   pgtype.UUID
-	AccountCode pgtype.Text
-	AccountName pgtype.Text
-}
-
-func (q *Queries) PaymentMethodAccountGet(ctx context.Context, arg PaymentMethodAccountGetParams) (PaymentMethodAccountGetRow, error) {
-	row := q.db.QueryRow(ctx, paymentMethodAccountGet, arg.TenantID, arg.ID)
-	var i PaymentMethodAccountGetRow
-	err := row.Scan(&i.AccountID, &i.AccountCode, &i.AccountName)
-	return i, err
-}
-
-const paymentMethodAccountOtherUsers = `-- name: PaymentMethodAccountOtherUsers :one
-SELECT count(*) FROM payment_methods WHERE tenant_id = $1 AND account_id = $2 AND id <> $3
-`
-
-type PaymentMethodAccountOtherUsersParams struct {
-	TenantID  uuid.UUID
-	AccountID pgtype.UUID
-	ID        uuid.UUID
-}
-
-// Berapa metode LAIN yang memakai akun yang sama (akun bersama tidak ikut diganti nama / dinonaktifkan).
-func (q *Queries) PaymentMethodAccountOtherUsers(ctx context.Context, arg PaymentMethodAccountOtherUsersParams) (int64, error) {
-	row := q.db.QueryRow(ctx, paymentMethodAccountOtherUsers, arg.TenantID, arg.AccountID, arg.ID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const paymentMethodActiveList = `-- name: PaymentMethodActiveList :many
 SELECT id, name, kind, is_system, fee_pct, fee_flat, fee_bearer, small_tx_limit, small_tx_flat
 FROM payment_methods
@@ -6210,26 +5274,10 @@ func (q *Queries) PaymentMethodGetForUpdate(ctx context.Context, arg PaymentMeth
 	return i, err
 }
 
-const paymentMethodLinkDefaultAccounts = `-- name: PaymentMethodLinkDefaultAccounts :exec
-UPDATE payment_methods m SET account_id = a.id
-FROM accounts a
-WHERE m.tenant_id = $1 AND m.account_id IS NULL AND a.tenant_id = m.tenant_id AND a.kind = 'ledger' AND a.code = CASE m.kind
-    WHEN 'cash' THEN '1110' WHEN 'transfer' THEN '1120' WHEN 'debit' THEN '1120' WHEN 'ewallet' THEN '1130'
-    WHEN 'credit_card' THEN '1140' WHEN 'deposit' THEN '2140' WHEN 'supplier_credit' THEN '1320' END
-`
-
-// Dipakai saat template retail dipasang: hubungkan metode yang belum punya akun ke akun bawaan menurut jenis.
-func (q *Queries) PaymentMethodLinkDefaultAccounts(ctx context.Context, tenantID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, paymentMethodLinkDefaultAccounts, tenantID)
-	return err
-}
-
 const paymentMethodList = `-- name: PaymentMethodList :many
 SELECT m.id, m.name, m.kind, m.is_system, m.active, m.fee_pct, m.fee_flat, m.fee_bearer, m.small_tx_limit, m.small_tx_flat, m.created_at,
-       m.account_id, a.code AS account_code, a.name AS account_name,
        count(*) OVER () AS total
 FROM payment_methods m
-LEFT JOIN accounts a ON a.tenant_id = m.tenant_id AND a.id = m.account_id
 WHERE m.tenant_id = $1
   AND ($2::text = '' OR m.name ILIKE '%' || $2 || '%')
   AND ($3::boolean IS NULL OR m.active = $3)
@@ -6257,9 +5305,6 @@ type PaymentMethodListRow struct {
 	SmallTxLimit decimal.Decimal
 	SmallTxFlat  decimal.Decimal
 	CreatedAt    pgtype.Timestamptz
-	AccountID    pgtype.UUID
-	AccountCode  pgtype.Text
-	AccountName  pgtype.Text
 	Total        int64
 }
 
@@ -6290,9 +5335,6 @@ func (q *Queries) PaymentMethodList(ctx context.Context, arg PaymentMethodListPa
 			&i.SmallTxLimit,
 			&i.SmallTxFlat,
 			&i.CreatedAt,
-			&i.AccountID,
-			&i.AccountCode,
-			&i.AccountName,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -6303,51 +5345,6 @@ func (q *Queries) PaymentMethodList(ctx context.Context, arg PaymentMethodListPa
 		return nil, err
 	}
 	return items, nil
-}
-
-const paymentMethodRenameAccount = `-- name: PaymentMethodRenameAccount :exec
-UPDATE accounts SET name = $3 WHERE tenant_id = $1 AND id = $2 AND NOT is_system
-`
-
-type PaymentMethodRenameAccountParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-	Name     string
-}
-
-func (q *Queries) PaymentMethodRenameAccount(ctx context.Context, arg PaymentMethodRenameAccountParams) error {
-	_, err := q.db.Exec(ctx, paymentMethodRenameAccount, arg.TenantID, arg.ID, arg.Name)
-	return err
-}
-
-const paymentMethodSetAccount = `-- name: PaymentMethodSetAccount :exec
-UPDATE payment_methods SET account_id = $3 WHERE tenant_id = $1 AND id = $2
-`
-
-type PaymentMethodSetAccountParams struct {
-	TenantID  uuid.UUID
-	ID        uuid.UUID
-	AccountID pgtype.UUID
-}
-
-func (q *Queries) PaymentMethodSetAccount(ctx context.Context, arg PaymentMethodSetAccountParams) error {
-	_, err := q.db.Exec(ctx, paymentMethodSetAccount, arg.TenantID, arg.ID, arg.AccountID)
-	return err
-}
-
-const paymentMethodSetAccountActive = `-- name: PaymentMethodSetAccountActive :exec
-UPDATE accounts SET active = $3 WHERE tenant_id = $1 AND id = $2 AND NOT is_system
-`
-
-type PaymentMethodSetAccountActiveParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-	Active   bool
-}
-
-func (q *Queries) PaymentMethodSetAccountActive(ctx context.Context, arg PaymentMethodSetAccountActiveParams) error {
-	_, err := q.db.Exec(ctx, paymentMethodSetAccountActive, arg.TenantID, arg.ID, arg.Active)
-	return err
 }
 
 const paymentMethodSetActive = `-- name: PaymentMethodSetActive :one
@@ -6454,187 +5451,6 @@ func (q *Queries) PaymentMethodUpdate(ctx context.Context, arg PaymentMethodUpda
 		&i.CreatedAt,
 	)
 	return i, err
-}
-
-const periodDraftCount = `-- name: PeriodDraftCount :one
-SELECT count(*) FROM journal_entries
-WHERE tenant_id = $1 AND status = 'draft' AND entry_date >= $2 AND entry_date <= $3
-`
-
-type PeriodDraftCountParams struct {
-	TenantID    uuid.UUID
-	EntryDate   pgtype.Date
-	EntryDate_2 pgtype.Date
-}
-
-func (q *Queries) PeriodDraftCount(ctx context.Context, arg PeriodDraftCountParams) (int64, error) {
-	row := q.db.QueryRow(ctx, periodDraftCount, arg.TenantID, arg.EntryDate, arg.EntryDate_2)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const periodEnsure = `-- name: PeriodEnsure :exec
-INSERT INTO accounting_periods (tenant_id, start_date, end_date)
-VALUES ($1, $2, ($2::date + interval '1 month' - interval '1 day')::date)
-ON CONFLICT (tenant_id, start_date) DO NOTHING
-`
-
-type PeriodEnsureParams struct {
-	TenantID  uuid.UUID
-	StartDate pgtype.Date
-}
-
-func (q *Queries) PeriodEnsure(ctx context.Context, arg PeriodEnsureParams) error {
-	_, err := q.db.Exec(ctx, periodEnsure, arg.TenantID, arg.StartDate)
-	return err
-}
-
-const periodList = `-- name: PeriodList :many
-SELECT id, start_date, end_date, status, closed_at, closed_by FROM accounting_periods
-WHERE tenant_id = $1 ORDER BY start_date DESC LIMIT 240
-`
-
-type PeriodListRow struct {
-	ID        uuid.UUID
-	StartDate pgtype.Date
-	EndDate   pgtype.Date
-	Status    string
-	ClosedAt  pgtype.Timestamptz
-	ClosedBy  pgtype.UUID
-}
-
-func (q *Queries) PeriodList(ctx context.Context, tenantID uuid.UUID) ([]PeriodListRow, error) {
-	rows, err := q.db.Query(ctx, periodList, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []PeriodListRow
-	for rows.Next() {
-		var i PeriodListRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.StartDate,
-			&i.EndDate,
-			&i.Status,
-			&i.ClosedAt,
-			&i.ClosedBy,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const periodLockShare = `-- name: PeriodLockShare :one
-SELECT id, start_date, end_date, status, closed_at, closed_by FROM accounting_periods
-WHERE tenant_id = $1 AND start_date = $2 FOR SHARE
-`
-
-type PeriodLockShareParams struct {
-	TenantID  uuid.UUID
-	StartDate pgtype.Date
-}
-
-type PeriodLockShareRow struct {
-	ID        uuid.UUID
-	StartDate pgtype.Date
-	EndDate   pgtype.Date
-	Status    string
-	ClosedAt  pgtype.Timestamptz
-	ClosedBy  pgtype.UUID
-}
-
-// Posting menahan periode FOR SHARE; tutup buku (FOR UPDATE) menunggu posting yang sedang berjalan.
-func (q *Queries) PeriodLockShare(ctx context.Context, arg PeriodLockShareParams) (PeriodLockShareRow, error) {
-	row := q.db.QueryRow(ctx, periodLockShare, arg.TenantID, arg.StartDate)
-	var i PeriodLockShareRow
-	err := row.Scan(
-		&i.ID,
-		&i.StartDate,
-		&i.EndDate,
-		&i.Status,
-		&i.ClosedAt,
-		&i.ClosedBy,
-	)
-	return i, err
-}
-
-const periodLockUpdate = `-- name: PeriodLockUpdate :one
-SELECT id, start_date, end_date, status, closed_at, closed_by FROM accounting_periods
-WHERE tenant_id = $1 AND start_date = $2 FOR UPDATE
-`
-
-type PeriodLockUpdateParams struct {
-	TenantID  uuid.UUID
-	StartDate pgtype.Date
-}
-
-type PeriodLockUpdateRow struct {
-	ID        uuid.UUID
-	StartDate pgtype.Date
-	EndDate   pgtype.Date
-	Status    string
-	ClosedAt  pgtype.Timestamptz
-	ClosedBy  pgtype.UUID
-}
-
-func (q *Queries) PeriodLockUpdate(ctx context.Context, arg PeriodLockUpdateParams) (PeriodLockUpdateRow, error) {
-	row := q.db.QueryRow(ctx, periodLockUpdate, arg.TenantID, arg.StartDate)
-	var i PeriodLockUpdateRow
-	err := row.Scan(
-		&i.ID,
-		&i.StartDate,
-		&i.EndDate,
-		&i.Status,
-		&i.ClosedAt,
-		&i.ClosedBy,
-	)
-	return i, err
-}
-
-const periodSetStatus = `-- name: PeriodSetStatus :exec
-UPDATE accounting_periods SET status = $3, closed_at = $4, closed_by = $5 WHERE tenant_id = $1 AND id = $2
-`
-
-type PeriodSetStatusParams struct {
-	TenantID uuid.UUID
-	ID       uuid.UUID
-	Status   string
-	ClosedAt pgtype.Timestamptz
-	ClosedBy pgtype.UUID
-}
-
-func (q *Queries) PeriodSetStatus(ctx context.Context, arg PeriodSetStatusParams) error {
-	_, err := q.db.Exec(ctx, periodSetStatus,
-		arg.TenantID,
-		arg.ID,
-		arg.Status,
-		arg.ClosedAt,
-		arg.ClosedBy,
-	)
-	return err
-}
-
-const periodStatusGet = `-- name: PeriodStatusGet :one
-SELECT status FROM accounting_periods WHERE tenant_id = $1 AND start_date = $2
-`
-
-type PeriodStatusGetParams struct {
-	TenantID  uuid.UUID
-	StartDate pgtype.Date
-}
-
-func (q *Queries) PeriodStatusGet(ctx context.Context, arg PeriodStatusGetParams) (string, error) {
-	row := q.db.QueryRow(ctx, periodStatusGet, arg.TenantID, arg.StartDate)
-	var status string
-	err := row.Scan(&status)
-	return status, err
 }
 
 const platformAdminByEmail = `-- name: PlatformAdminByEmail :one
@@ -10569,7 +9385,7 @@ func (q *Queries) SalesMarkSuperseded(ctx context.Context, arg SalesMarkSupersed
 }
 
 const salesMarkVoid = `-- name: SalesMarkVoid :execrows
-UPDATE sales SET status = 'void', void_reason = $1, voided_at = now(), voided_by = $2
+UPDATE sales SET status = 'void', void_reason = $1, voided_at = now(), voided_by = $2, erapay_pending = false
 WHERE tenant_id = $3 AND id = $4 AND status = 'completed'
 `
 

@@ -172,6 +172,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusConflict, "OPENING_LOCKED", "Saldo awal sudah dikunci; gunakan stok opname.")
 	case errors.Is(err, ErrAlreadyLocked):
 		httpx.Error(w, http.StatusConflict, "ALREADY_LOCKED", "Tanggal mulai operasional sudah dikunci.")
+	case errors.Is(err, ErrInvalid):
+		httpx.Error(w, http.StatusUnprocessableEntity, "VALIDATION", err.Error())
 	default:
 		h.log.ErrorContext(r.Context(), "stock opening", "err", err, "path", r.URL.Path)
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL", "Terjadi kesalahan pada server.")
