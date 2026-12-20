@@ -50,13 +50,14 @@ func (e *Eraya) AlamatIssuer() string {
 	return e.Issuer
 }
 
-// BuatPengguna meminta issuer membuat akun SSO bernama `nama` dengan surel `surel`.
+// BuatPengguna meminta issuer membuat akun SSO bernama `nama` dengan surel `surel`; `ref` = ID pengguna di ARUS,
+// dicatat SSO sebagai asal akun.
 // Akun yang surelnya sudah ada tidak dibuat ulang; sandi sementara hanya kembali untuk akun baru.
-func (e *Eraya) BuatPengguna(ctx context.Context, nama, surel string) (sub, sandi string, baru bool, err error) {
+func (e *Eraya) BuatPengguna(ctx context.Context, nama, surel, ref string) (sub, sandi string, baru bool, err error) {
 	if !e.SiapProvisi() {
 		return "", "", false, ErrErayaProvisiMati
 	}
-	badan, _ := json.Marshal(map[string]string{"nama": nama, "surel": surel})
+	badan, _ := json.Marshal(map[string]string{"nama": nama, "surel": surel, "aplikasi": "arus", "ref": ref})
 	ctx, batal := context.WithTimeout(ctx, 10*time.Second)
 	defer batal()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.Issuer+"/api/v1/provisioning/pengguna", bytes.NewReader(badan))

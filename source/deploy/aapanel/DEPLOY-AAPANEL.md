@@ -104,15 +104,17 @@ Kedua pemeriksaan hash harus `OK`; bila tidak, jangan dipasang. Build web memaka
 ## 5. Skrip build, update, dan cek
 Salin ke home user admin (bukan dijalankan dari repo, supaya `git pull` tidak mengubah skrip yang sedang berjalan):
 ```bash
-cp ~/arus-src/source/deploy/aapanel/{build-release,update-arus,cek-arus}.sh ~/
-chmod +x ~/build-release.sh ~/update-arus.sh ~/cek-arus.sh
+cp ~/arus-src/source/deploy/aapanel/{update-arus,cek-arus}.sh ~/
+chmod +x ~/update-arus.sh ~/cek-arus.sh
 ```
-Bila skrip di repo berubah, salin ulang dengan perintah yang sama.
+Bila skrip di repo berubah, salin ulang dengan perintah yang sama. `build-release.sh` **tidak** disalin: IAS di server yang sama memakai nama `~/build-release.sh`, jadi `update-arus.sh` memanggilnya langsung dari repo.
+
+Env web (`VITE_*`, lihat `source/web/.env.example`) diisi di `~/arus-src/source/web/.env` dan baru berlaku setelah build ulang. `VITE_IAS_URL=https://ias.erayadigital.co.id` menampilkan kartu IAS; isi hanya bila SSO Eraya di IAS sudah dikonfigurasi (`/auth/eraya/start` tidak 404).
 
 ## 6. Rilis pertama dan service API
 Restart sengaja dilewati pada rilis pertama karena service belum ada:
 ```bash
-~/build-release.sh                                  # menghasilkan ~/release.tar.gz (beberapa menit)
+bash ~/arus-src/source/deploy/aapanel/build-release.sh   # menghasilkan ~/release.tar.gz (beberapa menit)
 sudo env RESTART_CMD=true bash /www/wwwroot/arus/deploy/aapanel/update.sh ~/release.tar.gz
 ```
 Di akhir muncul `PERINGATAN: /healthz tidak menjawab`; itu wajar. Lalu daftarkan API sebagai service **systemd** (bukan Supervisor):

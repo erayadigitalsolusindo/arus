@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build rilis DI SERVER: kode dari ~/arus-src -> ~/release.tar.gz (aciraba-api, migrations, web).
-# Salin ke ~ lalu jalankan; lihat DEPLOY-AAPANEL.md langkah 4-5.
+# Jalankan langsung dari repo (jangan disalin ke ~, namanya sama dengan skrip IAS); lihat DEPLOY-AAPANEL.md langkah 4-5.
 set -euo pipefail
 export PATH=/opt/node26/bin:/usr/local/go/bin:$PATH
 SRC=$HOME/arus-src/source

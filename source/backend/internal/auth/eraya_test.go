@@ -138,3 +138,21 @@ func TestErayaRegisterLoginAndLink(t *testing.T) {
 		t.Fatalf("subject yang sama di Google harus asing, err = %v", err)
 	}
 }
+
+// Permintaan pembuatan akun SSO membawa asal (arus) dan ID pengguna ARUS.
+func TestErayaBuatPenggunaKirimAsal(t *testing.T) {
+	var got map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"sub":"s-1","baru":true,"sandi_sementara":"x"}`))
+	}))
+	defer srv.Close()
+	sub, _, baru, err := NewEraya(srv.URL, "arus", "").WithProvisi("t").BuatPengguna(context.Background(), "Budi", "budi@eraya.test", "u-9")
+	if err != nil || sub != "s-1" || !baru {
+		t.Fatalf("BuatPengguna = %q %v %v", sub, baru, err)
+	}
+	if got["aplikasi"] != "arus" || got["ref"] != "u-9" || got["nama"] != "Budi" || got["surel"] != "budi@eraya.test" {
+		t.Fatalf("badan = %v", got)
+	}
+}

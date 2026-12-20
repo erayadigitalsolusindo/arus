@@ -15,3 +15,17 @@
 - **Akun uji non-owner (dibuat 2026-10-15, hanya DB dev):** role `Kepala Toko Cabang` (izin: sales_list, sales_reports, sales_returns, items, stock_card — view) + user `kepala.tsa@aciraba.test` / `KepalaToko#2026`, hanya outlet `tsa`. Terverifikasi: "Semua outlet" di laporan & daftar hanya mencakup tsa; `outlet_id` outlet lain → 403.
 - **Paket langganan (2026-10-17):** migration `00082` membuat `plans` (seed FREE default + PRO), `tenant_subscriptions`, `subscription_payments`, `tenant_daily_tx`. **Semua tenant dev otomatis FREE** (100 trx/hari, 2 pengguna aktif) kecuali dipasang paket lain lewat `/platform/tenants/{id}` → Paket Langganan. Pembelian paket via QRIS butuh `ERAPAY_PLATFORM_API_KEY` (+ `ERAPAY_BASE_URL`); kosong = tombol bayar nonaktif. Tes integrasi yang membuat >2 pengguna memasang paket tanpa batas di fixture-nya (lihat `iam/env_test.go`).
 - **Jurnal harian ke IAS (2026-12-16, migration `00160`–`00162`):** isi `IAS_BASE_URL=http://localhost:8083` di `backend/.env` (repo IAS `../eraya_accounting`; API IAS harus memakai kode terbaru), restart API, lalu di ARUS buka `/ias`. Kunci API dibuat di IAS `/settings/api` dengan scope `master:read`, `journal:read`, `journal:write`, satu kunci per perusahaan IAS. Kosong = fitur mati. Tombol **Masuk ke IAS** di menu pengguna → Pengaturan (Ekosistem Eraya) tampil bila `VITE_IAS_URL=http://localhost:5203` terisi di `web/.env`; memakai SSO Eraya bersama, jadi SSO lokal (:5202) harus jalan.
+
+## Daftar user dev lokal
+
+Web <http://localhost:5200/login>, API `:8080`, DB `aciraba` di `eds_postgres` (daftar dicek 2026-12-15). Hanya untuk dev.
+
+| Email | Tenant | Peran | Outlet | Sandi |
+|---|---|---|---|---|
+| `aciraba.id@gmail.com` | PT. Eraya Digital Solusindo | Owner (akun utama) | main | butir "Akun tester demo" di atas |
+| `kepala.tsa@aciraba.test` | PT. Eraya Digital Solusindo | Kepala Toko Cabang (lihat saja) | tsa | butir "Akun uji non-owner" di atas |
+| `kasirmagang@aciraba.test` | PT. Eraya Digital Solusindo | Kasir | tsa, main | tidak tercatat |
+| `farmasi@eraya.local` | Farmasi RSU Eraya | Owner | gudang, rawat_jalan, rawat_inap, igd | bawaan `FARMASI_PASSWORD` di `cmd/tenantfarmasi` |
+| `admin@eraya.local` | RS Banyumanik (Uji SSO) | Owner | – | tidak tercatat (tenant uji SSO Eraya) |
+
+User lain di DB (`sec-*`, `probe-*`, `kasir-<uuid>`, `*@uji.test`, `owner-erapay-ui`) adalah sisa uji, bukan untuk login.

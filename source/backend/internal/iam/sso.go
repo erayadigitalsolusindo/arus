@@ -17,7 +17,7 @@ import (
 // Akun SSO tidak disalin ke tabel pengguna: identitasnya diikat lewat user_identities (provider 'eraya').
 type SSOProvisi interface {
 	SiapProvisi() bool
-	BuatPengguna(ctx context.Context, nama, surel string) (sub, sandi string, baru bool, err error)
+	BuatPengguna(ctx context.Context, nama, surel, ref string) (sub, sandi string, baru bool, err error)
 }
 
 var (
@@ -53,7 +53,7 @@ func (s *Service) TautkanSSO(ctx context.Context, a authz.Actor, id uuid.UUID) (
 		return "", false, ErrSSOTakAktif
 	}
 
-	sub, sandi, baru, err := s.sso.BuatPengguna(ctx, name, email)
+	sub, sandi, baru, err := s.sso.BuatPengguna(ctx, name, email, id.String())
 	if err != nil {
 		return "", false, fmt.Errorf("%w: %v", ErrSSOGagal, err)
 	}
