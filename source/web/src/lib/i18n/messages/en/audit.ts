@@ -133,7 +133,8 @@ const audit: Messages['audit'] = {
     platform_tenant_edit_window: 'Platform Admin changed the receipt edit window',
     platform_tenant_delete_schedule: 'Platform Admin scheduled tenant deletion',
     platform_tenant_delete_cancel: 'Platform Admin cancelled tenant deletion',
-    platform_tenant_purge: 'Platform Admin permanently deleted the tenant'
+    platform_tenant_purge: 'Platform Admin permanently deleted the tenant',
+    platform_outlet_purge: 'Platform Admin permanently deleted an outlet'
   }
 };
 

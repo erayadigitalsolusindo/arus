@@ -462,6 +462,32 @@
     }
   }
 
+  // ---- Hapus outlet permanen ----
+  let outletDel = $state('');
+  let outletDelConfirm = $state('');
+  let outletDelBusy = $state(false);
+  let outletDelDone = $state('');
+  const outletDelOptions = $derived(tenant?.outlets.filter((o) => !o.active).map((o) => ({ value: o.id, label: `${o.name} (${o.code})` })) ?? []);
+  const outletDelName = $derived(tenant?.outlets.find((o) => o.id === outletDel)?.name.trim() ?? '');
+  async function purgeOutlet() {
+    const name = outletDelName;
+    if (!name || outletDelBusy || outletDelConfirm.trim() !== name) return;
+    outletDelBusy = true;
+    error = '';
+    outletDelDone = '';
+    try {
+      await platformApi.purgeOutlet(id, outletDel, name);
+      outletDel = '';
+      outletDelConfirm = '';
+      outletDelDone = name;
+      await Promise.all([load(), loadAudit()]);
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      outletDelBusy = false;
+    }
+  }
+
   const windowValid = $derived(/^[0-9]{1,4}$/.test(windowDays.trim()) && Number(windowDays) <= 3650);
   const windowDirty = $derived(!!tenant && windowValid && Number(windowDays) !== tenant.sale_edit_window_days);
   async function saveWindow() {
@@ -1003,8 +1029,51 @@
       {/if}
     </section>
   {:else}
+    <!-- Zona berbahaya: hapus outlet permanen -->
+    {#if canPlatform('tenants', 'delete')}
+      <section class="mb-4 rounded-2xl border border-[var(--color-danger-500)]/40 bg-[var(--surface-base)]">
+        <div class="flex items-start gap-3 rounded-t-2xl border-b border-[var(--color-danger-500)]/25 bg-[var(--color-danger-500)]/8 px-5 py-4">
+          <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--color-danger-500)] text-white"><i class="icon-map-pin text-[17px]"></i></span>
+          <div>
+            <h2 class="font-display font-bold text-[15px] text-[var(--color-danger-600)]">{t('platform.tenant.outletDeleteTitle')}</h2>
+            <p class="mt-1 text-[12.5px] text-[var(--text-secondary,inherit)]">{t('platform.tenant.outletDeleteHelp')}</p>
+          </div>
+        </div>
+        <div class="space-y-3 p-5">
+          {#if outletDelDone}<p role="status" class="text-[12.5px] font-semibold text-[var(--color-success-600)]">{t('platform.tenant.outletDeleteDone', { name: outletDelDone })}</p>{/if}
+          {#if tenant.outlets.length < 2}
+            <p class="text-[12.5px] text-[var(--text-tertiary)]">{t('platform.tenant.outletDeleteOnlyOne')}</p>
+          {:else if outletDelOptions.length === 0}
+            <p class="text-[12.5px] text-[var(--text-tertiary)]">{t('platform.tenant.outletDeleteNeedInactive')}</p>
+          {:else}
+            <form
+              class="max-w-md space-y-3"
+              onsubmit={(e) => {
+                e.preventDefault();
+                void purgeOutlet();
+              }}
+            >
+              <div>
+                <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">{t('platform.tenant.outletDeletePick')}</span>
+                <Select bind:value={outletDel} options={outletDelOptions} placeholder={t('platform.tenant.outletDeletePickHint')} ariaLabel={t('platform.tenant.outletDeletePick')} disabled={outletDelBusy} onchange={() => (outletDelConfirm = '')} />
+              </div>
+              {#if outletDelName}
+                <label class="block">
+                  <span class="mb-1 block text-[12px] text-[var(--text-secondary,inherit)]">{t('platform.tenant.outletDeleteConfirmName', { name: outletDelName })}</span>
+                  <input class="field-control w-full" bind:value={outletDelConfirm} autocomplete="off" disabled={outletDelBusy} />
+                </label>
+                <button type="submit" class="btn btn-primary !text-[12.5px] disabled:opacity-60" style="background: var(--color-danger-600)" disabled={outletDelBusy || outletDelConfirm.trim() !== outletDelName}>
+                  <i class="icon-trash-2 text-[13px]"></i>{outletDelBusy ? t('platform.tenant.outletDeleting') : t('platform.tenant.outletDeleteNow')}
+                </button>
+              {/if}
+            </form>
+          {/if}
+        </div>
+      </section>
+    {/if}
+
     <!-- Zona berbahaya: hapus tenant permanen -->
-    <section class="overflow-hidden rounded-2xl border border-[var(--color-danger-500)]/40 bg-[var(--surface-card,#fff)]">
+    <section class="overflow-hidden rounded-2xl border border-[var(--color-danger-500)]/40 bg-[var(--surface-base)]">
       <div class="flex items-start gap-3 border-b border-[var(--color-danger-500)]/25 bg-[var(--color-danger-500)]/8 px-5 py-4">
         <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--color-danger-500)] text-white"><i class="icon-triangle-alert text-[17px]"></i></span>
         <div>
@@ -1075,7 +1144,7 @@
                   <span class="mb-1 block text-[12px] text-[var(--text-secondary,inherit)]">{t('platform.tenant.deleteConfirmName', { name: tenant.name })}</span>
                   <input class="field-control w-full max-w-md" bind:value={delConfirm} autocomplete="off" />
                 </label>
-                <button type="submit" class="btn btn-primary !bg-[var(--color-danger-600)] !text-[12.5px] disabled:opacity-60" disabled={delBusy || delConfirm.trim() !== tenant.name}>
+                <button type="submit" class="btn btn-primary !text-[12.5px] disabled:opacity-60" style="background: var(--color-danger-600)" disabled={delBusy || delConfirm.trim() !== tenant.name}>
                   <i class="icon-trash-2 text-[13px]"></i>{t('platform.tenant.deleteNow')}
                 </button>
               </form>

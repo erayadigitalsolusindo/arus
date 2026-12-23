@@ -133,7 +133,8 @@ const audit: Messages['audit'] = {
     platform_tenant_edit_window: 'プラットフォーム管理者がレシート編集の制限期間を変更しました',
     platform_tenant_delete_schedule: 'プラットフォーム管理者がテナントの削除をスケジュールしました',
     platform_tenant_delete_cancel: 'プラットフォーム管理者がテナントの削除をキャンセルしました',
-    platform_tenant_purge: 'プラットフォーム管理者がテナントを完全に削除しました'
+    platform_tenant_purge: 'プラットフォーム管理者がテナントを完全に削除しました',
+    platform_outlet_purge: 'プラットフォーム管理者が店舗を完全に削除しました'
   }
 };
 export default audit;

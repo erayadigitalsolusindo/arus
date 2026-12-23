@@ -131,6 +131,7 @@ export default {
     platform_tenant_edit_window: 'Platform Admin mengubah batas waktu edit nota',
     platform_tenant_delete_schedule: 'Platform Admin menjadwalkan hapus tenant',
     platform_tenant_delete_cancel: 'Platform Admin membatalkan jadwal hapus tenant',
-    platform_tenant_purge: 'Platform Admin menghapus tenant permanen'
+    platform_tenant_purge: 'Platform Admin menghapus tenant permanen',
+    platform_outlet_purge: 'Platform Admin menghapus outlet permanen'
   }
 };

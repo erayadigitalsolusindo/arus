@@ -51,6 +51,7 @@ var routeRules = []routeRule{
 	{"/platform/tenants/{id}/erapay", "tenant_erapay", authz.ActUpdate},
 	{"/platform/tenants/{id}/deletion", "tenants", authz.ActDelete},
 	{"/platform/tenants/{id}/purge", "tenants", authz.ActDelete},
+	{"/platform/tenants/{id}/outlets/{outletId}/purge", "tenants", authz.ActDelete},
 	{"/platform/tenants", "tenants", ""},
 	{"/platform/tenant-types", "tenants", ""},
 	{"/platform/tenant-locations", "tenants", ""},

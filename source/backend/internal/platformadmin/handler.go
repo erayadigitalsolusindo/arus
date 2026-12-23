@@ -131,6 +131,7 @@ func (h *Handler) Routes(r chi.Router) {
 			r.Put("/platform/tenants/{id}/deletion", h.ScheduleDelete)
 			r.Delete("/platform/tenants/{id}/deletion", h.CancelDelete)
 			r.Post("/platform/tenants/{id}/purge", h.PurgeTenant)
+			r.Post("/platform/tenants/{id}/outlets/{outletId}/purge", h.PurgeOutlet)
 
 			r.Get("/platform/admins", h.ListAdmins)
 			r.Post("/platform/admins", h.CreateAdmin)

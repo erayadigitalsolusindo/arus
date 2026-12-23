@@ -370,6 +370,9 @@ export const platformApi = {
   cancelDelete: (id: string) => papi<void>(`/platform/tenants/${id}/deletion`, { method: 'DELETE' }),
   /** Hapus permanen sekarang (hanya bila jatuh tempo); `confirmName` harus sama persis dengan nama tenant. */
   purgeTenant: (id: string, confirmName: string) => papi<{ deleted: boolean }>(`/platform/tenants/${id}/purge`, { method: 'POST', body: json({ confirm_name: confirmName }) }),
+  /** Hapus permanen satu outlet nonaktif beserta datanya; `confirmName` = nama outlet. */
+  purgeOutlet: (id: string, outletId: string, confirmName: string) =>
+    papi<{ deleted: boolean }>(`/platform/tenants/${id}/outlets/${outletId}/purge`, { method: 'POST', body: json({ confirm_name: confirmName }) }),
   erapayStatus: (id: string) => papi<{ active: boolean; merchant_status?: string; key_configured: boolean; key_hint: string; environment: string; partner_payment?: boolean; webhook_path?: string; webhook_hint?: string }>(`/platform/tenants/${id}/erapay`),
   erapayWebhookSave: (id: string, secret: string, password: string, code: string) => papi<{ webhook_path: string; webhook_hint: string }>(`/platform/tenants/${id}/erapay/webhook-secret`, { method: 'PUT', body: json({ secret, password, code }) }),
   erapayWebhookRegister: (id: string, password: string, code: string) => papi<{ webhook_path: string; webhook_hint: string }>(`/platform/tenants/${id}/erapay/webhook`, { method: 'POST', body: json({ password, code }) }),

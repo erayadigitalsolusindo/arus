@@ -39,6 +39,7 @@ const (
 	ActionTenantDeleteSchedule = "platform.tenant_delete_schedule"
 	ActionTenantDeleteCancel   = "platform.tenant_delete_cancel"
 	ActionTenantPurge          = "platform.tenant_purge"
+	ActionOutletPurge          = "platform.outlet_purge"
 	ActionImpersonate          = "platform.impersonate"
 	ActionLanguageCreate       = "platform.language_create"
 	ActionLanguageUpdate       = "platform.language_update"
