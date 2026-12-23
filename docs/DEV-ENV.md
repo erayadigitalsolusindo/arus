@@ -25,7 +25,7 @@ Web <http://localhost:5200/login>, API `:8080`, DB `aciraba` di `eds_postgres` (
 | `aciraba.id@gmail.com` | PT. Eraya Digital Solusindo | Owner (akun utama) | main | butir "Akun tester demo" di atas |
 | `kepala.tsa@aciraba.test` | PT. Eraya Digital Solusindo | Kepala Toko Cabang (lihat saja) | tsa | butir "Akun uji non-owner" di atas |
 | `kasirmagang@aciraba.test` | PT. Eraya Digital Solusindo | Kasir | tsa, main | tidak tercatat |
-| `farmasi@eraya.local` | Farmasi RSU Eraya | Owner | gudang, rawat_jalan, rawat_inap, igd | bawaan `FARMASI_PASSWORD` di `cmd/tenantfarmasi` |
+| `farmasi@eraya.local` | Farmasi RSU Eraya | Owner | gudang, rawat_jalan, rawat_inap, igd | tidak tercatat (tenant sisa uji integrasi SIMRS yang batal) |
 | `admin@eraya.local` | RS Banyumanik (Uji SSO) | Owner | – | tidak tercatat (tenant uji SSO Eraya) |
 
 User lain di DB (`sec-*`, `probe-*`, `kasir-<uuid>`, `*@uji.test`, `owner-erapay-ui`) adalah sisa uji, bukan untuk login.

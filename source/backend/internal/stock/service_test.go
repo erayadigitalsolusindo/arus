@@ -146,41 +146,6 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// TestBucketValidForTenant mengunci perilaku stock_depo (migrasi 00157): bucket depo (mis. "farmasi") hanya
-// sah untuk tenant yang punya baris aktif di stock_depo miliknya sendiri, meski secara global dikenal lewat
-// IzinkanBucket (dipanggil sekali per proses oleh modul, lih. pharmext.DaftarBucket).
-func TestBucketValidForTenant(t *testing.T) {
-	e := newEnv(t)
-	IzinkanBucket("farmasi")
-	item := e.item(t, e.tenant, "goods", false)
-	m := e.mv(item, "farmasi", "5", RefOpening)
-
-	if _, err := e.apply(t, m); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("tanpa stock_depo: harus ErrInvalid, dapat %v", err)
-	}
-
-	if _, err := e.admin.Exec(context.Background(),
-		`INSERT INTO stock_depo (tenant_id, code, name) VALUES ($1, 'farmasi', 'Gudang Farmasi')`, e.tenant); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = e.admin.Exec(context.Background(), `DELETE FROM stock_depo WHERE tenant_id = $1`, e.tenant) })
-
-	if _, err := e.apply(t, m); err != nil {
-		t.Fatalf("dengan stock_depo aktif: harus lolos, dapat %v", err)
-	}
-
-	// Tenant lain tidak ikut terdampak walau bucket yang sama sudah aktif untuk e.tenant (isolasi per tenant).
-	itemOther := e.item(t, e.other, "goods", false)
-	mOther := Movement{TenantID: e.other, OutletID: e.outlet, ItemID: itemOther, Bucket: "farmasi", Delta: decimal.RequireFromString("5"), RefType: RefOpening}
-	err := db.WithTenant(context.Background(), e.app, e.other, func(tx pgx.Tx) error {
-		_, err := Apply(context.Background(), tx, mOther)
-		return err
-	})
-	if !errors.Is(err, ErrInvalid) {
-		t.Fatalf("tenant lain tanpa stock_depo: harus ErrInvalid, dapat %v", err)
-	}
-}
-
 func TestInOutAndBuckets(t *testing.T) {
 	e := newEnv(t)
 	item := e.item(t, e.tenant, "goods", false)

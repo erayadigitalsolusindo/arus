@@ -49,7 +49,6 @@ const iam: Messages['iam'] = {
     stock_conversion: '単位換算',
     stock_opname: '棚卸トランザクション',
     stock_transfer: '在庫移動',
-    simrs_resep: '処方箋（SIMRS）',
     users: 'ユーザー',
     roles: 'ロールと権限',
     outlets: '店舗',

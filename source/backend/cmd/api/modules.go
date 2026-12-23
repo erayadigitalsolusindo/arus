@@ -32,7 +32,6 @@ import (
 	"aciraba/internal/outlet"
 	"aciraba/internal/payable"
 	"aciraba/internal/paymentmethod"
-	"aciraba/internal/pharmext"
 	"aciraba/internal/plan"
 	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/platform/background"
@@ -59,7 +58,6 @@ import (
 	"aciraba/internal/usermfa"
 	"aciraba/internal/voucher"
 	"aciraba/internal/wallet"
-	"aciraba/internal/webhook"
 )
 
 // appDeps = infrastruktur bersama yang dirakit main() lalu diteruskan ke semua modul.
@@ -148,13 +146,6 @@ func mountModules(r chi.Router, d appDeps) error {
 	// API eksternal bertanda tangan HMAC (/ext/v1/*) meneruskan ke router yang sama; portal dokumentasi publik.
 	extapi.NewGateway(extStore, d.Redis, tokens, r, d.Log).Mount(r)
 	extapi.NewDocsHandler(extStore, extCatalog, d.Redis, d.Log).Routes(r)
-	// Webhook stok: peristiwa arus keluar dari trigger DB, dikirim ke URL tenant di latar belakang.
-	whStore, err := webhook.NewStore(d.Pool, d.Cfg.JWTSecret)
-	if err != nil {
-		return err
-	}
-	go webhook.NewDispatcher(whStore, d.Log).Run(d.Ctx)
-	webhook.NewHandler(whStore, perms, tokens, d.Log).Routes(r)
 
 	iam.NewHandler(iam.NewService(d.Pool, perms, sessions).WithSSO(eraya), perms, tokens, d.Log).WithMFA(userMFA).Routes(r)
 	outlet.NewHandler(outlet.NewService(d.Pool, perms), perms, tokens, d.Log).Routes(r)
@@ -165,11 +156,6 @@ func mountModules(r chi.Router, d appDeps) error {
 	member.NewHandler(memberSvc, perms, tokens, d.Log).Routes(r)
 	profile.NewHandler(profile.NewService(d.Pool, uploads, sessions, perms), perms, tokens, d.Redis, userMFA, d.Log).Routes(r)
 	stock.NewHandler(stock.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
-	// Modul pharmext (paket SIMRS): lot/FEFO + pengeluaran stok ber-idempotensi + kotak masuk resep. Tenant tanpa simrs_tenant = 404.
-	pharmext.DaftarBucket()
-	resepHub := pharmext.NewNotifyHub(d.Redis, d.Log)
-	go resepHub.Run(d.Ctx)
-	(&pharmext.Handler{Pool: d.Pool, Perms: perms, Tokens: tokens, Log: d.Log, Notify: resepHub}).Routes(r)
 	approval.NewHandler(approvalSvc, perms, tokens, d.Log).Routes(r)
 	pmSvc := paymentmethod.NewService(d.Pool)
 	eraSvc, err := erapay.NewService(d.Pool, d.Cfg.EraPayBaseURL, d.Cfg.JWTSecret, !d.Cfg.IsDev(), pmSvc)

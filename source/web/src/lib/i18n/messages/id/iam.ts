@@ -47,7 +47,6 @@ export default {
     stock_conversion: 'Pecah Satuan',
     stock_opname: 'Trx Opname Barang',
     stock_transfer: 'Mutasi Stok Barang',
-    simrs_resep: 'Resep (SIMRS)',
     users: 'Pengguna',
     roles: 'Role & Hak Akses',
     outlets: 'Outlet',

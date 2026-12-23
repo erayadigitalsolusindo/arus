@@ -49,7 +49,6 @@ const iam: Messages['iam'] = {
     stock_conversion: 'Unit Conversion',
     stock_opname: 'Stock Count Transactions',
     stock_transfer: 'Stock Transfers',
-    simrs_resep: 'Prescriptions (SIMRS)',
     users: 'Users',
     roles: 'Roles & Permissions',
     outlets: 'Outlets',

@@ -42,7 +42,6 @@ type ConvertInput struct {
 	ToItemID   uuid.UUID `json:"to_item_id"`
 	ToQty      string    `json:"to_qty"`
 	Note       string    `json:"note"`
-	Bucket     string    `json:"bucket"` // kosong = BucketDisplay (perilaku lama); bucket lain dicek per tenant oleh Apply
 }
 
 type ConvItem struct {
@@ -71,11 +70,10 @@ type convNorm struct {
 	from, to   uuid.UUID
 	fromQ, toQ decimal.Decimal
 	note       string
-	bucket     string
 }
 
 func (n convNorm) hash() string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s|%s|%s", n.from, n.fromQ, n.to, n.toQ, n.note, n.bucket)))
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s|%s", n.from, n.fromQ, n.to, n.toQ, n.note)))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -113,13 +111,6 @@ func normalizeConv(in ConvertInput) (convNorm, FieldErrors) {
 		f["note"] = code
 	}
 	n.note = note
-	bucket := strings.TrimSpace(in.Bucket)
-	if bucket == "" {
-		bucket = BucketDisplay
-	} else if !validBuckets[bucket] {
-		f["bucket"] = sanitize.Invalid
-	}
-	n.bucket = bucket
 	if len(f) > 0 {
 		return n, f
 	}
@@ -221,8 +212,8 @@ func (s *Service) Convert(ctx context.Context, a authz.Actor, key string, in Con
 		}
 
 		if _, err := ApplyAll(ctx, tx, []Movement{
-			{TenantID: a.TenantID, OutletID: a.OutletID, ItemID: n.from, Bucket: n.bucket, Delta: n.fromQ.Neg(), RefType: RefUnitConversion, RefID: id, Note: docNo, ActorID: a.UserID},
-			{TenantID: a.TenantID, OutletID: a.OutletID, ItemID: n.to, Bucket: n.bucket, Delta: n.toQ, RefType: RefUnitConversion, RefID: id, Note: docNo, ActorID: a.UserID},
+			{TenantID: a.TenantID, OutletID: a.OutletID, ItemID: n.from, Bucket: BucketDisplay, Delta: n.fromQ.Neg(), RefType: RefUnitConversion, RefID: id, Note: docNo, ActorID: a.UserID},
+			{TenantID: a.TenantID, OutletID: a.OutletID, ItemID: n.to, Bucket: BucketDisplay, Delta: n.toQ, RefType: RefUnitConversion, RefID: id, Note: docNo, ActorID: a.UserID},
 		}); err != nil {
 			return err
 		}
@@ -233,7 +224,7 @@ func (s *Service) Convert(ctx context.Context, a authz.Actor, key string, in Con
 		}
 		return audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{
 			Action: audit.ActionStockConvert, Entity: audit.EntityStock, EntityID: id.String(),
-			Details: map[string]any{"doc_no": docNo, "outlet_id": a.OutletID.String(), "bucket": n.bucket,
+			Details: map[string]any{"doc_no": docNo, "outlet_id": a.OutletID.String(),
 				"from_sku": from.Sku, "from_qty": n.fromQ.String(), "to_sku": to.Sku, "to_qty": n.toQ.String(),
 				"to_unit_cost": toCost.String(), "cost_applied": apply},
 		})

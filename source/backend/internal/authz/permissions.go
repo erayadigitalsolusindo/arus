@@ -77,9 +77,6 @@ var Modules = []Module{
 	{"stock_conversion", []string{ActView, ActCreate}},
 	{"stock_opname", []string{ActView, ActCreate, ActApprove}},
 	{"stock_transfer", []string{ActView, ActCreate, ActApprove}},
-	{"stock_lots", viewing},                                   // modul pharmext: daftar lot/batch (FEFO)
-	{"stock_issue", []string{ActView, ActCreate, ActApprove}}, // modul pharmext: pengeluaran resmi (resep) + pembatalan
-	{"simrs_resep", []string{ActView, ActCreate, ActApprove}}, // modul pharmext: kotak masuk resep dari SIMRS (push) + serahkan/tolak
 	{"users", crud},
 	{"roles", crud},
 	{"outlets", crud},

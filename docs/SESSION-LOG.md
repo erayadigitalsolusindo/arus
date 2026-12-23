@@ -2,6 +2,8 @@
 
 > Arsip riwayat per sesi, terbaru di atas. **Jangan dibaca penuh** — buka hanya bila perlu riwayat suatu fitur (cari dengan Grep). Status terkini ada di `.agent/SESSION.md`. Entri baru: tambahkan di atas, singkat (keputusan + pelajaran, bukan daftar endpoint/kolom yang sudah ada di kode).
 
+- **2026-12-24 (integrasi SIMRS batal)** — Keputusan pengguna: seluruh integrasi SIMRS (resep, lot, webhook stok, depo RS, izin) dihapus beserta tabelnya; bila jadi nanti, dibuat ulang (acuan: commit `c13aec9`). Riwayat stok dipertahankan: pengeluaran menjadi penyesuaian, depo digabung ke gudang.
+
 - **2026-12-24 (hapus outlet permanen)** — Keputusan pengguna: hanya Platform Admin yang boleh, lewat Zona berbahaya; saldo tingkat tenant (deposit, kredit pemasok, poin) **dipertahankan**, riwayatnya pindah ke outlet lain. Pelajaran: pelunasan bisa diterima di outlet A untuk tagihan outlet B; pelunasan itu harus ikut ke outlet B, kalau dihapus tagihan lunas muncul lagi. FK revisi `sales` diubah RESTRICT → NO ACTION supaya satu rantai bisa dihapus dalam satu pernyataan tanpa melepas constraint.
 
 - **2026-12-16 (IAS: perusahaan per outlet, opname, mutasi)** — Keputusan pengguna: perusahaan IAS dipilih **per outlet**. Outlet yang dipindah berlaku mulai sehari setelah jurnal terakhirnya, supaya satu hari tidak tercatat di dua perusahaan; bila salah arah, hapus drafnya di IAS, kirim ulang (menandai terhapus), lalu pindahkan. Mutasi dijurnal saat diterima senilai HPP: perusahaan sama hanya barang kurang; beda perusahaan lewat piutang/hutang antarperusahaan (perlakuan PPN belum dikonfirmasi akuntan). Barang titipan tidak ikut opname/mutasi. Pelajaran: kirim otomatis harus mati saat pertama terhubung, karena penjadwal langsung jalan sebelum outlet diarahkan.

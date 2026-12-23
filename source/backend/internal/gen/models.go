@@ -291,6 +291,17 @@ type Category struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type DepoKey struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	ItemID   uuid.UUID
+}
+
+type DepoNoop struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
 type ErapayCharge struct {
 	ID              uuid.UUID
 	TenantID        uuid.UUID
@@ -1285,121 +1296,6 @@ type Salesperson struct {
 	UpdatedAt     pgtype.Timestamptz
 }
 
-type SimrsIdempotency struct {
-	TenantID    uuid.UUID
-	Endpoint    string
-	Key         string
-	RequestHash string
-	StatusHttp  int32
-	Respons     []byte
-	CreatedAt   pgtype.Timestamptz
-}
-
-type SimrsIssue struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	OutletID  uuid.UUID
-	DocNo     string
-	RefType   string
-	RefNo     string
-	Note      string
-	Status    string
-	CreatedBy pgtype.UUID
-	CreatedAt pgtype.Timestamptz
-	VoidedBy  pgtype.UUID
-	VoidedAt  pgtype.Timestamptz
-	Bucket    string
-}
-
-type SimrsIssueCounter struct {
-	TenantID uuid.UUID
-	OutletID uuid.UUID
-	Day      pgtype.Date
-	LastNo   int32
-}
-
-type SimrsIssueLine struct {
-	TenantID   uuid.UUID
-	IssueID    uuid.UUID
-	ItemID     uuid.UUID
-	Qty        decimal.Decimal
-	LotID      uuid.UUID
-	BatchNo    string
-	ExpiryDate pgtype.Date
-}
-
-type SimrsLot struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	OutletID   uuid.UUID
-	ItemID     uuid.UUID
-	BatchNo    string
-	ExpiryDate pgtype.Date
-	Qty        decimal.Decimal
-	Aktif      bool
-	CreatedAt  pgtype.Timestamptz
-}
-
-type SimrsResep struct {
-	ID           uuid.UUID
-	TenantID     uuid.UUID
-	OutletID     uuid.UUID
-	SimrsResepID string
-	Kelas        string
-	Bucket       string
-	PasienNama   string
-	DokterNama   string
-	Catatan      string
-	Status       string
-	IssueID      pgtype.UUID
-	DiprosesOleh pgtype.UUID
-	DiprosesPada pgtype.Timestamptz
-	DibuatPada   pgtype.Timestamptz
-}
-
-type SimrsResepItem struct {
-	TenantID uuid.UUID
-	ResepID  uuid.UUID
-	ItemID   uuid.UUID
-	NamaObat string
-	Qty      decimal.Decimal
-	Dosis    string
-}
-
-type SimrsTenant struct {
-	TenantID   uuid.UUID
-	Kode       string
-	Aktif      bool
-	DiubahPada pgtype.Timestamptz
-}
-
-// Satu tujuan webhook per tenant; secret disegel AES-256-GCM di aplikasi.
-type SimrsWebhook struct {
-	ID                uuid.UUID
-	TenantID          uuid.UUID
-	Url               string
-	SecretEnc         string
-	Aktif             bool
-	DibuatPada        pgtype.Timestamptz
-	DiubahPada        pgtype.Timestamptz
-	SecretBaruEnc     pgtype.Text
-	RotasiDimintaPada pgtype.Timestamptz
-}
-
-// Antrean kiriman webhook; pengirim mengambil baris dengan FOR UPDATE SKIP LOCKED.
-type SimrsWebhookKirim struct {
-	ID           int64
-	WebhookID    uuid.UUID
-	Peristiwa    string
-	Isi          []byte
-	Status       string
-	Percobaan    int32
-	BerikutPada  pgtype.Timestamptz
-	Galat        pgtype.Text
-	DibuatPada   pgtype.Timestamptz
-	TerkirimPada pgtype.Timestamptz
-}
-
 type StockBalance struct {
 	TenantID  uuid.UUID
 	OutletID  uuid.UUID
@@ -1472,14 +1368,6 @@ type StockCountLine struct {
 	CountedAt   pgtype.Timestamptz
 }
 
-type StockDepo struct {
-	TenantID  uuid.UUID
-	Code      string
-	Name      string
-	Aktif     bool
-	CreatedAt pgtype.Timestamptz
-}
-
 type StockMovement struct {
 	ID           int64
 	TenantID     uuid.UUID
@@ -1493,7 +1381,6 @@ type StockMovement struct {
 	Note         string
 	ActorID      pgtype.UUID
 	CreatedAt    pgtype.Timestamptz
-	SimrsLotID   pgtype.UUID
 }
 
 type StockTransfer struct {

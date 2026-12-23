@@ -13,8 +13,6 @@ const nav: Messages['nav'] = {
   subscription: 'サブスクリプション',
   storefront: 'ランディングページ',
   halloarus: 'HalloArus',
-  simrs: 'SIMRS',
-  simrsResep: '処方箋',
   itemList: '商品一覧',
   stockCard: '在庫カード',
   coupons: 'ショッピングクーポン',

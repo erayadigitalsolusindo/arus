@@ -4,7 +4,7 @@
   import { api, ApiError } from '#lib/api/client.ts';
   import { t } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
-  import { ERAYA_AUTO_KEY, ERAYA_FLOW_KEY, erayaRedirectUri, putErayaPending, type ErayaFlow } from '#lib/auth/eraya.ts';
+  import { ERAYA_FLOW_KEY, erayaRedirectUri, putErayaPending, type ErayaFlow } from '#lib/auth/eraya.ts';
   import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   let error = $state('');
@@ -29,12 +29,6 @@
         method: 'POST',
         body: JSON.stringify({ code, code_verifier: flow.verifier, redirect_uri: erayaRedirectUri() })
       });
-      // Penanda ?eraya=1 sudah selesai; tab ini boleh memakai SSO otomatis lagi lain waktu.
-      try {
-        sessionStorage.removeItem(ERAYA_AUTO_KEY);
-      } catch {
-        /* sessionStorage diblokir */
-      }
       putErayaPending({ token: r.id_token, mode: flow.mode });
       await goto(`/${flow.mode === 'register' ? 'register' : 'login'}${flow.next ? `?next=${encodeURIComponent(flow.next)}` : ''}`, { replaceState: true });
     } catch (err) {

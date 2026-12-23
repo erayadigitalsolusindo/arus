@@ -11,8 +11,6 @@ export default {
   subscription: 'Langganan',
   storefront: 'Landing Page',
   halloarus: 'HalloArus',
-  simrs: 'SIMRS',
-  simrsResep: 'Resep',
   itemList: 'Daftar Item',
   stockCard: 'Kartu Stok',
   coupons: 'Kupon Belanja',

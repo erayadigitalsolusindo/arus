@@ -35,9 +35,8 @@ import extapi from './extapi.ts';
 import subscription from './subscription.ts';
 import profile from './profile.ts';
 import storefront from './storefront.ts';
-import resep from './resep.ts';
 import ias from './ias.ts';
 
-const ja: Messages = { common, errors, auth, nav, shell, dashboard, iam, account, outlets, audit, legal, platform, catalog, items, stock, pos, members, vouchers, sales, receivables, payables, settle, purchases, purchaseReturns, deposits, supplierCredits, shift, ai, reports, extapi, subscription, profile, storefront, onboarding, danger, consignment, resep, ias };
+const ja: Messages = { common, errors, auth, nav, shell, dashboard, iam, account, outlets, audit, legal, platform, catalog, items, stock, pos, members, vouchers, sales, receivables, payables, settle, purchases, purchaseReturns, deposits, supplierCredits, shift, ai, reports, extapi, subscription, profile, storefront, onboarding, danger, consignment, ias };
 
 export default ja;

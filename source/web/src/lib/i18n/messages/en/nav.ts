@@ -13,8 +13,6 @@ const nav: Messages['nav'] = {
   subscription: 'Subscription',
   storefront: 'Landing Page',
   halloarus: 'HalloArus',
-  simrs: 'SIMRS',
-  simrsResep: 'Prescriptions',
   itemList: 'Item List',
   stockCard: 'Stock Card',
   coupons: 'Shopping Coupons',

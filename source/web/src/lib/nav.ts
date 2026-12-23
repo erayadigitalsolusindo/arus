@@ -28,9 +28,7 @@ export const nav: NavGroup[] = [
       { id: 'dashboard', labelKey: 'nav.dashboard', icon: 'layout-dashboard', href: '/dashboard' }, // selalu tampil
       { id: 'live-sales', labelKey: 'nav.liveSales', icon: 'activity', module: 'sales_list', href: '/live-sales' },
       // Asisten AI hanya-baca (Claude, API key milik tenant): menganalisis data usaha dan memberi saran.
-      { id: 'halloarus', labelKey: 'nav.halloarus', icon: 'sparkles', module: 'ai_assistant', href: '/halloarus' },
-      // Modul pharmext (paket SIMRS): kotak masuk resep yang didorong dari SIMRS.
-      { id: 'simrs', labelKey: 'nav.simrs', icon: 'stethoscope', children: [{ labelKey: 'nav.simrsResep', module: 'simrs_resep', href: '/simrs/resep' }] }
+      { id: 'halloarus', labelKey: 'nav.halloarus', icon: 'sparkles', module: 'ai_assistant', href: '/halloarus' }
     ]
   },
   {
