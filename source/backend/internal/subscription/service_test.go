@@ -20,6 +20,7 @@ import (
 	"aciraba/internal/authz"
 	"aciraba/internal/plan"
 	"aciraba/internal/platform/db"
+	"aciraba/internal/platform/testdb"
 )
 
 type env struct {
@@ -87,9 +88,7 @@ func newEnv(t *testing.T) *env {
 		}
 	}
 	t.Cleanup(func() {
-		for _, q := range []string{`DELETE FROM audit_log WHERE tenant_id = $1`, `DELETE FROM subscription_payments WHERE tenant_id = $1`, `DELETE FROM tenant_subscriptions WHERE tenant_id = $1`, `DELETE FROM tenants WHERE id = $1`} {
-			_, _ = admin.Exec(ctx, q, e.tenant)
-		}
+		testdb.DropTenants(t, admin, e.tenant)
 		_, _ = admin.Exec(ctx, `DELETE FROM plans WHERE id = $1`, e.planID)
 	})
 	return e

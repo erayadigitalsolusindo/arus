@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"aciraba/internal/platform/db"
+	"aciraba/internal/platform/testdb"
 )
 
 // Integrasi: TEST_DATABASE_URL = role aplikasi, TEST_ADMIN_DATABASE_URL = pemilik skema.
@@ -46,14 +48,8 @@ func newEnv(t *testing.T) *env {
 	e.exec(t, `INSERT INTO roles (id, tenant_id, name) VALUES ($1, $2, 'Owner')`, e.role, e.tenant)
 	e.addUser(t, "owner")
 	t.Cleanup(func() {
-		for _, q := range []string{
-			`DELETE FROM tenant_daily_tx WHERE tenant_id = $1`, `DELETE FROM subscription_payments WHERE tenant_id = $1`,
-			`DELETE FROM tenant_subscriptions WHERE tenant_id = $1`, `DELETE FROM users WHERE tenant_id = $1`,
-			`DELETE FROM roles WHERE tenant_id = $1`, `DELETE FROM tenants WHERE id = $1`,
-		} {
-			_, _ = admin.Exec(ctx, q, e.tenant)
-		}
-		_, _ = admin.Exec(ctx, `DELETE FROM plans WHERE code LIKE 'uji-%'`)
+		testdb.DropTenants(t, admin, e.tenant)
+		_, _ = admin.Exec(ctx, `DELETE FROM plans WHERE code LIKE 'uji-%' AND code LIKE '%-' || $1`, e.suffix)
 	})
 	return e
 }
@@ -112,8 +108,14 @@ func TestDefaultPlanWhenNoSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.IsDefault || got.Code != "free" || got.MaxTxPerDay == nil || *got.MaxTxPerDay != 100 || got.MaxUsers == nil || *got.MaxUsers != 2 {
-		t.Fatalf("paket default = %+v, want FREE 100 trx / 2 user", got)
+	// Batas paket default bisa diubah operator, jadi bandingkan dengan barisnya, bukan dengan angka seed.
+	want := Effective{IsDefault: true}
+	if err := e.admin.QueryRow(context.Background(), `SELECT id, code, name, max_tx_per_day, max_users, max_items, modules FROM plans WHERE is_default`).
+		Scan(&want.PlanID, &want.Code, &want.Name, &want.MaxTxPerDay, &want.MaxUsers, &want.MaxItems, &want.Modules); err != nil {
+		t.Fatal(err)
+	}
+	if want.Code != "free" || !reflect.DeepEqual(got, want) {
+		t.Fatalf("paket default = %+v, want %+v", got, want)
 	}
 }
 

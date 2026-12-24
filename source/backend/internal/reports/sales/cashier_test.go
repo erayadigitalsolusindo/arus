@@ -56,13 +56,20 @@ func TestCashierQueriesAgainstDB(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 
-	var tenant, outlet, user, cashM uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT o.tenant_id, o.id, u.id, pm.id FROM outlets o
-		JOIN users u ON u.tenant_id = o.tenant_id
-		JOIN payment_methods pm ON pm.tenant_id = o.tenant_id AND pm.kind = 'cash'
-		ORDER BY o.created_at LIMIT 1`).Scan(&tenant, &outlet, &user, &cashM)
-	if err != nil {
-		t.Skip("tidak ada tenant dev untuk fixture: ", err)
+	tenant, outlet, role, user, cashM := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-KASIR')`, []any{tenant, "ks-" + tenant.String()[:8]}},
+		{`INSERT INTO outlets (id, tenant_id, code, name) VALUES ($1, $2, 'main', 'Pusat')`, []any{outlet, tenant}},
+		{`INSERT INTO roles (id, tenant_id, name) VALUES ($1, $2, 'Kasir')`, []any{role, tenant}},
+		{`INSERT INTO users (id, tenant_id, role_id, email, name, password_hash) VALUES ($1, $2, $3, $4, 'Kasir Uji', 'x')`, []any{user, tenant, role, "ks-" + user.String() + "@example.test"}},
+		{`INSERT INTO payment_methods (id, tenant_id, name, kind, is_system) VALUES ($1, $2, 'Tunai', 'cash', true)`, []any{cashM, tenant}},
+	} {
+		if _, err := tx.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("fixture: %v", err)
+		}
 	}
 	// Dua shift tertutup (satu selisih −5.000) + satu berjalan, tanggal jauh di masa depan agar tidak bentrok.
 	day := time.Date(2099, 1, 5, 3, 0, 0, 0, time.UTC)

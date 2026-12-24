@@ -16,6 +16,7 @@ import (
 	"aciraba/internal/approval"
 	"aciraba/internal/authz"
 	pauth "aciraba/internal/platform/auth"
+	"aciraba/internal/platform/testdb"
 	"aciraba/internal/shift"
 )
 
@@ -89,12 +90,7 @@ func newActEnv(t *testing.T) *actEnv {
 	exec(`INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-AI-AKSI')`, e.tenant, "ai-"+e.tenant.String()[:8])
 	exec(`INSERT INTO outlets (id, tenant_id, code, name) VALUES ($1, $2, 'main', 'Pusat')`, e.outlet, e.tenant)
 	exec(`INSERT INTO payment_methods (tenant_id, name, kind, is_system) VALUES ($1, 'Tunai', 'cash', true)`, e.tenant)
-	t.Cleanup(func() {
-		for _, tbl := range []string{"audit_log", "cash_shift_flows", "cash_shift_counts", "cash_shifts", "cash_shift_counters", "payment_methods", "user_outlets", "users", "roles", "outlets"} {
-			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, e.tenant)
-		}
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, e.tenant)
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, e.tenant) })
 	person := func(name, perms string) authz.Actor {
 		role, user := uuid.New(), uuid.New()
 		hash, err := pauth.HashPassword(itPassword)

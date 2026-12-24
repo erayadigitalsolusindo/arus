@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"aciraba/internal/platform/db"
+	"aciraba/internal/platform/testdb"
 )
 
 func TestScrubRemovesSecretLookingKeys(t *testing.T) {
@@ -83,10 +84,7 @@ func newFixture(t *testing.T) *fixture {
 	if _, err := admin.Exec(ctx, `INSERT INTO tenants (id, code, name) VALUES ($1, $2, $3)`, f.tenant, "au-"+f.tenant.String()[:8], "UJI-AUDIT"); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_, _ = admin.Exec(ctx, `DELETE FROM audit_log WHERE tenant_id = $1`, f.tenant)
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, f.tenant)
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, f.tenant) })
 	return f
 }
 
@@ -182,10 +180,7 @@ func TestAuditIsAppendOnlyAndTenantIsolated(t *testing.T) {
 	if _, err := f.admin.Exec(ctx, `INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-AUDIT-2')`, other, "au-"+other.String()[:8]); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_, _ = f.admin.Exec(ctx, `DELETE FROM audit_log WHERE tenant_id = $1`, other)
-		_, _ = f.admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, other)
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, f.admin, other) })
 	f.record(t, f.tenant, uuid.New(), Entry{Action: ActionLogin, Entity: EntityUser})
 	f.record(t, other, uuid.New(), Entry{Action: ActionLogin, Entity: EntityUser})
 

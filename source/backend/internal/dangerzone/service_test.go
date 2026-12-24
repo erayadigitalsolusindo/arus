@@ -11,6 +11,7 @@ import (
 
 	"aciraba/internal/authz"
 	"aciraba/internal/platform/auth"
+	"aciraba/internal/platform/testdb"
 )
 
 func TestClearGuards(t *testing.T) {
@@ -47,12 +48,7 @@ func TestClearGuards(t *testing.T) {
 			t.Fatalf("%s: %v", s.sql, err)
 		}
 	}
-	defer func() {
-		for _, tbl := range []string{"audit_log", "payment_methods", "users", "roles"} {
-			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tenant)
-		}
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tenant)
-	}()
+	defer testdb.DropTenants(t, admin, tenant)
 
 	svc := NewService(app, nil)
 	owner := authz.Actor{TenantID: tenant, UserID: user, Name: "Owner", Perms: authz.Permissions{All: true}}

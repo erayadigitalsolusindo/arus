@@ -20,6 +20,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"aciraba/internal/authz"
+	"aciraba/internal/platform/testdb"
 )
 
 // fakeIAS meniru aturan API jurnal IAS: idempoten per ref, hanya draf yang bisa diubah/dihapus, periode tertutup ditolak.
@@ -168,16 +169,7 @@ func newEnv(t *testing.T) *env {
 	}
 	tenant, outlet, role, user := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	e.a = authz.Actor{TenantID: tenant, UserID: user, OutletID: outlet, Name: "Uji", Outlets: map[uuid.UUID]bool{outlet: true}}
-	t.Cleanup(func() {
-		for _, tbl := range []string{"stock_transfer_lines", "stock_transfers", "stock_count_lines", "stock_counts", "purchase_return_lines", "purchase_returns", "purchases", "suppliers", "sale_payments", "sale_lines", "sales", "payment_methods", "members", "items", "item_owners", "units", "audit_log", "users", "roles", "outlets"} {
-			if _, err := e.admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tenant); err != nil {
-				t.Errorf("bersihkan %s: %v", tbl, err)
-			}
-		}
-		if _, err := e.admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tenant); err != nil {
-			t.Errorf("bersihkan tenant: %v", err)
-		}
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, e.admin, tenant) })
 	e.exec(t, `INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-IAS')`, tenant, "ias-"+tenant.String()[:8])
 	e.exec(t, `INSERT INTO outlets (id, tenant_id, code, name) VALUES ($1, $2, 'main', 'Pusat')`, outlet, tenant)
 	e.exec(t, `INSERT INTO roles (id, tenant_id, name, permissions, is_system) VALUES ($1, $2, 'Owner', '{"*":true}', true)`, role, tenant)

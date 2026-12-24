@@ -13,6 +13,7 @@ import (
 
 	"aciraba/internal/authz"
 	"aciraba/internal/platform/storage"
+	"aciraba/internal/platform/testdb"
 )
 
 func TestValidate(t *testing.T) {
@@ -148,14 +149,7 @@ func newEnv(t *testing.T) *env {
 		actors[i] = authz.Actor{TenantID: tid, UserID: uid, OutletID: oid, Name: "Pemilik", Perms: authz.Permissions{All: true}, Outlets: outlets}
 	}
 	e.a, e.b = actors[0], actors[1]
-	t.Cleanup(func() {
-		for _, tid := range e.tenants {
-			for _, tbl := range []string{"audit_log", "stock_balances", "item_outlet_costs", "item_outlet_prices", "item_counters", "items", "units", "categories", "brands", "principals", "suppliers", "user_outlets", "users", "roles", "outlets"} {
-				_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tid)
-			}
-			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tid)
-		}
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, e.tenants[:]...) })
 	return e
 }
 

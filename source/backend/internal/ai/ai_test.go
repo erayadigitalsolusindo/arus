@@ -124,6 +124,7 @@ type itEnv struct {
 	actor  authz.Actor
 }
 
+// newIT = tenant bernota terbanyak di DB uji, HANYA untuk membaca. Test yang menulis memakai newTempIT.
 func newIT(t *testing.T) *itEnv {
 	t.Helper()
 	appURL, adminURL := os.Getenv("TEST_DATABASE_URL"), os.Getenv("TEST_ADMIN_DATABASE_URL")
@@ -168,6 +169,15 @@ func newIT(t *testing.T) *itEnv {
 	return &itEnv{svc: svc, pool: app, admin: admin, tenant: tenant, actor: authz.Actor{
 		TenantID: tenant, UserID: uuid.New(), OutletID: first, Name: "Penguji", Perms: authz.Permissions{All: true}, Outlets: outs,
 	}}
+}
+
+// newTempIT = itEnv di atas tenant SEMENTARA (newActEnv): untuk test yang menulis pengaturan, kebijakan, atau aturan.
+func newTempIT(t *testing.T) *itEnv {
+	t.Helper()
+	e := newActEnv(t)
+	a := e.cashier
+	a.Perms = authz.Permissions{All: true}
+	return &itEnv{svc: e.svc, pool: e.app, admin: e.admin, tenant: e.tenant, actor: a}
 }
 
 // Setiap tool dijalankan dengan parameter bawaan dan variasi group_by/filter: SQL harus valid terhadap skema nyata.

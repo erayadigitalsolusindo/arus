@@ -34,18 +34,47 @@ func TestConfigHiddenFromAppRoleButLoadable(t *testing.T) {
 	if _, err := s.pool.Exec(ctx, `SELECT 1 FROM backup_config`); err == nil {
 		t.Fatal("role aplikasi tidak boleh membaca backup_config langsung")
 	}
+	if _, err := s.ListRuns(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	var stored bool
+	if err := s.pool.QueryRow(ctx, `SELECT concat(secret_enc, refresh_enc, passphrase_enc) <> '' FROM backup_config_load()`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
 	l, err := s.load(ctx)
+	if stored { // DB ini sudah diisi rahasia server sungguhan: kunci uji tidak boleh membukanya, dan backup tidak boleh jalan
+		if err == nil {
+			t.Fatal("rahasia backup terbuka dengan kunci lain")
+		}
+		if _, err := s.Start(ctx, "manual"); err == nil {
+			t.Fatal("backup jalan walau rahasianya tidak terbuka")
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	if l.ready() {
 		t.Fatal("konfigurasi baru tidak boleh dianggap siap")
 	}
-	if _, err := s.ListRuns(ctx, 5); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := s.Start(ctx, "manual"); err != ErrNotReady {
 		t.Fatalf("Start tanpa Drive/passphrase harus ErrNotReady, dapat %v", err)
+	}
+}
+
+func TestReadyNeedsEverySecret(t *testing.T) {
+	full := loaded{clientID: "id", secret: "s", refresh: "r", pass: "p"}
+	if !full.ready() {
+		t.Fatal("konfigurasi lengkap harus siap")
+	}
+	for name, clear := range map[string]func(*loaded){
+		"client_id": func(l *loaded) { l.clientID = "" }, "secret": func(l *loaded) { l.secret = "" },
+		"refresh": func(l *loaded) { l.refresh = "" }, "passphrase": func(l *loaded) { l.pass = "" },
+	} {
+		l := full
+		if clear(&l); l.ready() {
+			t.Errorf("tanpa %s tidak boleh siap", name)
+		}
 	}
 }
 

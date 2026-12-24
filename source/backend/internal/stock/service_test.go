@@ -15,6 +15,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"aciraba/internal/platform/db"
+	"aciraba/internal/platform/testdb"
 )
 
 type env struct {
@@ -57,14 +58,7 @@ func newEnv(t *testing.T) *env {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() {
-		for _, tid := range []uuid.UUID{e.tenant, e.other} {
-			for _, tbl := range []string{"stock_movements", "stock_balances", "item_outlet_costs", "stock_transfer_lines", "stock_transfers", "stock_transfer_counters", "stock_conversions", "stock_conversion_counters", "stock_count_lines", "stock_counts", "stock_count_counters", "items", "units", "users", "roles", "outlets"} {
-				_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tid)
-			}
-			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tid)
-		}
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, e.tenant, e.other) })
 	return e
 }
 

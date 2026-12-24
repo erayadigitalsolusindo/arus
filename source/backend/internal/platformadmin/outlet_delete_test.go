@@ -15,9 +15,6 @@ func TestHapusOutletPermanen(t *testing.T) {
 	ctx := context.Background()
 	adminID, email, pw := e.newAdmin(t, "Penghapus")
 	a := Actor{ID: adminID, Name: "Penghapus"}
-	if _, err := e.admin.Exec(ctx, `INSERT INTO platform_admin_roles (admin_id, role_id) SELECT $1, id FROM platform_roles WHERE is_system`, adminID); err != nil {
-		t.Fatal(err)
-	}
 	f := e.newTenant(t)
 	t.Cleanup(func() { // cleanup newTenant hanya mengenal beberapa tabel
 		if _, err := e.admin.Exec(ctx, `SELECT tenant_purge_core($1::uuid)`, f.ID); err != nil {

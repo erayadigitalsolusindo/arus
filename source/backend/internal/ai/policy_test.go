@@ -3,7 +3,6 @@ package ai
 import (
 	"context"
 	"encoding/json"
-	"github.com/google/uuid"
 	"slices"
 	"strings"
 	"testing"
@@ -77,21 +76,22 @@ func TestDateRangeHonorsPolicyLimit(t *testing.T) {
 
 // Integrasi: kebijakan global + pengecualian tenant membatasi runTool dan menutup akses (DB nyata).
 func TestPolicyEnforcedAgainstRealDB(t *testing.T) {
-	it := newIT(t)
+	it := newTempIT(t)
 	ctx := context.Background()
-	var existing int
-	if err := it.admin.QueryRow(ctx, `SELECT count(*) FROM ai_policies WHERE tenant_id = $1`, it.tenant).Scan(&existing); err != nil {
+	// Satu nota agar pemeriksaan kolom HPP di bawah punya baris untuk diperiksa.
+	if _, err := it.admin.Exec(ctx, `INSERT INTO sales (tenant_id, outlet_id, doc_no, idempotency_key, request_hash, status, subtotal, discount,
+		tax_store_pct, tax_gov_pct, tax_store, tax_gov, other_cost, total, paid, change)
+		VALUES ($1, $2, 'UJI-1', 'uji-idem-0001', 'x', 'completed', 1000, 0, 0, 0, 0, 0, 0, 1000, 1000, 0)`, it.tenant, it.actor.OutletID); err != nil {
 		t.Fatal(err)
 	}
-	if existing > 0 {
-		t.Skip("tenant uji sudah punya pengecualian kebijakan; tidak ditimpa")
-	}
-	t.Cleanup(func() { _, _ = it.admin.Exec(ctx, `DELETE FROM ai_policies WHERE tenant_id = $1`, it.tenant) })
 	today, _, _ := it.svc.context(ctx, it.actor)
 
 	// Tanpa pengecualian: ikut global (bawaan terbuka).
 	if _, err := it.svc.runTool(ctx, it.actor, today, true, "stock_overview", json.RawMessage(`{}`)); err != nil {
 		t.Fatalf("global terbuka: %v", err)
+	}
+	if out, err := it.svc.runTool(ctx, it.actor, today, true, "sales_summary", json.RawMessage(`{"group_by":"day"}`)); err != nil || !strings.Contains(out, `"cogs"`) {
+		t.Fatalf("tanpa pengecualian kolom HPP harus ada: %s %v", out, err)
 	}
 	// Pengecualian: hanya domain sales, tanpa HPP, rentang 7 hari.
 	if _, err := it.admin.Exec(ctx, `INSERT INTO ai_policies (tenant_id, domains, allow_cost, max_range_days) VALUES ($1, ARRAY['sales'], false, 7)`, it.tenant); err != nil {
@@ -154,22 +154,8 @@ func TestRulesPromptSanitizesDelimiters(t *testing.T) {
 
 // Integrasi: dokumen global + dokumen tenant digabung (global dulu); dokumen tenant lain tidak terbaca (RLS).
 func TestRulesLoadedWithRLS(t *testing.T) {
-	it := newIT(t)
+	it, other := newTempIT(t), newTempIT(t).tenant
 	ctx := context.Background()
-	var n int
-	if err := it.admin.QueryRow(ctx, `SELECT count(*) FROM ai_rules WHERE tenant_id = $1`, it.tenant).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n > 0 {
-		t.Skip("tenant uji sudah punya aturan; tidak ditimpa")
-	}
-	var other uuid.UUID
-	if err := it.admin.QueryRow(ctx, `SELECT id FROM tenants WHERE id <> $1 LIMIT 1`, it.tenant).Scan(&other); err != nil {
-		t.Skip("butuh tenant kedua")
-	}
-	t.Cleanup(func() {
-		_, _ = it.admin.Exec(ctx, `DELETE FROM ai_rules WHERE tenant_id = ANY($1) AND body LIKE 'UJI-ATURAN%'`, []uuid.UUID{it.tenant, other})
-	})
 	if _, err := it.admin.Exec(ctx, `INSERT INTO ai_rules (tenant_id, version, body) VALUES ($1, 9001, 'UJI-ATURAN milik tenant uji'), ($2, 9001, 'UJI-ATURAN milik tenant LAIN')`, it.tenant, other); err != nil {
 		t.Fatal(err)
 	}

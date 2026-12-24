@@ -12,6 +12,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"aciraba/internal/authz"
+	"aciraba/internal/platform/testdb"
 )
 
 func i32(v int32) *int32 { return &v }
@@ -67,25 +68,19 @@ func TestLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer app.Close()
+	t.Cleanup(app.Close)
 	admin, err := pgxpool.New(ctx, adminURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(admin.Close)
 	tenant, other := uuid.New(), uuid.New()
 	for _, id := range []uuid.UUID{tenant, other} {
 		if _, err := admin.Exec(ctx, `INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-KUPON')`, id, "kp-"+id.String()[:8]); err != nil {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() {
-		for _, id := range []uuid.UUID{tenant, other} {
-			_, _ = admin.Exec(ctx, `DELETE FROM audit_log WHERE tenant_id = $1`, id)
-			_, _ = admin.Exec(ctx, `DELETE FROM vouchers WHERE tenant_id = $1`, id)
-			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, id)
-		}
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, tenant, other) })
 	svc := NewService(app)
 	a := authz.Actor{TenantID: tenant}
 	b := authz.Actor{TenantID: other}

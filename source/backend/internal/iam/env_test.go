@@ -12,6 +12,7 @@ import (
 
 	"aciraba/internal/authz"
 	pauth "aciraba/internal/platform/auth"
+	"aciraba/internal/platform/testdb"
 )
 
 const goodPassword = "sandi-aman-123"
@@ -76,10 +77,7 @@ func newEnv(t *testing.T) *env {
 		}
 	}
 	t.Cleanup(func() {
-		for _, tbl := range []string{"audit_log", "user_outlets", "users", "roles", "outlets", "tenant_subscriptions"} {
-			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, e.tenant)
-		}
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, e.tenant)
+		testdb.DropTenants(t, admin, e.tenant)
 		_, _ = admin.Exec(ctx, `DELETE FROM plans WHERE id = $1`, e.plan)
 	})
 	e.owner = e.actor(owner, authz.Permissions{All: true})

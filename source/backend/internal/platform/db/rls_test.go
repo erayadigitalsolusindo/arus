@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"aciraba/internal/platform/testdb"
 )
 
 // Integrasi: TEST_DATABASE_URL = role aplikasi (aciraba_app), TEST_ADMIN_DATABASE_URL = pemilik skema.
@@ -55,14 +57,7 @@ func newRLSEnv(t *testing.T) *rlsEnv {
 			}
 		}
 	}
-	t.Cleanup(func() {
-		for _, id := range []uuid.UUID{e.a, e.b} {
-			for _, tbl := range []string{"users", "outlets", "roles"} {
-				_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, id)
-			}
-			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, id)
-		}
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, e.a, e.b) })
 	return e
 }
 
