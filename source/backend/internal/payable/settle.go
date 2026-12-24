@@ -383,11 +383,16 @@ func (s *Service) Settle(ctx context.Context, a authz.Actor, key string, in Sett
 			return e
 		}
 		plan, used, e := s.plan(ctx, tx, a, n, true)
-		if e != nil {
+		var fe FieldErrors
+		if e != nil && !errors.As(e, &fe) {
 			return e
 		}
-		// Pengiriman ganda bersamaan: yang kedua menunggu kunci nota, jadi kunci idempotensinya baru terlihat sekarang.
+		// Pengiriman ganda bersamaan: yang kedua menunggu kunci nota, jadi kunci idempotensinya baru terlihat sekarang. Diperiksa
+		// sebelum galat isian: saldo yang sudah dilunasi kiriman pertama bukan alasan menolak kiriman kedua.
 		if e := check(); e != nil {
+			return e
+		}
+		if e != nil {
 			return e
 		}
 		total, _ := decimal.NewFromString(plan.Total)
