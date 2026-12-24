@@ -3,9 +3,9 @@
 
 | Atribut | Nilai |
 |---|---|
-| Versi dokumen | 0.4 (Draf) |
+| Versi dokumen | 0.5 (Draf) |
 | Status | Draf — menunggu review pemilik produk (bagian Kasir Mobile = **usulan**, belum disetujui) |
-| Tanggal | 10 Oktober 2026 |
+| Tanggal | 25 Desember 2026 |
 | Pemilik produk | Pemilik ACIRABA (Erayadigital) |
 | Penyusun | Tim pengembang (dibantu AI) |
 | Dokumen terkait | `AGENTS.md` (BAGAIMANA: keputusan teknis), `docs/ROADMAP.md` (roadmap), `.agent/SESSION.md` (status), `reference/template/` (acuan UI) |
@@ -14,6 +14,7 @@
 
 | Versi | Tanggal | Perubahan | Oleh |
 |---|---|---|---|
+| 0.5 | 2026-12-25 | R3 Restoran diselaraskan dengan keputusan pemilik produk: pilot F&B pertama = restoran; pelayan web + mobile (FR-RES-05 naik C → M); reservasi dengan DP tetap wajib; biaya layanan kena pajak atau tidak diatur per outlet (§7.4); split bill bernama bebas dibagi sesuai porsi belanja. Ditambah FR-RES-06..15 dan Q18–Q21; FR-MD-05 naik S → M untuk R3. | Tim |
 | 0.4 | 2026-10-10 | Status diselaraskan dengan kode di `main` (PR #21): cetak struk + print-agent, shift kasir, retur penjualan + batal retur, retur pembelian, deposit member, kredit pemasok, saldo awal piutang selesai. FR-AR-02 disesuaikan dengan keputusan 2026-10-09 (retur selalu ke lokasi Retur). Q10 terjawab (toko pilot Kotak Cantik Magelang). Posisi saat ini dan jalur kritis (§6, §6.3) diperbarui. | Tim |
 | 0.3 | 2026-10-09 | (1) PRD diselaraskan dengan keputusan produk 8–9 Okt yang sebelumnya hanya tercatat di `AGENTS.md`: urutan hitung nota tanpa pembulatan, format nomor nota, harga per cabang, barcode boleh kembar, kredit hanya untuk member + limit, edit nota = revisi, biaya metode bayar (MDR), kupon, level member, HPP per cabang, opname, mutasi dua tahap, pelunasan kolektif. (2) FR-POS-13 **diubah**: nota yang piutangnya sudah dibayar tidak dapat diedit. (3) Kolom **Status** pada setiap tabel FR. (4) Tambahan **§7.11 Kasir Mobile (MOB)**, NFR mobile, metrik, risiko, pertanyaan Q11–Q17, dan analisis opsi platform (§15.4). (5) Q4, Q5, Q8 ditandai terjawab; Q3 dan Q6 sebagian. | Tim |
 | 0.2 | 2026-10-07 | Pendekatan **data baru**: tidak ada migrasi data legacy. Golden test diganti *spec test*; ETL/cutover diganti onboarding; ditambah FR-ONB; Q4/Q6 diganti | Tim |
@@ -140,7 +141,8 @@ ARUS adalah **aplikasi baru dengan data baru**. Data transaksi legacy **tidak di
 | **Pemilik toko kecil** [USULAN] | Usaha 1 outlet, 1–2 orang, tanpa PC | Jualan dan lihat penjualan hari ini dari satu HP | Android (+ web untuk master) |
 | **Staf Gudang / Pembelian** | Penerimaan & mutasi barang | Pembelian, retur ke supplier, mutasi antar outlet/lokasi, opname | Web |
 | **Akuntan / Keuangan** | Pencatatan keuangan | Piutang, hutang, laporan penjualan/pembelian | Web |
-| **Dapur (Resto)** | Staf dapur restoran | Antrean pesanan realtime (KDS), ubah status pesanan | Web (tablet) |
+| **Pelayan (Resto)** | Staf yang melayani meja | Pilih meja, ambil dan tambah pesanan, tahu saat pesanan siap; tanpa pembayaran | Web (HP/tablet) + Android |
+| **Dapur / Bar (Resto)** | Staf dapur dan bar restoran | Antrean pesanan realtime (KDS) per stasiun, ubah status pesanan, tandai menu habis | Web (tablet) |
 | **Platform Admin** | Tim Erayadigital (operator ARUS) | Kelola tenant, masuk-sebagai untuk bantuan (dengan kesepakatan tertulis), audit, 2FA wajib | Web (panel terpisah) |
 | **Pelanggan/Member** | Pembeli (tidak login) | Poin, level, piutang tercatat dengan benar | — |
 
@@ -154,7 +156,7 @@ ARUS adalah **aplikasi baru dengan data baru**. Data transaksi legacy **tidak di
 | **R1 (MVP)** | Toko Bisa Jualan | Master data, onboarding (import barang, saldo awal stok/piutang), stok ledger, kasir web, retur jual, piutang, **cetak struk**, laporan penjualan & stok dasar | Lulus spec test penjualan; toko pilot beroperasi harian di ARUS |
 | **R2** | Operasional Lengkap | Pembelian, retur beli, hutang (+ saldo awal hutang), opname, mutasi, pecah satuan, laporan lengkap | Toko pilot memakai ARUS untuk seluruh operasional harian |
 | **RM** [USULAN] | Kasir Mobile | Aplikasi Android untuk berjualan (§7.11) dalam tahap M1–M4 | Lihat §6.2 |
-| **R3** | Restoran | Meja, pesanan, dine-in/takeaway, KDS realtime | **[KONFIRMASI Q1]** jumlah klien resto aktif |
+| **R3** | Restoran | Pesanan terbuka per meja, varian, KDS realtime, biaya layanan, split bill, mode pelayan web + mobile, reservasi dengan DP (§7.8). Resep dan bahan baku menyusul setelah MVP; lalu kedai kopi | Spec test hitungan F&B lulus; restoran pilot beroperasi harian di ARUS (**[KONFIRMASI Q20]** restoran mana) |
 | **R4** | Keuangan & Ekstensi | Acipay/PPOB, payment gateway, notifikasi WhatsApp | **[KONFIRMASI Q1]** modul mana yang masih dipakai |
 | **R5** | Peluncuran Luas | Onboarding toko lain bertahap; legacy toko yang sudah pindah menjadi baca-saja | Semua toko aktif beroperasi di ARUS |
 
@@ -185,7 +187,8 @@ Pemetaan ke roadmap teknis ada di `docs/ROADMAP.md`.
 | **Kasir Mobile Android (online)** | | | | M | | |
 | **Cetak Bluetooth / printer bawaan** | | | | M | | |
 | **Kasir offline** | | **[KONFIRMASI Q2]** | | **[KONFIRMASI Q13]** | | |
-| Restoran & KDS | | | | | M | |
+| Restoran & KDS (MVP §7.8) | | | | | M | |
+| Resep & bahan baku | | | | | S | |
 | Acipay / PPOB | | | | | | C |
 | Payment gateway (Duitku/Tripay/Midtrans) | | | | | | C |
 
@@ -256,7 +259,7 @@ Tidak menghalangi go-live, boleh menyusul: pembatalan pembayaran piutang/hutang 
 | FR-MD-03a | **Satuan tambahan** (kemasan jual, mis. Dus = 12 Pcs): faktor ke satuan dasar, barcode sendiri, harga sendiri opsional (kosong = faktor × harga dasar; satuan berharga manual tidak memakai grosir). Stok tetap satu, dalam satuan dasar. Maks 5 per barang. Bila kemasan perlu stok terpisah, dibuat barang baru + pecah satuan (FR-INV-09). | M | ✅ |
 | FR-MD-04 | Diskon per barang dengan periode berlaku. | S | ○ |
 | FR-MD-04a | **Kupon belanja**: kode unik per tenant, persen (dengan batas maksimum) atau nominal, minimal belanja, masa berlaku, kuota pemakaian. Satu nota boleh memakai maks 5 kupon, boleh digabung dengan tukar poin. | S | ✅ |
-| FR-MD-05 | Varian barang dan tambahan per item (mis. topping resto). | S (R3) | ○ |
+| FR-MD-05 | Varian barang dan tambahan per item (mis. ukuran, level pedas/gula, topping): kelompok pilihan wajib atau opsional dengan batas jumlah; selisih harga dihitung server. | M (R3) | ○ |
 | FR-MD-06 | Master satuan, kategori, brand, principal, supplier, **salesman** (label, bukan akun; komisi disimpan, belum dihitung). | M | ✅ |
 | FR-MD-06a | **Metode pembayaran** per tenant: nama bebas (mis. "QRIS BCA") + jenis dasar (tunai/transfer/debit/kartu kredit/e-wallet) + **biaya (MDR)** persen dan/atau nominal + penanggung biaya (**toko** atau **pelanggan**). **Aturan transaksi kecil (BI, opsional):** bila jumlah dibayar ≤ batas, biaya = MDR flat (menggantikan persen + nominal); di atas batas tarif biasa; pelunasan piutang diukur per alokasi. Tunai bawaan tidak bisa diarsipkan dan tidak berbiaya. Nota menyimpan snapshot nama, jenis, dan tarif efektif. | M | ✅ |
 | FR-MD-07 | Member: kode, biodata, telepon (dinormalisasi `+62`), batas kredit, jatuh tempo (hari), masa berlaku, foto sampul, poin. **Level member** dihitung dari poin seumur hidup (tidak disimpan). Setiap level punya aturan "belanja per poin" dan nilai tukar poin. | M | ✅ |
@@ -329,6 +332,12 @@ Berlaku untuk **kasir web dan Kasir Mobile**.
 10. Kembalian = Σ pembayaran − total, hanya dari tunai. Pada nota kredit, sisa setelah DP = piutang.
 11. Poin diperoleh = `floor(hasil langkah 6 ÷ belanja-per-poin)`. Pajak dan biaya lain tidak menghasilkan poin.
 
+**Biaya layanan (hanya outlet mode F&B; R3).** Persen per outlet, bukan bagian dari biaya lain-lain. Pengaturan "kena pajak" **per outlet** (keputusan 2026-12-25) menentukan dasar langkah 7:
+- **Kena pajak:** pajak = tarif × (hasil langkah 6 + biaya layanan).
+- **Tidak kena pajak:** pajak = tarif × hasil langkah 6 (sama dengan ritel).
+
+Di kedua cara, biaya layanan ditambahkan ke TOTAL NOTA dan tidak menghasilkan poin. Biaya layanan dihitung dari hasil langkah 6, yaitu setelah diskon, kupon, dan poin (keputusan 2026-12-25). Contoh belanja Rp100.000, layanan 5%, pajak 10%: kena pajak = 100.000 + 5.000 + 10.500 = **Rp115.500**; tidak kena pajak = 100.000 + 5.000 + 10.000 = **Rp115.000**. Nota ritel tidak berubah.
+
 Nota yang setelah potongan/kupon/tukar poin jatuh di bawah HPP ditolak (kecuali barang "boleh di bawah HPP").
 
 **Kriteria penerimaan:**
@@ -396,13 +405,43 @@ Pengganti migrasi data. Dipakai untuk toko baru maupun toko pindahan dari legacy
 
 ### 7.8 Restoran & KDS (RES) — R3
 
+Mode F&B dinyalakan **per outlet**; kasir ritel tidak berubah. Pilot pertama = **restoran** dengan pola makan dulu bayar nanti; kedai kopi (bayar dulu, nomor antrean) menyusul (keputusan 2026-12-25). Tahapan: `docs/ROADMAP.md` Fase 11.
+
+**Aturan Mode Restoran** (disetujui 2026-12-25):
+- Diatur di pengaturan outlet oleh pengguna berizin ubah outlet dan tercatat di audit. Bawaan **mati** untuk semua outlet, lama maupun baru.
+- Mati = kasir ritel seperti sebelumnya. Aktif = fitur restoran muncul sebagai tambahan; penjualan barang biasa tetap bisa.
+- Saat aktif dipilih satu pola layanan: **makan dulu, bayar nanti** atau **bayar dulu**.
+- Satu usaha boleh punya outlet ritel dan restoran; stok, pembelian, member, shift, pembayaran, dan laporan dipakai bersama.
+- Mematikan mode hanya menyembunyikan fitur; data dan pola layanan terakhir tetap tersimpan. Mode tidak dapat dimatikan selama ada meja belum lunas atau DP belum selesai (berlaku mulai ROADMAP 11.4 dan 11.11).
+
 | ID | Kebutuhan | Prioritas | Status |
 |---|---|---|---|
-| FR-RES-01 | Denah dan status meja (kosong/terisi/dipesan). | M | ○ |
-| FR-RES-02 | Pesanan dine-in/takeaway, gabung/pindah meja, reservasi dengan DP. | M | ○ |
-| FR-RES-03 | KDS: antrean pesanan realtime per outlet; dapur mengubah status (diproses/siap/tersaji). | M | ○ |
+| FR-RES-01 | Meja per area dan statusnya (kosong/terisi/dipesan). MVP berupa daftar; denah visual menyusul (C) **[USULAN]**. | M | ○ |
+| FR-RES-02 | Pesanan dine-in/takeaway, gabung/pindah meja, reservasi dengan DP. Reservasi memakai nama bebas + telepon, jam, dan jumlah tamu; DP masuk hitungan shift dan memotong tagihan. DP saat tamu batal atau tidak datang **diatur per outlet**: dikembalikan atau hangus; DP hangus dicatat sebagai pendapatan lain, bukan penjualan. Kelebihan DP dari tagihan dikembalikan ke tamu (keputusan 2026-12-25). | M | ○ |
+| FR-RES-03 | KDS: antrean pesanan realtime per outlet, dipisah per stasiun (dapur/bar); dapur mengubah status (baru/diproses/siap/tersaji). | M | ○ |
 | FR-RES-04 | Notifikasi realtime ke kasir/pelayan saat status berubah. | M | ○ |
-| FR-RES-05 | Pelayan mengambil pesanan dari meja memakai Kasir Mobile (mode pesanan, tanpa pembayaran). | C | ○ |
+| FR-RES-05 | **Mode pelayan** di web (HP/tablet) **dan** ARUS Mobile: pilih meja, ambil/tambah pesanan, kirim ke dapur, tanpa pembayaran (keputusan 2026-12-25). | M | ○ |
+| FR-RES-06 | **Pesanan terbuka** disimpan di server: item dapat ditambah bertahap dengan catatan per item, dari perangkat mana pun di outlet itu. Saat dibayar menjadi nota lewat aturan kasir yang sama (§7.4). Berbeda dari nota pending (FR-POS-09) yang lokal perangkat. | M | ○ |
+| FR-RES-07 | **Menu habis** ditandai/dibuka cepat per outlet; menu habis tidak dapat dipesan. | M | ○ |
+| FR-RES-08 | **Batal item** yang sudah masuk dapur wajib alasan + PIN penyetuju dan tercatat di audit. | M | ○ |
+| FR-RES-09 | **Biaya layanan (%)** per outlet dengan pengaturan kena pajak atau tidak (§7.4), dan cetak **tagihan sementara** yang jelas bertanda belum dibayar. | M | ○ |
+| FR-RES-10 | **Split bill dengan nama bebas** (bukan member): per item, termasuk item dimakan bersama, dan bagi rata. Pajak, biaya layanan, dan diskon nota dibagi **sesuai porsi belanja**; bagian tiap orang dibulatkan ke rupiah penuh dan sisa pembulatan masuk ke pembayar terakhir (keputusan 2026-12-25). Tagihan yang sudah dibayar tidak dihitung ulang saat meja menambah pesanan. Meja menampilkan sudah dibayar dan sisa, dan selesai hanya saat sisa nol. Item terbayar terkunci. **Gabung dan pisah tagihan** (keputusan 2026-12-25): tiap item dapat diberi nama; selama belum dibayar, beberapa nama dapat digabung menjadi satu tagihan dan tagihan gabungan dapat dipisah lagi per nama, berulang kali. Satu tagihan yang dibayar = satu nota; struknya mengelompokkan item per nama. Satu nota boleh dibayar beberapa orang, termasuk dengan metode yang sama (pengecualian FR-POS-06). Setelah nota lunas, pemisahan hanya berupa **cetak struk per nama**: nota, stok, dan shift tidak berubah, dan struk memuat nomor nota asal (keputusan 2026-12-25). | M | ○ |
+| FR-RES-11 | Split bill nominal bebas. | C | ○ |
+| FR-RES-12 | **Bahan baku**: barang yang tidak tampil di kasir, dibeli dalam satuan beli (kg/karung/dus) yang dikonversi ke satuan dasar (gram/ml), dengan HPP yang cukup teliti untuk bahan murah. | S | ○ |
+| FR-RES-13 | **Resep** opsional per menu, varian, dan tambahan; menampilkan modal dan laba kotor. Bahan berkurang otomatis lewat movement; bahan yang telanjur dimasak lalu batal dicatat sebagai terbuang. Waktu potong dan perilaku stok kurang: **[KONFIRMASI Q21]**. | S | ○ |
+| FR-RES-14 | Laporan F&B: menu terlaris, laba per menu, pemakaian bahan, selisih opname, bahan terbuang. | S | ○ |
+| FR-RES-15 | Lanjutan: printer dapur/bar, bahan setengah jadi (produksi), pesan sendiri lewat QR meja. | C | ○ |
+
+**Kriteria penerimaan:**
+- *Given* tagihan Meja 5 Rp210.000 (tanpa pajak dan biaya layanan) dibagi per item ke Budi Rp51.000, Sari Rp103.000, Andi Rp56.000, *when* Budi dan Sari membayar, *then* meja tetap terisi dengan "dibayar Rp154.000, sisa Rp56.000", dan baru selesai setelah Andi membayar.
+- *Given* A, B, dan C digabung menjadi satu tagihan lalu dipisah lagi sebelum dibayar, *when* tagihan ditampilkan, *then* item tiap nama sama seperti sebelum digabung dan total ketiganya tidak berubah.
+- *Given* nota gabungan A, B, dan C yang sudah lunas, *when* struk per nama dicetak, *then* jumlah ketiga struk sama persis dengan total nota dan tidak ada nota, pembayaran, atau movement baru.
+- *Given* satu nota dibagi rata ke dua orang yang sama-sama membayar tunai, *when* nota disimpan, *then* kedua pembayaran tercatat dengan nama masing-masing dan jumlah tunai di shift = total keduanya setelah kembalian.
+- *Given* tagihan yang dibagi ke beberapa orang, *when* semua bagian dijumlahkan, *then* hasilnya sama persis dengan total tagihan.
+- *Given* dua perangkat menambah item ke pesanan yang sama bersamaan, *when* keduanya menyimpan, *then* kedua item tercatat dan tidak ada yang tertimpa.
+- *Given* pembayaran split atau DP reservasi dikirim ulang dengan kunci idempotensi yang sama, *when* server memprosesnya, *then* uang hanya tercatat satu kali di shift.
+- *Given* setiap contoh di `source/tests/spec/restaurant_bill.yaml` (disetujui 2026-12-25), *when* dihitung oleh ARUS, *then* hasilnya sama persis.
+- *Given* outlet ritel tanpa mode F&B, *when* nota dihitung, *then* hasilnya sama dengan sebelum modul ini ada.
 
 ### 7.9 Akuntansi (ACC) — DIHAPUS dari ARUS (2026-12-14)
 
@@ -672,7 +711,7 @@ Rancangan kolom: `docs/ARCHITECTURE.md` (§4) dan migration di `source/backend/d
 
 | # | Pertanyaan | Memengaruhi | Status |
 |---|---|---|---|
-| Q1 | Modul legacy mana yang masih aktif dipakai klien (resto, SIAK, Acipay, payment gateway)? | Scope R3–R4 | Terbuka |
+| Q1 | Modul legacy mana yang masih aktif dipakai klien (resto, SIAK, Acipay, payment gateway)? | Scope R3–R4 | Sebagian: restoran digarap sebagai R3 (2026-12-25); SIAK dihapus (2026-12-14); Acipay dan payment gateway terbuka |
 | Q2 | Apakah kasir **web** wajib bisa berjalan offline? | Arsitektur frontend R1 | Terbuka |
 | Q3 | Hosting: VPS terpusat, on-premise per toko, atau keduanya? | Deployment, lisensi | Sebagian: VPS terpusat sudah berjalan; on-premise belum diputuskan |
 | Q4 | Format nomor nota default | FR-POS-10 | **Dijawab 2026-10-08:** `{KODE-OUTLET}-{YYMMDD}-{NNNN}` |
@@ -689,6 +728,10 @@ Rancangan kolom: `docs/ARCHITECTURE.md` (§4) dan migration di `source/backend/d
 | Q15 | Berapa klien/calon klien yang meminta kasir mobile, dan apakah ada yang bersedia menjadi pilot? Apakah ini fitur berbayar terpisah? | Prioritas RM, harga paket | Terbuka |
 | Q16 | Apakah iOS dibutuhkan? | Tahap M4 | Terbuka |
 | Q17 | Distribusi aplikasi: Google Play publik, Play tertutup per tenant, atau APK langsung? Atas nama siapa akun developer? | NFR-OPS-05 | Terbuka |
+| Q18 | DP reservasi saat batal atau tamu tidak datang | FR-RES-02 | **Dijawab 2026-12-25:** diatur per outlet (dikembalikan atau hangus) |
+| Q19 | Split bill: penyimpanan, dan pemisahan nota yang sudah lunas | FR-RES-10 | **Dijawab 2026-12-25:** satu tagihan yang dibayar = satu nota; gabung/pisah bebas sebelum bayar; setelah lunas cukup cetak struk per nama tanpa mengubah nota |
+| Q20 | Restoran pilot: siapa, berapa meja, dan bagaimana pembagian dapur/bar? | R3, FR-RES-01/03 | Terbuka |
+| Q21 | Resep: bahan dipotong saat nota dibayar (usulan) atau saat masuk dapur? Bila stok bahan kurang, tetap boleh dijual dengan peringatan (usulan) atau ditolak? | FR-RES-13 | Terbuka |
 
 ---
 
@@ -712,7 +755,10 @@ Rancangan kolom: `docs/ARCHITECTURE.md` (§4) dan migration di `source/backend/d
 | Onboarding | Proses menyiapkan toko di ARUS: setup, import barang, saldo awal |
 | Idempotency key | Kunci unik per permintaan agar pengiriman ulang tidak membuat data ganda |
 | RLS | Row Level Security: pembatasan baris data di level database |
-| KDS | Kitchen Display System |
+| KDS | Kitchen Display System: layar antrean pesanan di dapur/bar |
+| Pesanan terbuka | Pesanan F&B di server yang masih bisa ditambah dan belum lunas; menjadi nota saat dibayar |
+| Split bill | Membagi satu pesanan ke beberapa pembayar bernama bebas |
+| Biaya layanan | Service charge: persen dari belanja, diatur per outlet |
 | Tanggal mulai operasional | Tanggal toko mulai bertransaksi di ARUS; saldo awal dikunci sejak tanggal ini |
 | Kasir Mobile | Aplikasi Android untuk berjualan memakai server ARUS yang sama |
 | ESC/POS | Bahasa perintah standar printer struk thermal |

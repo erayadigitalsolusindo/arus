@@ -2,6 +2,9 @@
 import { api } from '#lib/api/client.ts';
 import type { ReceiptStyle } from '#lib/pos/receiptStyle.ts';
 
+/** Pola layanan Mode Restoran: makan dulu bayar nanti, atau bayar dulu. */
+export type FnbService = 'pay_later' | 'pay_first';
+
 export type Outlet = {
   id: string;
   code: string;
@@ -20,6 +23,9 @@ export type Outlet = {
   /** Lokasi GPS; null = belum diisi. */
   latitude: number | null;
   longitude: number | null;
+  /** Mode Restoran (F&B); `fnb_service` hanya berlaku saat aktif. */
+  fnb_enabled: boolean;
+  fnb_service: FnbService;
 };
 
 export type OutletInput = {
@@ -35,6 +41,9 @@ export type OutletInput = {
   receipt_footer: string;
   latitude: number | null;
   longitude: number | null;
+  /** Tidak dikirim = tidak diubah. */
+  fnb_enabled?: boolean;
+  fnb_service?: FnbService;
 };
 
 /** Desain struk outlet: gaya + logo 1-bit ("LEBARxTINGGI:base64", kosong = tanpa logo). */

@@ -60,11 +60,15 @@ type request struct {
 	// Lokasi GPS (opsional; keduanya diisi atau keduanya null).
 	Latitude  *float64 `json:"latitude"`
 	Longitude *float64 `json:"longitude"`
+	// Mode Restoran (opsional; tidak dikirim = tidak diubah).
+	FnbEnabled *bool  `json:"fnb_enabled"`
+	FnbService string `json:"fnb_service"`
 }
 
 func (r request) input(creating bool) (Input, bool) {
 	in := Input{Code: r.Code, Name: r.Name, Timezone: r.Timezone, TaxStorePct: r.TaxStorePct.String(), TaxGovPct: r.TaxGovPct.String(), Active: true,
-		Address: r.Address, Phone: r.Phone, ReceiptHeader: r.ReceiptHeader, ReceiptFooter: r.ReceiptFooter, Latitude: r.Latitude, Longitude: r.Longitude}
+		Address: r.Address, Phone: r.Phone, ReceiptHeader: r.ReceiptHeader, ReceiptFooter: r.ReceiptFooter, Latitude: r.Latitude, Longitude: r.Longitude,
+		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService}
 	if !creating {
 		if r.Active == nil {
 			return in, false

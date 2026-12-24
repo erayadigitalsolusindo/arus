@@ -57,7 +57,7 @@ Aturan: kerjakan berurutan; jangan lompat fase tanpa persetujuan pengguna. Setia
 - [x] 7.2 Laporan persedian barang (`GET /reports/stock/valuation`, keyset per nama, saldo `stock_balances` (tanpa filter tanggal) atau `balance_after` movement terakhir per bucket (dengan `to`), total seluruh hasil filter di luar paginasi, indeks `00078`) + halaman `/reports/stock/valuation`; izin modul baru `stock_reports.view` — selesai 2026-10-15
 - [ ] 7.3 Sisa Fase 7: mutasi stok (sesuai PRD §6.3); laporan pembelian dan **laporan hutang/piutang** (beredar+aging, pembayaran, saldo per pihak, buku bantu, saldo di pemasok; `/reports/{payables,receivables}/*`, `/reports/supplier-credits`) sudah selesai 2026-10-15; ringkasan harian `sales_daily_summary` (migration `00077`) belum diaktifkan — hook tulis dibebas-pintaskan sampai volume data membutuhkan (keputusan 2026-10-15)
 
-**Fase 8 — Modul opsional (sesuai scope 1.1)**: Resto/KDS (`table-floor-map.html`, `kds-queue.html`, Redis Pub/Sub), Acipay, payment gateway
+**Fase 8 — Modul opsional (sesuai scope 1.1)**: Resto/KDS → **Fase 11**, Acipay, payment gateway
 
 **Fase 8a — Akuntansi SIAK: DIHAPUS 2026-12-14** (akuntansi dibangun sebagai modul mandiri terpisah; ARUS tidak lagi memiliki jurnal/COA).
 - [x] 8a.1 Jurnal ringkasan harian ke IAS (`/ias`, izin `ias`): draf per outlet/hari/sumber, pembaruan draf, jurnal selisih setelah diposting (2026-12-16).
@@ -87,3 +87,47 @@ Aturan: kerjakan berurutan; jangan lompat fase tanpa persetujuan pengguna. Setia
 - [ ] 9.2 Checklist & panduan go-live toko pilot (opname malam H-1, ekspor laporan legacy untuk histori, pelatihan, rencana mundur)
 - [ ] 9.3 Toko pilot go-live; perbaikan minggu pertama; lalu onboarding toko lain bertahap
 
+**Fase 11 — F&B: restoran & kedai kopi [PRD §7.8, FR-RES-*, FR-MD-05]** (arah dari pengguna 2026-12-25; rincian masih **[USULAN]** sampai 11.0 disetujui, kecuali bagian "Keputusan pengguna")
+
+Sasaran: satu alur utuh **pesan → dapur/bar → bayar**. Dua pola layanan: **makan dulu bayar nanti** (resto: meja, pesanan terbuka, split bill) dan **bayar dulu** (kedai kopi: nomor antrean, varian, layar bar). Acuan visual: `restaurant-pos.html`, `table-floor-map.html`, `kds-queue.html`, `order-board.html`, `menu-builder.html`.
+
+*11A — Persiapan*
+- [ ] 11.0 Validasi & keputusan: nama restoran pilot (jumlah meja, pembagian dapur/bar); persetujuan "Perlu diputuskan" di bawah (PRD Q20, Q21). PRD §7.8/§7.4 sudah diselaraskan (v0.5, 2026-12-25)
+- [x] 11.1 Spec test hitungan F&B: `source/tests/spec/restaurant_bill.yaml` (R01–R10) — **disetujui pengguna 2026-12-25**. Belum tercakup: kupon, poin, biaya metode bayar, dan diskon setelah sebagian orang membayar; lengkapi sebelum 11.9
+
+*11B — MVP: pesan → dapur → bayar*
+- [x] 11.2 Mode F&B per outlet (mati secara bawaan; kasir ritel tidak berubah) dengan pilihan pola layanan (2026-12-25; aturan di PRD §7.8)
+- [ ] 11.3 Varian & tambahan menu: ukuran, level gula/es/pedas, topping; wajib/opsional, batas pilihan, selisih harga dihitung server (FR-MD-05)
+- [ ] 11.4 Pesanan terbuka di server: makan di tempat/bawa pulang, tambah item bertahap, catatan item, nomor antrean, idempoten (nota pending sekarang hanya tersimpan di browser). Saat dibayar menjadi nota lewat service penjualan yang ada (FR-RES-02, FR-RES-06). **Terapkan juga:** Mode Restoran tidak bisa dimatikan selama ada pesanan/meja belum lunas (periksa di `outlet.Service.Update`)
+- [ ] 11.5 Meja: daftar per area, status kosong/terisi/dipesan, pindah dan gabung meja; tanpa denah geser-geser (FR-RES-01, FR-RES-02)
+- [ ] 11.6 Layar dapur/bar realtime (KDS): baru → diproses → siap → tersaji, dipisah per stasiun, notifikasi ke kasir/pelayan (FR-RES-03, FR-RES-04)
+- [ ] 11.7 Menu habis sekali ketuk; batal item yang sudah masuk dapur wajib alasan + PIN dan tercatat di audit (FR-RES-07, FR-RES-08)
+- [ ] 11.8 Biaya layanan (%) per outlet, dengan pengaturan per outlet apakah ikut dikenai pajak, dan cetak tagihan sementara (FR-RES-09)
+- [ ] 11.9 Split bill dengan **nama bebas (bukan member)**: per item (termasuk item dimakan bersama) dan bagi rata; **gabung beberapa nama jadi satu nota dan pisah lagi** selama belum dibayar; nota lunas cukup dicetak struk per nama; satu nota boleh beberapa pembayar dengan metode yang sama (server sudah menerima, maks 10 pembayaran; layar bayar web belum, dan nama pembayar belum tersimpan); meja menampilkan sudah dibayar/sisa dan baru selesai saat sisa nol; item terbayar terkunci; pembayaran sebagian langsung masuk hitungan shift (FR-RES-10)
+- [ ] 11.10 Mode pelayan **web (HP/tablet) dan ARUS Mobile**: pilih meja, ambil/tambah pesanan, kirim ke dapur, tanpa pembayaran; memakai API pesanan yang sama, aturan hanya di server (FR-RES-05)
+- [ ] 11.11 Reservasi meja dengan DP: nama bebas + telepon, jam, jumlah tamu; status meja "dipesan"; DP masuk hitungan shift dan memotong tagihan (FR-RES-02). **Terapkan juga:** Mode Restoran tidak bisa dimatikan selama ada DP belum selesai
+
+*11C — Resep & bahan baku* (setelah MVP restoran; didahulukan saat menggarap kedai kopi)
+- [ ] 11.12 Bahan baku: penanda barang yang tidak tampil di kasir; satuan beli (kg/karung/dus) dikonversi ke satuan dasar (gram/ml), karena pembelian kini hanya satuan dasar; ketelitian HPP bahan murah per gram/ml (kini 2 desimal)
+- [ ] 11.13 Resep per menu, varian, dan tambahan (mis. kopi 18 gram, less sugar = gula 10 gram); opsional per menu; tampil modal dan laba kotor
+- [ ] 11.14 Spec test pemotongan bahan disetujui pengguna, lalu pemotongan bahan otomatis lewat `stock_movements` dalam transaksi nota yang sama; resep dan HPP di-snapshot di nota; batal nota mengembalikan bahan, yang telanjur dimasak dicatat sebagai bahan terbuang
+- [ ] 11.15 Laporan F&B: menu terlaris, laba per menu, pemakaian bahan, selisih opname, bahan terbuang
+
+*11D — Lanjutan*
+- [ ] 11.16 Split bill nominal bebas
+- [ ] 11.17 Printer dapur/bar (print-agent kini satu printer dan hanya melayani PC yang sama)
+- [ ] 11.18 Bahan setengah jadi (sirup, sambal, cold brew): pencatatan produksi
+- [ ] 11.19 Pesan sendiri lewat QR meja
+- [ ] 11.20 Denah meja visual
+
+**Keputusan pengguna (2026-12-25):**
+- Pilot pertama = **restoran** (makan dulu, bayar nanti); kedai kopi menyusul.
+- Biaya layanan kena pajak atau tidak **diatur per outlet**. Bila kena pajak, biaya layanan masuk dasar pajak; ini tambahan terhadap urutan nota PRD §7.4, yang menambah biaya lain setelah pajak. Aturan pajak daerah tetap perlu dicek.
+- Pelayan memakai **web dan ARUS Mobile**, keduanya masuk MVP.
+- Reservasi dengan DP **masuk MVP**. DP saat tamu batal atau tidak datang **diatur per outlet**: dikembalikan atau hangus.
+- Split bill: pajak, biaya layanan, dan diskon nota dibagi **sesuai porsi belanja**; bagian dibulatkan ke rupiah penuh, sisa pembulatan ke pembayar terakhir.
+- Biaya layanan dihitung setelah diskon. Tagihan yang sudah dibayar tidak dihitung ulang saat meja menambah pesanan. Kelebihan DP dikembalikan; DP hangus = pendapatan lain, bukan penjualan.
+- Tagihan per nama dapat digabung dan dipisah selama belum dibayar; satu tagihan yang dibayar = satu nota. Setelah lunas, pemisahan cukup lewat **cetak struk per nama** tanpa mengubah nota. Nota kredit tetap wajib member.
+
+**Perlu diputuskan (11.0):**
+- Untuk 11C: bahan dipotong saat nota dibayar (usulan) atau saat pesanan masuk dapur; stok bahan kurang tetap boleh dijual dengan peringatan (usulan) atau ditolak?

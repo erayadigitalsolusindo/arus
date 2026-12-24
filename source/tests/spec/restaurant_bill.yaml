@@ -1,0 +1,143 @@
+# Spec test: hitungan nota restoran (PRD §7.4 dan §7.8, ROADMAP 11.1)
+# STATUS: DISETUJUI pemilik produk 2026-12-25. Angka hanya boleh diubah dengan persetujuannya.
+#
+# Urutan: subtotal − diskon = dasar → layanan = dasar × layanan% → pajak = (dasar + layanan bila kena pajak) × pajak% → total.
+# Pembagian tagihan: diskon, layanan, dan pajak dibagi sesuai porsi subtotal, tiap komponen dibulatkan ke rupiah penuh
+# (0,5 ke atas); sisa pembulatan tiap komponen masuk ke bagian TERAKHIR.
+# Uang ditulis sebagai string rupiah.
+#
+# Aturan yang ikut disahkan:
+#   U1 Layanan dihitung setelah diskon (R04).
+#   U2 Bagian split bill dibulatkan ke rupiah penuh, bukan sen (R05, R06).
+#   U3 Tagihan yang sudah dibayar tidak dihitung ulang saat meja menambah pesanan (R08).
+#   U4 Kelebihan DP dari tagihan dikembalikan ke tamu (R09b).
+#   U5 DP hangus = pendapatan lain, bukan penjualan (R10b). Perlakuan pajaknya belum dicek.
+
+outlets:
+  kena_pajak:  { service_pct: "5", tax_pct: "10", service_taxable: true }
+  tanpa_pajak: { service_pct: "5", tax_pct: "10", service_taxable: false }
+
+cases:
+  - id: R01
+    name: Biaya layanan kena pajak
+    outlet: kena_pajak
+    lines: [{ name: Paket Nasi Bakar, qty: 2, unit_price: "50000" }]
+    expect: { subtotal: "100000", discount: "0", service: "5000", tax: "10500", total: "115500" }
+
+  - id: R02
+    name: Biaya layanan tidak kena pajak
+    outlet: tanpa_pajak
+    lines: [{ name: Paket Nasi Bakar, qty: 2, unit_price: "50000" }]
+    expect: { subtotal: "100000", discount: "0", service: "5000", tax: "10000", total: "115000" }
+
+  - id: R03
+    name: Menu dengan tambahan berbayar dan pilihan gratis
+    outlet: kena_pajak
+    lines:
+      - name: Ayam Geprek
+        qty: 2
+        unit_price: "25000"
+        options: [{ name: Extra Keju, price: "5000" }, { name: Pedas Level 3, price: "0" }]
+      - { name: Es Teh, qty: 2, unit_price: "8000" }
+    expect: { subtotal: "76000", discount: "0", service: "3800", tax: "7980", total: "87780" }
+
+  - id: R04
+    name: Diskon nota mengurangi dasar layanan dan pajak
+    outlet: kena_pajak
+    lines: [{ name: Paket Keluarga, qty: 1, unit_price: "200000" }]
+    discount: "20000"
+    expect: { subtotal: "200000", discount: "20000", service: "9000", tax: "18900", total: "207900" }
+
+  - id: R05
+    name: Split per item, ada menu dimakan bersama dan diskon nota
+    outlet: kena_pajak
+    lines:
+      - { name: Nasi Goreng, qty: 1, unit_price: "35000", payers: [Budi] }
+      - { name: Es Teh, qty: 1, unit_price: "8000", payers: [Budi] }
+      - { name: Steak, qty: 1, unit_price: "75000", payers: [Sari] }
+      - { name: Jus, qty: 1, unit_price: "20000", payers: [Sari] }
+      - { name: Mie, qty: 1, unit_price: "30000", payers: [Andi] }
+      - { name: Kopi, qty: 1, unit_price: "18000", payers: [Andi] }
+      - { name: Kentang, qty: 1, unit_price: "24000", payers: [Budi, Sari, Andi] }
+    discount: "21000"
+    expect: { subtotal: "210000", discount: "21000", service: "9450", tax: "19845", total: "218295" }
+    split: per_item
+    expect_shares:
+      - { payer: Budi, subtotal: "51000", discount: "5100", service: "2295", tax: "4820", total: "53015" }
+      - { payer: Sari, subtotal: "103000", discount: "10300", service: "4635", tax: "9734", total: "107069" }
+      # Pajak Andi = 5.292 − 1 (sisa pembulatan bagian terakhir).
+      - { payer: Andi, subtotal: "56000", discount: "5600", service: "2520", tax: "5291", total: "58211" }
+
+  - id: R06
+    name: Bagi rata bertiga, dua orang sama-sama tunai, satu nota
+    outlet: tanpa_pajak
+    lines: [{ name: Paket Nasi Bakar, qty: 2, unit_price: "50000" }]
+    expect: { subtotal: "100000", discount: "0", service: "5000", tax: "10000", total: "115000" }
+    split: even
+    payments:
+      - { payer: Budi, method: cash, received: "50000", expect_share: "38333", expect_change: "11667" }
+      - { payer: Sari, method: cash, received: "40000", expect_share: "38333", expect_change: "1667" }
+      - { payer: Andi, method: qris, received: "38334", expect_share: "38334", expect_change: "0" }
+    expect_shift: { cash: "76666", qris: "38334" }
+
+  - id: R07
+    name: A dan B digabung satu nota, C nota sendiri, lalu struk per nama setelah lunas
+    outlet: kena_pajak
+    lines:
+      - { name: Pesanan A, qty: 1, unit_price: "35000", payers: [A] }
+      - { name: Pesanan B, qty: 1, unit_price: "45000", payers: [B] }
+      - { name: Pesanan C, qty: 1, unit_price: "60000", payers: [C] }
+    expect: { subtotal: "140000", discount: "0", service: "7000", tax: "14700", total: "161700" }
+    split: per_item
+    expect_shares: # juga isi struk per nama
+      - { payer: A, subtotal: "35000", discount: "0", service: "1750", tax: "3675", total: "40425" }
+      - { payer: B, subtotal: "45000", discount: "0", service: "2250", tax: "4725", total: "51975" }
+      - { payer: C, subtotal: "60000", discount: "0", service: "3000", tax: "6300", total: "69300" }
+    expect_sales:
+      - { payers: [A, B], total: "92400" }
+      - { payers: [C], total: "69300" }
+
+  - id: R08
+    name: Meja menambah pesanan setelah satu orang membayar
+    outlet: kena_pajak
+    steps:
+      - { add: [{ name: Pesanan Budi, qty: 1, unit_price: "50000", payers: [Budi] }, { name: Pesanan Sari, qty: 1, unit_price: "30000", payers: [Sari] }], expect_remaining: "92400" }
+      - { pay: Budi, expect_sale_total: "57750", expect_remaining: "34650" }
+      - { add: [{ name: Tambahan Sari, qty: 1, unit_price: "20000", payers: [Sari] }], expect_remaining: "57750" }
+      - { pay: Sari, expect_sale_total: "57750", expect_remaining: "0" }
+
+  - id: R09a
+    name: DP reservasi memotong tagihan
+    outlet: kena_pajak
+    deposit: { method: cash, amount: "100000" }
+    lines: [{ name: Paket Keluarga, qty: 1, unit_price: "200000" }]
+    discount: "20000"
+    expect: { subtotal: "200000", discount: "20000", service: "9000", tax: "18900", total: "207900" }
+    settle: { method: cash, received: "110000", expect_due: "107900", expect_change: "2100" }
+    # Shift saat DP diterima, lalu shift saat makan.
+    expect_shift_cash: { deposit: "100000", settle: "107900" }
+
+  - id: R09b
+    name: DP lebih besar dari tagihan
+    outlet: kena_pajak
+    deposit: { method: cash, amount: "100000" }
+    lines:
+      - { name: Ayam Geprek Keju, qty: 2, unit_price: "30000" }
+      - { name: Es Teh, qty: 2, unit_price: "8000" }
+    expect: { subtotal: "76000", discount: "0", service: "3800", tax: "7980", total: "87780" }
+    settle: { method: cash, received: "0", expect_due: "0", expect_refund: "12220" }
+    expect_shift_cash: { deposit: "100000", settle: "-12220" }
+
+  - id: R10a
+    name: Tamu batal, outlet mengembalikan DP
+    deposit: { method: cash, amount: "100000" }
+    cancel: refund
+    expect_shift_cash: { deposit: "100000", cancel: "-100000" }
+    expect_books: { sales: "0", other_income: "0" }
+
+  - id: R10b
+    name: Tamu tidak datang, DP hangus
+    deposit: { method: cash, amount: "100000" }
+    cancel: forfeit
+    expect_shift_cash: { deposit: "100000", cancel: "0" }
+    expect_books: { sales: "0", other_income: "100000" }

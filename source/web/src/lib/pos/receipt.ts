@@ -275,7 +275,7 @@ export function receiptHtml(lines: ReceiptLine[], paper: Paper): string {
   const width = paper === 80 ? 72 : 48;
   const font = width / COLS[paper] / 0.6;
   return `<!doctype html><html><head><meta charset="utf-8"><title>struk</title><style>
-@page { size: ${paper}mm auto; margin: 0; }
+@page { margin: 0; }
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 body { box-sizing: border-box; width: ${paper}mm; padding: 2mm ${(paper - width) / 2}mm 8mm; font: ${font.toFixed(3)}mm/1.3 'Courier New', 'Liberation Mono', ui-monospace, monospace; }
 div { white-space: pre; overflow: hidden; }
@@ -289,7 +289,7 @@ div { white-space: pre; overflow: hidden; }
 }
 
 /** Cetak HTML lewat iframe tersembunyi. Di Chrome `print()` menahan sampai cetak selesai/dialog ditutup. */
-function printHtml(html: string): Promise<void> {
+function printHtml(html: string, paper: Paper): Promise<void> {
   return new Promise((resolve) => {
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
@@ -297,6 +297,15 @@ function printHtml(html: string): Promise<void> {
     document.body.appendChild(frame);
     frame.onload = () => {
       try {
+        // CSS tidak mengenal tinggi halaman "auto", jadi diukur dari isi. Minimal selebar kertas: halaman yang lebih pendek
+        // dianggap landscape dan struk bisa terputar.
+        const doc = frame.contentDocument;
+        if (doc) {
+          const height = Math.max(paper, Math.ceil((doc.body.getBoundingClientRect().height * 25.4) / 96) + 1);
+          const page = doc.createElement('style');
+          page.textContent = `@page { size: ${paper}mm ${height}mm; }`;
+          doc.head.append(page);
+        }
         frame.contentWindow?.focus();
         frame.contentWindow?.print();
       } finally {
@@ -353,7 +362,7 @@ export async function printLines(lines: ReceiptLine[], settings = loadReceiptSet
       if (settings.method === 'agent' || !(e instanceof AgentUnreachable)) throw e;
     }
   }
-  await printHtml(receiptHtml(lines, settings.paper));
+  await printHtml(receiptHtml(lines, settings.paper), settings.paper);
   return 'browser';
 }
 

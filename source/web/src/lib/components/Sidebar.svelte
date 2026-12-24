@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import BrandLogo from '#lib/components/BrandLogo.svelte';
   import { session, logout, can, isLocked } from '#lib/auth/session.svelte.ts';
   import { showLockPrompt } from '#lib/subscription/lock.svelte.ts';
@@ -6,6 +7,7 @@
   import { visibleNav, type NavItem } from '#lib/nav.ts';
   import { t } from '#lib/i18n/index.ts';
   import OutletSwitcher from '#lib/components/OutletSwitcher.svelte';
+  import { refreshOutlets } from '#lib/outlets/store.svelte.ts';
 
   let {
     collapsed,
@@ -13,6 +15,9 @@
     ontoggle,
     onclose
   }: { collapsed: boolean; mobileOpen: boolean; ontoggle: () => void; onclose: () => void } = $props();
+
+  // Di sini, bukan di OutletSwitcher: pemilih itu tidak dipasang saat Platform Admin masuk sebagai tenant.
+  onMount(refreshOutlets);
 
   // Menu disaring menurut izin pengguna (penegakan sebenarnya di server).
   const allowed = (m: string) => can(m) || (m === 'price_override' && can('outlet_switch'));

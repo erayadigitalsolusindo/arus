@@ -627,6 +627,8 @@ type Outlet struct {
 	ReceiptStyle    []byte
 	ReceiptLogo     string
 	ReceiptTemplate string
+	FnbEnabled      bool
+	FnbService      string
 }
 
 type OwnerPayout struct {

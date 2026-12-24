@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { invalidateAll } from '$app/navigation';
   import { session, switchOutlet } from '#lib/auth/session.svelte.ts';
   import type { Outlet } from '#lib/outlets/api.ts';
-  import { accessibleOutlets, outletScope, refreshOutlets } from '#lib/outlets/store.svelte.ts';
+  import { accessibleOutlets, outletScope } from '#lib/outlets/store.svelte.ts';
   import Select from '#lib/components/Select.svelte';
   import { t } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
@@ -11,7 +10,6 @@
   let busy = $state(false);
   let error = $state('');
 
-  onMount(refreshOutlets);
   const list = $derived(accessibleOutlets.items);
 
   // Pilihan diambil dari sesi; daftar dimuat ulang bila outlet berubah (mis. outlet baru dibuat di tab lain).
