@@ -7,7 +7,7 @@
   import { moduleForPath } from '#lib/nav.ts';
   import { lockPrompt } from '#lib/subscription/lock.svelte.ts';
   import UpgradePrompt from '#lib/components/UpgradePrompt.svelte';
-  import Sidebar from '#lib/components/Sidebar.svelte';
+  import MainMenu from '#lib/components/MainMenu.svelte';
   import Header from '#lib/components/Header.svelte';
   import TabBar from '#lib/components/TabBar.svelte';
   import UnsavedDialog from '#lib/components/UnsavedDialog.svelte';
@@ -17,8 +17,7 @@
 
   let { children }: { children: Snippet } = $props();
 
-  let collapsed = $state(false);
-  let mobileOpen = $state(false);
+  let menuOpen = $state(false);
 
   // Halaman yang modulnya terkunci paket (URL dibuka langsung): tampilkan ajakan upgrade, bukan halaman kosong/403.
   const lockedHit = $derived.by(() => {
@@ -26,7 +25,7 @@
     return hit && isLocked(hit.module) ? hit : undefined;
   });
 
-  afterNavigate(() => (mobileOpen = false));
+  afterNavigate(() => (menuOpen = false));
 
   // Sesi berakhir (refresh gagal, atau logout dari tab lain): kembali ke login.
   $effect(() => {
@@ -61,11 +60,11 @@
   });
 </script>
 
-<div class="app-shell" class:is-collapsed={collapsed}>
-  <Sidebar {collapsed} {mobileOpen} ontoggle={() => (collapsed = !collapsed)} onclose={() => (mobileOpen = false)} />
-  <div class="app-main">
+<div class="app-shell">
+  <!-- !ms-0: template menyisakan ruang sidebar, sedangkan menu di sini berupa card dari header. -->
+  <div class="app-main !ms-0">
     <ImpersonationBanner />
-    <Header onmenu={() => (mobileOpen = true)} />
+    <Header {menuOpen} onmenu={() => (menuOpen = true)} />
     <TabBar />
     <UnsavedDialog />
     <VerifyBanner />
@@ -76,6 +75,10 @@
     {/if}
   </div>
 </div>
+
+{#if menuOpen}
+  <MainMenu onclose={() => (menuOpen = false)} />
+{/if}
 
 {#if lockPrompt.labelKey}
   <UpgradePrompt labelKey={lockPrompt.labelKey} onclose={() => (lockPrompt.labelKey = null)} />

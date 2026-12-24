@@ -21,6 +21,15 @@ const shell: Messages['shell'] = {
     restored: 'Your unsaved draft was restored. It is kept while this tab stays open; images/photos must be picked again.'
   },
   mainNav: 'Main navigation',
+  menu: {
+    title: 'All Menus',
+    search: 'Search menus or features…',
+    all: 'All',
+    found: { one: '{count} menu found', other: '{count} menus found' },
+    empty: 'No menu found',
+    emptyHint: 'Try another word, such as “stock”, “payable”, or “return”.',
+    clear: 'Clear search'
+  },
   sidebar: 'Sidebar',
   shortcuts: {
     title: 'FEATURE SHORTCUTS',

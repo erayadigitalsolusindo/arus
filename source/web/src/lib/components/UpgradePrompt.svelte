@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Ajakan upgrade untuk menu yang tidak termasuk paket langganan: dialog (dari sidebar) atau panel penuh (URL dibuka langsung).
+  // Ajakan upgrade untuk menu yang tidak termasuk paket langganan: dialog (dari menu utama) atau panel penuh (URL dibuka langsung).
   import { goto } from '$app/navigation';
   import { t, type MessageKey } from '#lib/i18n/index.ts';
   import Modal from '#lib/components/Modal.svelte';

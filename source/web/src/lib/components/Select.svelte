@@ -16,7 +16,6 @@
     ariaLabel,
     disabled = false,
     invalid = false,
-    variant = 'default',
     class: cls = '',
     onchange
   }: {
@@ -27,7 +26,6 @@
     ariaLabel?: string;
     disabled?: boolean;
     invalid?: boolean;
-    variant?: 'default' | 'sidebar';
     class?: string;
     onchange?: (value: T) => void;
   } = $props();
@@ -50,10 +48,10 @@
     {id}
     aria-label={ariaLabel}
     aria-invalid={invalid}
-    class="picker-trigger {variant === 'sidebar' ? 'picker-trigger-sidebar' : 'field-control'} {cls}"
+    class="picker-trigger field-control {cls}"
   >
-    <span class="truncate {muted && variant === 'default' ? 'text-[var(--text-tertiary)]' : ''}">{text}</span>
-    <i class="icon-chevron-down picker-chevron text-[12px] shrink-0 {variant === 'default' ? 'text-[var(--text-tertiary)]' : 'opacity-70'}" aria-hidden="true"></i>
+    <span class="truncate {muted ? 'text-[var(--text-tertiary)]' : ''}">{text}</span>
+    <i class="icon-chevron-down picker-chevron text-[12px] shrink-0 text-[var(--text-tertiary)]" aria-hidden="true"></i>
   </Select.Trigger>
   <Select.Portal>
     <Select.Content sideOffset={4} class="picker-panel w-[var(--bits-select-anchor-width)]">

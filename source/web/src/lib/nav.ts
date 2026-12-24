@@ -1,4 +1,4 @@
-// Menu sidebar. Hanya route yang sudah ada yang diberi href; sisanya mengikuti roadmap AGENTS.md §2b.
+// Menu utama. Hanya route yang sudah ada yang diberi href; sisanya mengikuti roadmap AGENTS.md §2b.
 // Label diambil dari kamus (`nav.*`), bukan teks langsung, agar ikut bahasa aktif.
 // `module` = id modul izin (backend/internal/iam/permissions.go): item hanya tampil bila pengguna punya izin `view`-nya.
 // Induk tanpa `module` tampil bila ada anak yang tampil.

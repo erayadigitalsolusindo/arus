@@ -1,4 +1,4 @@
-// Daftar outlet yang boleh dipilih pengguna (untuk pemilih outlet di sidebar). Dipakai bersama agar halaman Outlet
+// Daftar outlet yang boleh dipilih pengguna (untuk pemilih outlet di header). Dipakai bersama agar halaman Outlet
 // dapat memuat ulang setelah membuat/mengubah outlet tanpa memuat ulang halaman.
 import { outlets, type Outlet } from './api.ts';
 

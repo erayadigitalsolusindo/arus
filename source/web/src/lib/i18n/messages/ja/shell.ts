@@ -21,6 +21,15 @@ const shell: Messages['shell'] = {
     restored: '未保存の下書きが復元されました。このタブが開いている間は内容が保持されます。画像・写真は再選択する必要があります。'
   },
   mainNav: 'メインナビゲーション',
+  menu: {
+    title: 'すべてのメニュー',
+    search: 'メニューや機能を検索…',
+    all: 'すべて',
+    found: { other: '{count}件のメニュー' },
+    empty: 'メニューが見つかりません',
+    emptyHint: '「在庫」「買掛金」「返品」など別の言葉でお試しください。',
+    clear: '検索をクリア'
+  },
   sidebar: 'サイドバー',
   shortcuts: {
     title: 'ショートカット',

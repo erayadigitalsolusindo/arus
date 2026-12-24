@@ -138,7 +138,7 @@
       }
       editor = null;
       await load();
-      void refreshOutlets(); // pemilih outlet di sidebar
+      void refreshOutlets(); // pemilih outlet di header
     } catch (err) {
       if (err instanceof ApiError && err.code === 'VALIDATION') {
         for (const [k, code] of Object.entries(err.fields)) ed.errors[k as Field] = fieldMessage(code);

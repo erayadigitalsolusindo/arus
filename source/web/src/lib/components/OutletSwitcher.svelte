@@ -48,12 +48,7 @@
   }
 </script>
 
-<div class="sidebar-outlet workspace-text px-4 pt-3 pb-1 shrink-0">
-  <span class="block text-[11px] font-semibold uppercase tracking-wide text-[var(--sidebar-text)]">
-    {t('shell.currentOutlet')} [{outletScope.all ? t('shell.allOutletsShort') : session.outlet?.code}]
-  </span>
-  <div class="mt-1.5">
-    <Select variant="sidebar" ariaLabel={t('shell.switchOutlet')} disabled={busy || options.length < 2} bind:value={selected} onchange={change} options={selectOptions} />
-  </div>
-  {#if error}<p role="alert" class="text-[11px] mt-1 text-[var(--color-danger-400)]">{error}</p>{/if}
+<div class="relative" title="{t('shell.currentOutlet')} [{outletScope.all ? t('shell.allOutletsShort') : session.outlet?.code}]">
+  <Select ariaLabel={t('shell.switchOutlet')} disabled={busy || options.length < 2} bind:value={selected} onchange={change} options={selectOptions} />
+  {#if error}<p role="alert" class="lg:absolute lg:top-full text-[11px] mt-1 text-[var(--color-danger-600)]">{error}</p>{/if}
 </div>

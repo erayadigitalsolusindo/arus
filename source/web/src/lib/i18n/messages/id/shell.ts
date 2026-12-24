@@ -19,6 +19,15 @@ export default {
     restored: 'Draf yang belum disimpan dipulihkan. Isian tetap tersimpan selama tab ini terbuka; gambar/foto perlu dipilih ulang.'
   },
   mainNav: 'Navigasi utama',
+  menu: {
+    title: 'Semua Menu',
+    search: 'Cari menu atau fitur…',
+    all: 'Semua',
+    found: { one: '{count} menu ditemukan', other: '{count} menu ditemukan' },
+    empty: 'Menu tidak ditemukan',
+    emptyHint: 'Coba kata lain, misalnya “stok”, “hutang”, atau “retur”.',
+    clear: 'Hapus pencarian'
+  },
   sidebar: 'Sidebar',
   shortcuts: {
     title: 'JALAN PINTAS',

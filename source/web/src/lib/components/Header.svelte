@@ -2,6 +2,7 @@
   import BrandLogo from '#lib/components/BrandLogo.svelte';
   import { t } from '#lib/i18n/index.ts';
   import ShortcutBar from '#lib/components/ShortcutBar.svelte';
+  import OutletSwitcher from '#lib/components/OutletSwitcher.svelte';
   import LanguageSwitcher from '#lib/components/LanguageSwitcher.svelte';
   import { can, session, logout } from '#lib/auth/session.svelte.ts';
   import { initials } from '#lib/auth/initials.ts';
@@ -12,7 +13,7 @@
   import { IAS_SSO_URL } from '#lib/ias/api.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
 
-  let { onmenu }: { onmenu: () => void } = $props();
+  let { menuOpen, onmenu }: { menuOpen: boolean; onmenu: () => void } = $props();
 
   type Theme = 'light' | 'dark';
   let theme = $state<Theme>(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
@@ -122,13 +123,11 @@
   <div class="absolute inset-x-0 bottom-0 h-px pointer-events-none [background:linear-gradient(90deg,transparent,var(--color-primary-500)_20%,var(--color-accent-500)_50%,var(--color-primary-500)_80%,transparent)] opacity-[0.55]"></div>
 
   <div class="flex items-center gap-3 px-4 lg:px-6 h-16">
-    <button type="button" class="header-icon-btn lg:hidden" aria-label={t('shell.openMenu')} onclick={onmenu}>
-      <i class="icon-menu text-[18px]"></i>
-    </button>
-
-    <a href="/dashboard" class="lg:hidden shrink-0" aria-label="ACIRABA">
-      <BrandLogo kind="icon" class="h-8 w-auto object-contain" />
+    <a href="/dashboard" class="shrink-0" aria-label={t('nav.dashboard')}>
+      <BrandLogo kind="icon" class="header-logo h-8 w-auto object-contain lg:hidden" />
+      <BrandLogo class="header-logo h-10 w-auto object-contain max-lg:hidden" />
     </a>
+    {#if !session.impersonating}<div class="w-52 shrink-0 max-lg:hidden"><OutletSwitcher /></div>{/if}
 
     <div class="flex w-full items-center gap-2.5 lg:gap-3">
       <ShortcutBar />
@@ -143,8 +142,20 @@
         <i class={theme === 'dark' ? 'icon-moon text-[17px]' : 'icon-sun-medium text-[17px]'}></i>
       </button>
 
-      <!-- Kapsul aksi: bahasa, layar penuh, notifikasi -->
+      <!-- Kapsul aksi: menu utama, bahasa, layar penuh, notifikasi -->
       <div class="flex items-center gap-1 p-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] shadow-[var(--shadow-sm)]">
+        <button
+          type="button"
+          class="grid place-items-center size-9 rounded-full transition-transform hover:scale-105 bg-[var(--color-primary-600)] text-white"
+          aria-label={t('shell.openMenu')}
+          title={t('shell.openMenu')}
+          aria-haspopup="dialog"
+          aria-expanded={menuOpen}
+          onclick={onmenu}
+        >
+          <i class="icon-menu text-[16px]"></i>
+        </button>
+
         <LanguageSwitcher variant="circle" />
 
         <button
@@ -204,7 +215,7 @@
             <span class="block text-[12.5px] font-semibold max-w-40 truncate">{session.user?.name}</span>
             <span class="block text-[10.5px] max-w-40 truncate text-[var(--text-tertiary)]">{session.tenant?.name}</span>
           </span>
-          <i class="icon-chevron-down text-[10px] text-[var(--text-tertiary)]"></i>
+          <i class="icon-chevron-down text-[10px] text-[var(--text-tertiary)] max-sm:hidden"></i>
         </button>
         {#if menu === 'user'}
           <div class="absolute end-0 mt-2 w-52 surface-card p-1.5 z-50" role="menu">
@@ -283,8 +294,9 @@
 {/if}
 
 <style>
-  /* Logo IAS berwarna biru tua: beri garis tepi putih di mode gelap (sama seperti di IAS). */
-  :global(:root[data-theme='dark']) .ias-logo {
+  /* Logo ARUS dan IAS berwarna biru tua: beri garis tepi putih di mode gelap (sama seperti di IAS). */
+  :global(:root[data-theme='dark']) .ias-logo,
+  :global(:root[data-theme='dark'] .header-logo) {
     filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff);
   }
 </style>
