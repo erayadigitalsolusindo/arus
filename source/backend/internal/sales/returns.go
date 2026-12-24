@@ -904,9 +904,9 @@ type SaleReturnListResult struct {
 }
 
 func (s *Service) ListSaleReturns(ctx context.Context, a authz.Actor, p SaleReturnListParams) (SaleReturnListResult, error) {
-	now := time.Now().UTC()
-	from, to := now.AddDate(0, 0, -30), now.AddDate(0, 0, 1)
-	if p.From != "" || p.To != "" {
+	var from, to time.Time // [from, to); tanpa filter tanggal diisi menurut hari lokal outlet di dalam transaksi
+	defaultRange := p.From == "" && p.To == ""
+	if !defaultRange {
 		var ok bool
 		if from, ok = parseSaleReturnDate(p.From); !ok {
 			return SaleReturnListResult{}, FieldErrors{"from": sanitize.Invalid}
@@ -946,6 +946,16 @@ func (s *Service) ListSaleReturns(ctx context.Context, a authz.Actor, p SaleRetu
 	}
 	result := SaleReturnListResult{Data: []SaleReturnRow{}}
 	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		if defaultRange {
+			out, err := gen.New(tx).SalesOutletInfo(ctx, gen.SalesOutletInfoParams{TenantID: a.TenantID, ID: a.OutletID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil // tanpa outlet aktif: daftar kosong
+			}
+			if err != nil {
+				return err
+			}
+			from, to = out.LocalDay.Time.AddDate(0, 0, -30), out.LocalDay.Time.AddDate(0, 0, 1)
+		}
 		var ids []uuid.UUID
 		byIDs := false
 		if pattern != "" {

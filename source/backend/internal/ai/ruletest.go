@@ -79,7 +79,7 @@ func (s *Service) TestRules(ctx context.Context, in TestRulesInput) (*TestRulesR
 	if in.TenantID != uuid.Nil {
 		rules = strings.TrimSpace(s.loadRules(ctx, uuid.Nil) + "\n\n" + draft) // global tersimpan lebih dulu, lalu draf tenant
 	}
-	today := time.Now().UTC().Truncate(24 * time.Hour)
+	today := time.Now().In(time.FixedZone("WIB", 7*3600)) // sama dengan zona outlet uji di prompt
 	system := systemPrompt(today, "Penguji Platform", "Outlet Uji", "Asia/Jakarta", pol.AllowCost, false) + policyPrompt(pol) + rulesPrompt(rules) + ruleTestNote
 
 	model := s.freeModelFor(pol)
