@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -200,4 +201,23 @@ func (a *api) put(path string, body, out any) error  { return a.do("PUT", path, 
 func isCode(err error, code string) bool {
 	e, ok := err.(*apiErr)
 	return ok && e.Code == code
+}
+
+// findByName mencari id master katalog bernama sama (tanpa beda huruf besar/kecil, sama seperti aturan unik di server).
+func (a *api) findByName(path, name string) (string, error) {
+	var r struct {
+		Data []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"data"`
+	}
+	if err := a.get("/catalog/"+path+"?limit=100&q="+url.QueryEscape(name), &r); err != nil {
+		return "", err
+	}
+	for _, it := range r.Data {
+		if strings.EqualFold(it.Name, name) {
+			return it.ID, nil
+		}
+	}
+	return "", fmt.Errorf("nama sudah dipakai tetapi datanya tidak ditemukan")
 }

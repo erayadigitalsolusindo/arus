@@ -11,6 +11,7 @@
 // Env: SEED_API_URL (bawaan http://127.0.0.1:8080 — jalankan di server), MIGRATE_DATABASE_URL (pemilik skema; untuk memundurkan waktu),
 // SEED_ORIGIN (bawaan: CORS_ORIGINS pertama), DEMO_EMAIL (bawaan demo@arus.id), DEMO_PASSWORD (kosong = dibuat acak
 // dan dicetak SEKALI di konsol), SEED_DAYS (bawaan 30), SEED_SEED (benih acak).
+// SEED_PLAN (kode paket untuk tenant demo, mis. full; kosong = paket bawaan, yang batas transaksi hariannya bisa menghentikan simulasi).
 package main
 
 import (
@@ -227,6 +228,16 @@ func (d *demo) setup(email, pass string) error {
 		return fmt.Errorf("id tenant: %w", err)
 	}
 	d.tenant = tid
+	if code := env("SEED_PLAN", ""); code != "" {
+		tag, err := d.admin.Exec(d.ctx, `INSERT INTO tenant_subscriptions (tenant_id, plan_id, note) SELECT $1, id, 'seedlive' FROM plans WHERE code = $2
+			ON CONFLICT (tenant_id) DO UPDATE SET plan_id = EXCLUDED.plan_id`, tid, code)
+		if err != nil {
+			return fmt.Errorf("paket %q: %w", code, err)
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("paket %q tidak ada", code)
+		}
+	}
 	a.tok = ""
 	if err := a.login(); err != nil {
 		return err
@@ -254,7 +265,15 @@ func (d *demo) setup(email, pass string) error {
 	d.logf("[2/4] Master data …")
 	mk := func(path, name string, store map[string]string) error {
 		var m map[string]any
-		if err := a.post("/catalog/"+path, map[string]any{"name": name}, &m); err != nil {
+		if err := a.post("/catalog/"+path, map[string]any{"name": name}, &m); isCode(err, "NAME_TAKEN") {
+			// tenant baru sudah berisi master bawaan (mis. satuan "PCS"): pakai yang ada
+			id, ferr := a.findByName(path, name)
+			if ferr != nil {
+				return fmt.Errorf("%s %q: %w", path, name, ferr)
+			}
+			store[name] = id
+			return nil
+		} else if err != nil {
 			return fmt.Errorf("%s %q: %w", path, name, err)
 		}
 		store[name] = str(m, "id")
@@ -314,6 +333,17 @@ func (d *demo) setup(email, pass string) error {
 	}
 	for _, m := range pm.Data {
 		d.method[str(m, "name")] = str(m, "id")
+	}
+	// tenant baru hanya punya metode sistem (Tunai, Deposit Member, Kredit Pemasok): buat sisanya
+	for _, p := range []struct{ name, kind string }{{"Transfer", "transfer"}, {"Debit", "debit"}, {"E-Wallet", "ewallet"}} {
+		if d.method[p.name] != "" {
+			continue
+		}
+		var m map[string]any
+		if err := a.post("/payment-methods", map[string]any{"name": p.name, "kind": p.kind, "fee_pct": "0", "fee_flat": "0", "fee_bearer": "store"}, &m); err != nil {
+			return fmt.Errorf("metode pembayaran %s: %w", p.name, err)
+		}
+		d.method[p.name] = str(m, "id")
 	}
 	if id := d.method["Debit"]; id != "" {
 		if err := a.put("/payment-methods/"+id, map[string]any{"name": "Debit", "kind": "debit", "fee_pct": "0.7", "fee_flat": "0", "fee_bearer": "store"}, nil); err != nil {
