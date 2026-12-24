@@ -73,6 +73,7 @@ sudo nano /www/wwwroot/arus/api/.env      # isi SMTP_HOST/PORT/USER/PASS/FROM
 ```
 - **Simpan `JWT_SECRET` di password manager** (`sudo grep ^JWT_SECRET /www/wwwroot/arus/api/.env`). Jangan diganti setelah live: PIN penyetuju dan 2FA admin jadi tak terbaca.
 - Cek tanpa mencetak rahasia: `sudo grep -c GANTI /www/wwwroot/arus/api/.env` harus `0`.
+- **Ukuran pool DB:** `DATABASE_URL` memuat `&pool_max_conns=20` (tanpa itu bawaan pgx: 4 atau jumlah CPU). **Server lama: tambahkan sendiri** di `api/.env`, lalu `sudo systemctl restart arus-api`. Jumlah pool semua proses harus di bawah `max_connections` Postgres (bawaan 100; cek dengan `SHOW max_connections`), dengan sisa untuk goose, backup, dan admin.
 - Password Redis di `api/.env` **harus sama** dengan `deploy/.env`:
   ```bash
   a=$(sudo grep -E '^REDIS_PASSWORD=' /www/wwwroot/arus/deploy/.env | cut -d= -f2-)

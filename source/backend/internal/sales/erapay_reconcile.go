@@ -61,7 +61,6 @@ func (s *EraPayReconciler) Run(ctx context.Context) {
 
 type erapayTarget struct {
 	tenant, outlet, saleID, chargeID uuid.UUID
-	paymentID                        string
 	docNo                            string
 	amount                           decimal.Decimal
 }
@@ -72,7 +71,7 @@ func (s *EraPayReconciler) Tick(ctx context.Context) (checked int) {
 	if s.svc.payVerifier == nil {
 		return 0
 	}
-	rows, err := s.pool.Query(ctx, `SELECT tenant_id, outlet_id, sale_id, charge_id, payment_id, doc_no, amount FROM erapay_reconcile_targets()`)
+	rows, err := s.pool.Query(ctx, `SELECT tenant_id, outlet_id, sale_id, charge_id, doc_no, amount FROM erapay_reconcile_targets()`)
 	if err != nil {
 		s.log.Warn("rekonsiliasi EraPay: gagal membaca daftar target", "err", err)
 		return 0
@@ -80,7 +79,7 @@ func (s *EraPayReconciler) Tick(ctx context.Context) (checked int) {
 	var targets []erapayTarget
 	for rows.Next() {
 		var t erapayTarget
-		if err := rows.Scan(&t.tenant, &t.outlet, &t.saleID, &t.chargeID, &t.paymentID, &t.docNo, &t.amount); err != nil {
+		if err := rows.Scan(&t.tenant, &t.outlet, &t.saleID, &t.chargeID, &t.docNo, &t.amount); err != nil {
 			rows.Close()
 			s.log.Warn("rekonsiliasi EraPay: baris target tidak terbaca", "err", err)
 			return 0
@@ -120,9 +119,13 @@ func (s *EraPayReconciler) actor(t erapayTarget) authz.Actor {
 // Hasil: EraPayPaid / EraPayVoided / EraPayStillPending.
 func (s *EraPayReconciler) process(ctx context.Context, t erapayTarget) (outcome string, err error) {
 	outcome = EraPayStillPending
+	polled, err := s.svc.payVerifier.FetchStatuses(ctx, t.tenant, []uuid.UUID{t.chargeID}) // di luar transaksi
+	if err != nil {
+		return outcome, err
+	}
 	err = db.WithTenant(ctx, s.pool, t.tenant, func(tx pgx.Tx) error {
 		q := gen.New(tx)
-		status, err := s.svc.payVerifier.PollChargeTx(ctx, tx, t.tenant, t.paymentID)
+		status, err := s.svc.payVerifier.SettleChargeTx(ctx, tx, t.tenant, t.chargeID, polled)
 		if err != nil {
 			return err
 		}
@@ -165,13 +168,13 @@ func (s *Service) CheckEraPay(ctx context.Context, a authz.Actor, saleID uuid.UU
 	}
 	t := erapayTarget{tenant: a.TenantID, outlet: a.OutletID, saleID: saleID}
 	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT c.id, c.erapay_payment_id, s.doc_no, c.amount
+		return tx.QueryRow(ctx, `SELECT c.id, s.doc_no, c.amount
 			FROM erapay_charges c JOIN sales s ON s.tenant_id = c.tenant_id AND s.id = c.sale_id
 			WHERE c.tenant_id = $1 AND c.sale_id = $2 AND s.outlet_id = $3 AND s.erapay_pending
 			  AND s.status = 'completed' AND s.superseded_by IS NULL
 			  AND c.erapay_payment_id IS NOT NULL AND c.status IN ('pending', 'unknown')
 			ORDER BY c.created_at LIMIT 1`, a.TenantID, saleID, a.OutletID).
-			Scan(&t.chargeID, &t.paymentID, &t.docNo, &t.amount)
+			Scan(&t.chargeID, &t.docNo, &t.amount)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return EraPaySettled, nil

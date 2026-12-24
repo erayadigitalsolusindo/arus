@@ -76,7 +76,7 @@ Isian (password harus sama dengan `deploy/.env`: `sudo grep PASSWORD /srv/arus/d
 
 | Baris | Isi |
 |---|---|
-| `DATABASE_URL` | ganti `GANTI_APP_PASSWORD` → `POSTGRES_APP_PASSWORD` |
+| `DATABASE_URL` | ganti `GANTI_APP_PASSWORD` → `POSTGRES_APP_PASSWORD`; `pool_max_conns=20` = koneksi maksimum per proses API, jumlah semua proses harus di bawah `max_connections` Postgres (bawaan 100) |
 | `MIGRATE_DATABASE_URL` | ganti `GANTI_OWNER_PASSWORD` → `POSTGRES_PASSWORD` |
 | `REDIS_URL` | ganti `GANTI_REDIS_PASSWORD` → `REDIS_PASSWORD` |
 | `JWT_SECRET` | `openssl rand -base64 48`. **Simpan di password manager; jangan diganti setelah live** (PIN penyetuju dan 2FA admin jadi tak terbaca) |
