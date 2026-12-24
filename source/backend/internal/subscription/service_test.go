@@ -20,6 +20,7 @@ import (
 	"aciraba/internal/authz"
 	"aciraba/internal/plan"
 	"aciraba/internal/platform/db"
+	"aciraba/internal/platform/testdb"
 )
 
 type env struct {
@@ -30,6 +31,7 @@ type env struct {
 	status     string // status yang dilaporkan EraPay palsu
 	mu         sync.Mutex
 	creates    int
+	onGet      func() // dipanggil saat status ditanyakan (test: EraPay lambat)
 }
 
 func newEnv(t *testing.T) *env {
@@ -52,6 +54,12 @@ func newEnv(t *testing.T) *env {
 
 	e := &env{app: app, admin: admin, tenant: uuid.New(), planID: uuid.New(), status: "pending"}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		hook := e.onGet
+		e.mu.Unlock()
+		if r.Method == http.MethodGet && hook != nil {
+			hook()
+		}
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		if r.Header.Get("Authorization") != "Bearer platform-key" {
@@ -80,9 +88,7 @@ func newEnv(t *testing.T) *env {
 		}
 	}
 	t.Cleanup(func() {
-		for _, q := range []string{`DELETE FROM audit_log WHERE tenant_id = $1`, `DELETE FROM subscription_payments WHERE tenant_id = $1`, `DELETE FROM tenant_subscriptions WHERE tenant_id = $1`, `DELETE FROM tenants WHERE id = $1`} {
-			_, _ = admin.Exec(ctx, q, e.tenant)
-		}
+		testdb.DropTenants(t, admin, e.tenant)
 		_, _ = admin.Exec(ctx, `DELETE FROM plans WHERE id = $1`, e.planID)
 	})
 	return e
@@ -167,6 +173,28 @@ func TestReconcilerActivatesPaidInvoice(t *testing.T) {
 	}
 	if c := e.effective(t); c.IsDefault {
 		t.Fatalf("penjadwal tidak mengaktifkan paket: %+v (pembayaran %s)", c, p.ID)
+	}
+}
+
+// EraPay yang lambat tidak boleh menahan koneksi pool saat status pembayaran paket ditanyakan.
+func TestSlowProviderHoldsNoConnection(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p, err := e.svc.Checkout(ctx, e.owner(), "key-"+uuid.NewString(), e.planID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.setStatus("succeeded")
+	held := int32(-1)
+	e.mu.Lock()
+	e.onGet = func() { held = e.app.Stat().AcquiredConns() }
+	e.mu.Unlock()
+	got, err := e.svc.GetPayment(ctx, e.owner(), p.ID)
+	if err != nil || !got.Applied {
+		t.Fatalf("status: %+v %v", got, err)
+	}
+	if held != 0 {
+		t.Fatalf("%d koneksi tertahan selama EraPay dihubungi (-1 = tidak dihubungi)", held)
 	}
 }
 

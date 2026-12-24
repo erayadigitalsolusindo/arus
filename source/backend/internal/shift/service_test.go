@@ -17,6 +17,7 @@ import (
 	"aciraba/internal/authz"
 	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/platform/db"
+	"aciraba/internal/platform/testdb"
 	"aciraba/internal/sales"
 	"aciraba/internal/shift"
 	"aciraba/internal/stock"
@@ -72,15 +73,7 @@ func newEnv(t *testing.T) *env {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() {
-		for _, tid := range []uuid.UUID{e.tenant, e.other} {
-			for _, tbl := range []string{"audit_log", "cash_shift_flows", "cash_shift_counts", "cash_shifts", "cash_shift_counters", "sale_payments", "sale_lines",
-				"sales", "sale_counters", "sales_daily_method_summary", "sales_daily_summary", "payment_methods", "stock_movements", "stock_balances", "items", "units", "user_outlets", "users", "roles", "outlets"} {
-				_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tid)
-			}
-			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tid)
-		}
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, e.tenant, e.other) })
 	if err := admin.QueryRow(ctx, `SELECT id FROM payment_methods WHERE tenant_id = $1 AND kind = 'cash'`, e.tenant).Scan(&e.cashID); err != nil {
 		t.Fatal(err)
 	}

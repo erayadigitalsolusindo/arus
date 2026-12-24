@@ -132,7 +132,7 @@ func TestProviderSpecs(t *testing.T) {
 
 // Banyak penyedia per tenant: key terpisah, tepat satu aktif; pindah tanpa key baru; hapus yang aktif → yang lain menggantikan.
 func TestMultiProviderSettings(t *testing.T) {
-	it := newIT(t)
+	it := newTempIT(t)
 	ctx := context.Background()
 	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "application/json")
@@ -141,10 +141,6 @@ func TestMultiProviderSettings(t *testing.T) {
 	defer ok.Close()
 	it.svc.claude.url = ok.URL + "/v1/messages"
 	it.svc.clients[ProviderOpenAI] = &openaiClient{http: ok.Client(), base: ok.URL, label: "T", maxCompletion: true}
-	t.Cleanup(func() {
-		_ = it.svc.RemoveKey(ctx, it.actor, ProviderAnthropic)
-		_ = it.svc.RemoveKey(ctx, it.actor, ProviderOpenAI)
-	})
 
 	activeOf := func() (string, int) {
 		st, err := it.svc.Settings(ctx, it.actor)

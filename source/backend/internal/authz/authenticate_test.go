@@ -13,6 +13,7 @@ import (
 
 	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/platform/httpx"
+	"aciraba/internal/platform/testdb"
 )
 
 // Integrasi Authenticate: pencabutan token akses (tokens_valid_after), akun nonaktif, dan akses outlet.
@@ -49,12 +50,7 @@ func TestAuthenticateMiddleware(t *testing.T) {
 			t.Fatalf("siapkan: %v", err)
 		}
 	}
-	t.Cleanup(func() {
-		for _, tbl := range []string{"user_outlets", "users", "roles", "outlets"} {
-			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tenant)
-		}
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tenant)
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, tenant) })
 
 	issuer := pauth.NewTokenIssuer("rahasia-uji-rahasia-uji-rahasia-uji-123")
 	res := NewResolver(app)
@@ -144,11 +140,7 @@ func TestPlanModuleLockEnforced(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() {
-		_, _ = admin.Exec(ctx, `DELETE FROM tenant_subscriptions WHERE tenant_id = $1`, tenant)
-		for _, tbl := range []string{"users", "roles", "outlets"} {
-			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tenant)
-		}
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tenant)
+		testdb.DropTenants(t, admin, tenant)
 		_, _ = admin.Exec(ctx, `DELETE FROM plans WHERE id = $1`, planID)
 	})
 

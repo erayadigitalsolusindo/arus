@@ -380,3 +380,30 @@ func TestListAllSubtractsReturnsByReturnDate(t *testing.T) {
 		t.Fatalf("tanpa izin HPP, laba retur tidak dikirim: %+v %v", noCost.Summary.Returns, err)
 	}
 }
+
+// Rentang bawaan daftar retur = 30 hari s.d. hari ini menurut zona outlet, bukan UTC. Kiritimati (UTC+14) dan Pago Pago
+// (UTC-11) dipakai bersama karena pada jam berapa pun salah satunya pasti berbeda tanggal dengan UTC.
+func TestSaleReturnListDefaultRangeUsesOutletDay(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	a := e.actor(e.tenant)
+	it := e.item(t, "goods", "1000", "500", 10, false)
+	s, _, err := e.svc.Create(ctx, a, key(), Request{Lines: []LineIn{line(it, "1")}, Payments: []PaymentIn{pay("cash", "1000")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cash := saleRefundMethod(t, e, "cash")
+	if _, _, err := e.svc.CreateSaleReturn(ctx, a, key(), saleReturnRequest(s.ID, 1, "1", &cash)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tz := range []string{"Pacific/Kiritimati", "Pacific/Pago_Pago"} {
+		e.exec(t, `UPDATE outlets SET timezone = $2 WHERE id = $1`, e.outlet, tz)
+		for offset, want := range map[int]int{1: 0, 0: 1, -30: 1, -31: 0} {
+			e.exec(t, `UPDATE sales_returns SET return_date = (now() AT TIME ZONE $2)::date + $3::int WHERE tenant_id = $1`, e.tenant, tz, offset)
+			got, err := e.svc.ListSaleReturns(ctx, a, SaleReturnListParams{})
+			if err != nil || len(got.Data) != want {
+				t.Errorf("%s hari %+d: %d baris, ingin %d (%v)", tz, offset, len(got.Data), want, err)
+			}
+		}
+	}
+}

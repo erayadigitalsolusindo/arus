@@ -15,6 +15,7 @@ import (
 
 	"aciraba/internal/authz"
 	"aciraba/internal/platform/db"
+	"aciraba/internal/platform/testdb"
 )
 
 func fieldCode(err error, field string) string {
@@ -48,12 +49,12 @@ func TestLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer app.Close()
+	t.Cleanup(app.Close)
 	admin, err := pgxpool.New(ctx, adminURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(admin.Close)
 	tenant, other := uuid.New(), uuid.New()
 	for _, id := range []uuid.UUID{tenant, other} {
 		if _, err := admin.Exec(ctx, `INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-METODE')`, id, "pm-"+id.String()[:8]); err != nil {
@@ -63,13 +64,7 @@ func TestLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() {
-		for _, id := range []uuid.UUID{tenant, other} {
-			_, _ = admin.Exec(ctx, `DELETE FROM audit_log WHERE tenant_id = $1`, id)
-			_, _ = admin.Exec(ctx, `DELETE FROM payment_methods WHERE tenant_id = $1`, id)
-			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, id)
-		}
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, tenant, other) })
 	svc := NewService(app)
 	a, b := authz.Actor{TenantID: tenant}, authz.Actor{TenantID: other}
 
@@ -272,12 +267,12 @@ func TestFeesLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer app.Close()
+	t.Cleanup(app.Close)
 	admin, err := pgxpool.New(ctx, adminURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(admin.Close)
 	tenant := uuid.New()
 	if _, err := admin.Exec(ctx, `INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-MDR')`, tenant, "mdr-"+tenant.String()[:8]); err != nil {
 		t.Fatal(err)
@@ -285,11 +280,7 @@ func TestFeesLifecycle(t *testing.T) {
 	if err := db.WithTenant(ctx, app, tenant, func(tx pgx.Tx) error { return SeedDefaults(ctx, tx, tenant) }); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_, _ = admin.Exec(ctx, `DELETE FROM audit_log WHERE tenant_id = $1`, tenant)
-		_, _ = admin.Exec(ctx, `DELETE FROM payment_methods WHERE tenant_id = $1`, tenant)
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tenant)
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, tenant) })
 	svc := NewService(app)
 	a := authz.Actor{TenantID: tenant}
 
@@ -367,12 +358,12 @@ func TestBearerLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer app.Close()
+	t.Cleanup(app.Close)
 	admin, err := pgxpool.New(ctx, adminURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(admin.Close)
 	tenant := uuid.New()
 	if _, err := admin.Exec(ctx, `INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-BEARER')`, tenant, "br-"+tenant.String()[:8]); err != nil {
 		t.Fatal(err)
@@ -380,11 +371,7 @@ func TestBearerLifecycle(t *testing.T) {
 	if err := db.WithTenant(ctx, app, tenant, func(tx pgx.Tx) error { return SeedDefaults(ctx, tx, tenant) }); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_, _ = admin.Exec(ctx, `DELETE FROM audit_log WHERE tenant_id = $1`, tenant)
-		_, _ = admin.Exec(ctx, `DELETE FROM payment_methods WHERE tenant_id = $1`, tenant)
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tenant)
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, tenant) })
 	svc := NewService(app)
 	a := authz.Actor{TenantID: tenant}
 
@@ -468,22 +455,17 @@ func TestEraPayFeesLocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer app.Close()
+	t.Cleanup(app.Close)
 	admin, err := pgxpool.New(ctx, adminURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(admin.Close)
 	tenant := uuid.New()
 	if _, err := admin.Exec(ctx, `INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-ERA')`, tenant, "era-"+tenant.String()[:8]); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_, _ = admin.Exec(ctx, `DELETE FROM erapay_methods WHERE tenant_id = $1`, tenant)
-		_, _ = admin.Exec(ctx, `DELETE FROM audit_log WHERE tenant_id = $1`, tenant)
-		_, _ = admin.Exec(ctx, `DELETE FROM payment_methods WHERE tenant_id = $1`, tenant)
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tenant)
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, tenant) })
 	svc := NewService(app)
 	a := authz.Actor{TenantID: tenant}
 	era, err := svc.Create(ctx, a, Input{Name: "EraPay", Kind: KindEWallet})

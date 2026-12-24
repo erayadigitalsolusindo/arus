@@ -32,6 +32,7 @@ type fakeEraPay struct {
 	creates atomic.Int32
 	mu      sync.Mutex
 	status  string
+	get     func()            // dipanggil di tiap GET /v1/payments/{id} (test: EraPay lambat)
 	usedBy  map[string]string // id pembayaran -> key pembuat
 	keys    map[string]struct {
 		env    string
@@ -67,6 +68,12 @@ func newFakeEraPay(t *testing.T) *fakeEraPay {
 		id := "pay-" + r.Header.Get("Idempotency-Key")
 		if r.Method == http.MethodGet {
 			id = strings.TrimPrefix(r.URL.Path, "/v1/payments/")
+			f.mu.Lock()
+			hook := f.get
+			f.mu.Unlock()
+			if hook != nil {
+				hook()
+			}
 		}
 		if r.Method == http.MethodPost {
 			if r.Header.Get("Idempotency-Key") == "" {
@@ -94,6 +101,8 @@ func newFakeEraPay(t *testing.T) *fakeEraPay {
 }
 
 func (f *fakeEraPay) set(s string) { f.mu.Lock(); f.status = s; f.mu.Unlock() }
+
+func (f *fakeEraPay) onGet(fn func()) { f.mu.Lock(); f.get = fn; f.mu.Unlock() }
 
 func TestEraPayQRISPayment(t *testing.T) {
 	e := newEnv(t)

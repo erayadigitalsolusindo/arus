@@ -20,6 +20,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"aciraba/internal/authz"
+	"aciraba/internal/platform/testdb"
 )
 
 type mcpEnv struct {
@@ -65,12 +66,7 @@ func newMCP(t *testing.T) *mcpEnv {
 	exec(`INSERT INTO outlets (id, tenant_id, code, name) VALUES ($1, $2, 'main', 'Pusat Uji')`, outlet, tenant)
 	exec(`INSERT INTO roles (id, tenant_id, name, permissions, is_system) VALUES ($1, $2, 'Owner', '{"*":true}'::jsonb, true)`, role, tenant)
 	exec(`INSERT INTO users (id, tenant_id, role_id, email, name, password_hash) VALUES ($1, $2, $3, $4, 'Bu Owner', 'x')`, user, tenant, role, user.String()+"@example.test")
-	t.Cleanup(func() {
-		for _, tbl := range []string{"audit_log", "mcp_grants", "user_outlets", "users", "roles", "outlets"} {
-			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tenant)
-		}
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tenant)
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, tenant) })
 
 	svc, err := NewService(app, rdb, "0123456789abcdef0123456789abcdef", Free{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

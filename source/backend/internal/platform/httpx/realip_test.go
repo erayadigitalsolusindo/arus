@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestRealIPIgnoresTrueClientIP(t *testing.T) {
+func TestRealIPIgnoresSpoofedHeaders(t *testing.T) {
 	cases := []struct {
 		name    string
 		headers map[string]string
@@ -15,7 +15,9 @@ func TestRealIPIgnoresTrueClientIP(t *testing.T) {
 		{"true-client-ip dipalsukan", map[string]string{"True-Client-IP": "6.6.6.6"}, "192.0.2.1"},
 		{"true-client-ip tidak mengalahkan x-real-ip", map[string]string{"True-Client-IP": "6.6.6.6", "X-Real-IP": "203.0.113.7"}, "203.0.113.7"},
 		{"x-real-ip", map[string]string{"X-Real-IP": "203.0.113.7"}, "203.0.113.7"},
-		{"xff terkiri bila tak ada x-real-ip", map[string]string{"X-Forwarded-For": "203.0.113.9, 10.0.0.1"}, "203.0.113.9"},
+		{"xff tunggal bila tak ada x-real-ip", map[string]string{"X-Forwarded-For": "203.0.113.9"}, "203.0.113.9"},
+		{"xff kiri dipalsukan klien, kanan ditulis proxy", map[string]string{"X-Forwarded-For": "6.6.6.6, 203.0.113.9"}, "203.0.113.9"},
+		{"xff kanan bukan IP tidak jatuh ke entri kiri", map[string]string{"X-Forwarded-For": "6.6.6.6, bukan-ip"}, "192.0.2.1"},
 		{"nilai bukan IP diabaikan", map[string]string{"X-Real-IP": "bukan-ip"}, "192.0.2.1"},
 	}
 	for _, c := range cases {

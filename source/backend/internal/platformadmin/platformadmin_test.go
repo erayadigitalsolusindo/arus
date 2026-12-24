@@ -22,6 +22,7 @@ import (
 	"aciraba/internal/authz"
 	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/platform/httpx"
+	"aciraba/internal/platform/testdb"
 )
 
 const testSecret = "rahasia-uji-rahasia-uji-rahasia-uji-123"
@@ -101,7 +102,7 @@ func (e *env) dropAdmin(id uuid.UUID) {
 	_, _ = e.admin.Exec(ctx, `DELETE FROM platform_admins WHERE id = $1`, id)
 }
 
-// newAdmin menanam Platform Admin lewat pemilik skema (jalur normal hanya setup/UI) dan membersihkannya.
+// newAdmin menanam Platform Admin ber-role Owner (tanpa role = tanpa izin) lewat pemilik skema (jalur normal hanya setup/UI) dan membersihkannya.
 func (e *env) newAdmin(t *testing.T, name string) (id uuid.UUID, email, password string) {
 	t.Helper()
 	hash, err := pauth.HashPassword("sandi-aman-123")
@@ -113,6 +114,9 @@ func (e *env) newAdmin(t *testing.T, name string) (id uuid.UUID, email, password
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { e.dropAdmin(id) })
+	if _, err := e.admin.Exec(context.Background(), `INSERT INTO platform_admin_roles (admin_id, role_id) SELECT $1, id FROM platform_roles WHERE is_system`, id); err != nil {
+		t.Fatal(err)
+	}
 	e.enroll(t, id, name, email)
 	return id, email, "sandi-aman-123"
 }
@@ -162,11 +166,8 @@ func (e *env) newTenant(t *testing.T) tenantFixture {
 		}
 	}
 	t.Cleanup(func() {
-		for _, tbl := range []string{"audit_log", "tenant_subscriptions", "outlets"} {
-			_, _ = e.admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, f.ID)
-		}
 		_, _ = e.admin.Exec(ctx, `DELETE FROM platform_audit_log WHERE tenant_id = $1`, f.ID)
-		_, _ = e.admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, f.ID)
+		testdb.DropTenants(t, e.admin, f.ID)
 	})
 	return f
 }
@@ -341,15 +342,22 @@ func TestKelolaAdminDanTenant(t *testing.T) {
 	tok := e.loginToken(t, email1, pw)
 	a1 := Actor{ID: id1, Name: "Satu"}
 
-	// Buat admin baru lewat API; email ganda ditolak.
+	// Buat admin baru lewat API (role wajib); email ganda ditolak.
+	var owner uuid.UUID
+	if err := e.admin.QueryRow(ctx, `SELECT id FROM platform_roles WHERE is_system`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
 	newEmail := "baru-" + uuid.NewString()[:8] + "@pa.test"
-	rec := e.do("POST", "/platform/admins", tok, `{"name":"Dua","email":"`+newEmail+`","password":"sandi-aman-456"}`)
+	rec := e.do("POST", "/platform/admins", tok, `{"name":"Dua","email":"`+newEmail+`","password":"sandi-aman-456","role_id":"`+owner.String()+`"}`)
 	if rec.Code != 201 {
 		t.Fatalf("buat admin: %d %s", rec.Code, rec.Body)
 	}
+	if rec := e.do("POST", "/platform/admins", tok, `{"name":"Tanpa Role","email":"x-`+newEmail+`","password":"sandi-aman-456"}`); rec.Code != 422 || !strings.Contains(rec.Body.String(), "role_id") {
+		t.Errorf("tanpa role: %d %s, want 422 role_id", rec.Code, rec.Body)
+	}
 	id2 := uuid.MustParse(extract(t, rec.Body.String(), "id"))
 	t.Cleanup(func() { e.dropAdmin(id2) })
-	if rec := e.do("POST", "/platform/admins", tok, `{"name":"Dua","email":"`+newEmail+`","password":"sandi-aman-456"}`); rec.Code != 409 {
+	if rec := e.do("POST", "/platform/admins", tok, `{"name":"Dua","email":"`+newEmail+`","password":"sandi-aman-456","role_id":"`+owner.String()+`"}`); rec.Code != 409 {
 		t.Errorf("email ganda: %d, want 409", rec.Code)
 	}
 	if rec := e.do("POST", "/platform/admins", tok, `{"name":"Tiga","email":"bukan-email","password":"x"}`); rec.Code != 422 {

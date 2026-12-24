@@ -348,7 +348,7 @@ const pos: Messages['pos'] = {
     save: 'Save PIN',
     saved: 'PIN saved.'
   },
-  issue: { stock: 'Only {available} in stock.', stockNone: 'Out of stock.', belowCost: 'Selling price is below cost.' },
+  issue: { stock: 'Only {available} in stock.', stockNone: 'Out of stock.', belowCost: 'Selling price is below cost.', discountBelowCost: 'The sale discount brings the total below cost. Reduce the discount.' },
   lineError: 'Line {n} ({name})',
   qtyField: 'QTY',
   qtyFieldHint: 'Quantity for the next item you press Enter on (empty = 1). Enter on an empty field moves focus to the other field.',

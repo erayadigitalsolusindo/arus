@@ -31,6 +31,7 @@ import (
 	"aciraba/internal/approval"
 	"aciraba/internal/audit"
 	"aciraba/internal/authz"
+	"aciraba/internal/erapay"
 	gen "aciraba/internal/gen"
 	"aciraba/internal/item"
 	"aciraba/internal/member"
@@ -384,6 +385,7 @@ type norm struct {
 	vouchers    []string // kode kupon (HURUF BESAR, tanpa duplikat)
 	credit      bool
 	forceEraPay bool
+	eraPolled   map[uuid.UUID]erapay.Payment // status QRIS yang diambil sebelum transaksi (pollExternalPayments)
 	occurredAt  *time.Time
 	offline     bool
 	// keep (hanya edit nota): baris nota asli per item|satuan. Baris yang cocok mempertahankan harga, harga normal, dan HPP
@@ -920,6 +922,9 @@ func (s *Service) Create(ctx context.Context, a authz.Actor, key string, in Requ
 		return Sale{}, false, f
 	}
 	h := n.hash()
+	if n.eraPolled, err = s.pollExternalPayments(ctx, a.TenantID, n); err != nil {
+		return Sale{}, false, err
+	}
 
 	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
 		return s.save(ctx, tx, a, n, key, h, in.Approval, nil)
@@ -1008,6 +1013,9 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 	}
 	lines, t, fe := price(n, infos, out.TaxStorePct, out.TaxGovPct)
 	if len(fe) > 0 {
+		return fe
+	}
+	if fe := manualDiscountError(lines, t); len(fe) > 0 {
 		return fe
 	}
 	vc, nv, lines, t, fe, err := resolveVouchers(ctx, tx, a, n, day, true, infos, out.TaxStorePct, out.TaxGovPct, lines, t)
@@ -1553,6 +1561,9 @@ func (s *Service) quoteTx(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm,
 	}
 	lines, t, fe := price(n, infos, o.TaxStorePct, o.TaxGovPct)
 	if len(fe) > 0 {
+		return Quote{}, fe
+	}
+	if fe := manualDiscountError(lines, t); len(fe) > 0 {
 		return Quote{}, fe
 	}
 	vc, nv, lines, t, fe, err := resolveVouchers(ctx, tx, a, n, day, false, infos, o.TaxStorePct, o.TaxGovPct, lines, t)

@@ -516,13 +516,51 @@ func (s *Service) GetCharge(ctx context.Context, a authz.Actor, id uuid.UUID) (C
 
 // ---- Dipakai penyimpanan nota (sales) ----
 
+// FetchStatuses menanyakan status charge yang belum final ke EraPay. Dipanggil SEBELUM transaksi nota/rekonsiliasi: penyedia
+// yang lambat (sampai 20 detik) tidak boleh menahan koneksi pool maupun kunci baris. Tidak menulis apa pun; hasilnya disimpan
+// VerifyPayment/SettleChargeTx. Charge yang tidak dikenal atau gagal ditanyakan tidak ada di hasil.
+func (s *Service) FetchStatuses(ctx context.Context, tenant uuid.UUID, chargeIDs []uuid.UUID) (map[uuid.UUID]Payment, error) {
+	if s.baseURL == "" || len(chargeIDs) == 0 {
+		return map[uuid.UUID]Payment{}, nil
+	}
+	var cl *Client
+	open := map[uuid.UUID]string{} // id charge -> id pembayaran EraPay
+	err := db.WithTenant(ctx, s.pool, tenant, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id, erapay_payment_id FROM erapay_charges
+			WHERE tenant_id = $1 AND id = ANY($2) AND erapay_payment_id <> '' AND status IN ('pending', 'unknown')`, tenant, chargeIDs)
+		if err != nil {
+			return err
+		}
+		var id uuid.UUID
+		var paymentID string
+		if _, err := pgx.ForEachRow(rows, []any{&id, &paymentID}, func() error { open[id] = paymentID; return nil }); err != nil {
+			return err
+		}
+		if len(open) > 0 {
+			cl, err = s.clientTx(ctx, tx, tenant)
+		}
+		return err
+	})
+	out := make(map[uuid.UUID]Payment, len(open))
+	if err != nil || cl == nil {
+		return out, err
+	}
+	for id, paymentID := range open {
+		if p, gerr := cl.Get(ctx, paymentID); gerr == nil {
+			out[id] = p
+		}
+	}
+	return out, nil
+}
+
 // VerifyPayment memastikan pembayaran berjenis EraPay QRIS di nota benar-benar lunas. isEra=false bila methodID bukan metode EraPay
 // milik tenant (tak ada yang diperiksa). Bila isEra, ref harus id charge yang LUNAS, nominal sama, dan belum dipakai nota lain
-// (reuseSale = nota yang sedang direvisi; boleh memakai ulang charge miliknya). Bila force=true, charge yang masih `pending`/
+// (reuseSale = nota yang sedang direvisi; boleh memakai ulang charge miliknya). polled = hasil FetchStatuses yang diambil
+// pemanggil sebelum transaksi (penyedia tidak pernah dihubungi dari sini). Bila force=true, charge yang masih `pending`/
 // `unknown` (belum ada keputusan akhir karena penyedia tidak dapat dihubungi) juga boleh dipakai nota → mengembalikan
-// pending=true supaya nota ditandai `erapay_pending` dan dicek penjadwal nanti. Dalam mode force, penyedia TIDAK dihubungi:
-// justru membiarkan nota tersimpan walau EraPay/DOKU down. Baris charge dikunci sampai transaksi selesai.
-func (s *Service) VerifyPayment(ctx context.Context, tx pgx.Tx, tenant, methodID uuid.UUID, ref string, amount decimal.Decimal, reuseSale *uuid.UUID, force bool) (chargeID uuid.UUID, isEra bool, pending bool, err error) {
+// pending=true supaya nota ditandai `erapay_pending` dan dicek penjadwal nanti. Dalam mode force, pemanggil TIDAK menghubungi
+// penyedia (polled kosong): justru membiarkan nota tersimpan walau EraPay/DOKU down. Baris charge dikunci sampai transaksi selesai.
+func (s *Service) VerifyPayment(ctx context.Context, tx pgx.Tx, tenant, methodID uuid.UUID, ref string, amount decimal.Decimal, reuseSale *uuid.UUID, force bool, polled map[uuid.UUID]Payment) (chargeID uuid.UUID, isEra bool, pending bool, err error) {
 	var mid uuid.UUID
 	if err := tx.QueryRow(ctx, `SELECT method_id FROM erapay_methods WHERE tenant_id = $1`, tenant).Scan(&mid); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -537,25 +575,12 @@ func (s *Service) VerifyPayment(ctx context.Context, tx pgx.Tx, tenant, methodID
 	if perr != nil {
 		return uuid.Nil, true, false, ErrChargeNotOK
 	}
-	c, err := scanCharge(tx.QueryRow(ctx, `SELECT `+chargeCols+` FROM erapay_charges WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, id, tenant))
+	c, err := lockChargeTx(ctx, tx, tenant, id, polled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, true, false, ErrChargeNotOK
 	}
 	if err != nil {
 		return uuid.Nil, true, false, err
-	}
-	if !force && c.Status != StatusSucceeded && c.paymentID != "" { // mungkin sudah lunas tapi belum sempat di-poll
-		cl, cerr := s.clientTx(ctx, tx, tenant)
-		if cerr != nil {
-			return uuid.Nil, true, false, cerr
-		}
-		if cl != nil {
-			if p, gerr := cl.Get(ctx, c.paymentID); gerr == nil {
-				if c, err = storeTx(ctx, tx, tenant, c.ID, p); err != nil {
-					return uuid.Nil, true, false, err
-				}
-			}
-		}
 	}
 	if c.paymentID == "" && c.Status != StatusSucceeded {
 		// Belum pernah terkirim ke EraPay/penyedia (gagal sebelum ada QR): tidak ada pembayaran yang bisa dicek rekonsiliasi.
@@ -578,32 +603,24 @@ func (s *Service) VerifyPayment(ctx context.Context, tx pgx.Tx, tenant, methodID
 	}
 }
 
-// PollChargeTx memutakhirkan status satu charge EraPay dari penyedia dan mengembalikan status termutakhir. Dipakai penjadwal
-// rekonsiliasi (sales): ia membaca daftar target lintas tenant lewat erapay_reconcile_targets(), lalu memproses tiap tenant
-// di dalam transaksi RLS-nya sendiri. Bila penyedia tidak terjangkau atau key sudah dicabut, mengembalikan status tersimpan
-// tanpa galat agar dicoba lagi pada putaran berikutnya. Baris charge dikunci sampai transaksi selesai.
-func (s *Service) PollChargeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, paymentID string) (string, error) {
-	c, err := scanCharge(tx.QueryRow(ctx, `SELECT `+chargeCols+` FROM erapay_charges WHERE tenant_id = $1 AND erapay_payment_id = $2 FOR UPDATE`, tenant, paymentID))
+// SettleChargeTx menyimpan status hasil FetchStatuses (bila ada) ke satu charge dan mengembalikan status termutakhir. Dipakai
+// penjadwal rekonsiliasi (sales) di dalam transaksi RLS tenant. Tanpa hasil (penyedia tidak terjangkau atau key dicabut),
+// status tersimpan dikembalikan agar dicoba lagi pada putaran berikutnya. Baris charge dikunci sampai transaksi selesai.
+func (s *Service) SettleChargeTx(ctx context.Context, tx pgx.Tx, tenant, chargeID uuid.UUID, polled map[uuid.UUID]Payment) (string, error) {
+	c, err := lockChargeTx(ctx, tx, tenant, chargeID, polled)
+	return c.Status, err
+}
+
+// lockChargeTx mengunci baris charge lalu menyimpan status dari penyedia bila ada; status akhir tidak diturunkan (storeTx).
+func lockChargeTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, polled map[uuid.UUID]Payment) (chargeRow, error) {
+	c, err := scanCharge(tx.QueryRow(ctx, `SELECT `+chargeCols+` FROM erapay_charges WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, id, tenant))
 	if err != nil {
-		return "", err
+		return chargeRow{}, err
 	}
-	switch c.Status {
-	case StatusSucceeded, "failed", "expired", "cancelled":
-		return c.Status, nil // sudah ada keputusan akhir: tidak perlu menghubungi penyedia lagi
+	if p, ok := polled[id]; ok {
+		return storeTx(ctx, tx, tenant, id, p)
 	}
-	cl, cerr := s.clientTx(ctx, tx, tenant)
-	if cerr != nil {
-		return "", cerr
-	}
-	if cl == nil {
-		return c.Status, nil
-	}
-	if p, gerr := cl.Get(ctx, c.paymentID); gerr == nil {
-		if c, err = storeTx(ctx, tx, tenant, c.ID, p); err != nil {
-			return "", err
-		}
-	} // gagal menghubungi EraPay: biarkan status tersimpan, dicek lagi putaran berikutnya
-	return c.Status, nil
+	return c, nil
 }
 
 // LinkPayment menandai charge terpakai oleh nota saleID (dipanggil setelah nota disimpan, di transaksi yang sama).

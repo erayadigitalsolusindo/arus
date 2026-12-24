@@ -18,6 +18,7 @@ import (
 	"aciraba/internal/authz"
 	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/platform/storage"
+	"aciraba/internal/platform/testdb"
 )
 
 type fx struct {
@@ -71,12 +72,7 @@ func setup(t *testing.T) *fx {
 		exec(`INSERT INTO roles (id, tenant_id, name) VALUES ($1, $2, 'Kasir')`, role, tid)
 		exec(`INSERT INTO users (id, tenant_id, role_id, email, name, password_hash) VALUES ($1, $2, $3, $4, $5, $6)`,
 			user, tid, role, user.String()+"@uji.test", name, hash)
-		t.Cleanup(func() {
-			for _, tbl := range []string{"audit_log", "users", "roles", "outlets"} {
-				_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tid)
-			}
-			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tid)
-		})
+		t.Cleanup(func() { testdb.DropTenants(t, admin, tid) })
 		return authz.Actor{TenantID: tid, UserID: user, OutletID: outlet, Name: name, Outlets: map[uuid.UUID]bool{outlet: true}}
 	}
 	f.a1, f.a2 = mk("Budi"), mk("Siti")

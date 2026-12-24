@@ -3,6 +3,7 @@ package sales
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -40,8 +41,8 @@ func (v voucherCalc) infos() []VoucherInfo {
 	return out
 }
 
-// costFloor = jumlah HPP barang yang tidak boleh dijual rugi. Potongan yang tidak memakai persetujuan PIN (tukar poin,
-// kupon) tidak boleh membuat nota di bawah angka ini.
+// costFloor = jumlah HPP barang yang tidak boleh dijual rugi. Potongan yang tidak memakai persetujuan PIN (potongan
+// nota manual, tukar poin, kupon) tidak boleh membuat nota di bawah angka ini.
 func costFloor(lines []calcLine) dec {
 	floor := decimal.Zero
 	for _, l := range lines {
@@ -50,6 +51,16 @@ func costFloor(lines []calcLine) dec {
 		}
 	}
 	return floor
+}
+
+// manualDiscountError menolak potongan nota manual yang membuat nota di bawah HPP (PRD §7.4). Dipanggil sebelum kupon dan
+// poin ikut masuk t.discount. Baris yang sudah di bawah HPP punya tandanya sendiri: dilewati agar quote tetap memuatnya.
+func manualDiscountError(lines []calcLine, t totals) FieldErrors {
+	lineBelowCost := slices.ContainsFunc(lines, func(l calcLine) bool { return l.issue == codeBelowCost })
+	if !t.discount.IsPositive() || lineBelowCost || !t.subtotal.Sub(t.discount).LessThan(costFloor(lines)) {
+		return nil
+	}
+	return FieldErrors{"discount": codeBelowCost}
 }
 
 // resolveVouchers memeriksa kupon dan menambahkan potongannya ke potongan global nota (norm yang dikembalikan sudah

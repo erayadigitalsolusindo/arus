@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"aciraba/internal/platform/testdb"
 )
 
 // Integrasi Store (fungsi SECURITY DEFINER): kredensial, rotasi, white label, dan pagar akses tabel.
@@ -49,12 +51,8 @@ func TestStoreCredentialsAndBrands(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() {
-		_, _ = admin.Exec(ctx, `DELETE FROM api_credentials WHERE tenant_id = ANY($1)`, []uuid.UUID{tenant, other})
 		_, _ = admin.Exec(ctx, `DELETE FROM api_doc_brandings WHERE slug LIKE 'uji-%'`)
-		for _, tbl := range []string{"users", "roles", "outlets"} {
-			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tenant)
-		}
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = ANY($1)`, []uuid.UUID{tenant, other})
+		testdb.DropTenants(t, admin, tenant, other)
 		_, _ = admin.Exec(ctx, `DELETE FROM platform_admins WHERE id = $1`, adminID)
 	})
 

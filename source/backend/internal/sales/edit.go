@@ -234,6 +234,9 @@ func (s *Service) Edit(ctx context.Context, a authz.Actor, id uuid.UUID, key str
 	}
 	sum := sha256.Sum256([]byte("edit|" + id.String() + "|" + reason + "|" + n.hash()))
 	h := hex.EncodeToString(sum[:])
+	if n.eraPolled, err = s.pollExternalPayments(ctx, a.TenantID, n); err != nil {
+		return Sale{}, false, err
+	}
 
 	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
 		q := gen.New(tx)

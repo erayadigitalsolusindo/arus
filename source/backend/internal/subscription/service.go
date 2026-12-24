@@ -236,8 +236,31 @@ func store(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, p erapay.Paymen
 }
 
 // settle memutakhirkan satu pembayaran dari EraPay dan mengaktifkan langganan bila lunas (sekali). Dipakai klien (polling) dan
-// penjadwal. Gagal menghubungi EraPay bukan galat: status tersimpan dikembalikan, dicoba lagi nanti.
-func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (payRow, error) {
+// penjadwal. EraPay dihubungi di luar transaksi (boleh lambat tanpa menahan koneksi pool atau kunci baris). Gagal menghubungi
+// EraPay bukan galat: status tersimpan dikembalikan, dicoba lagi nanti.
+func (s *Service) settle(ctx context.Context, tenant, id uuid.UUID) (payRow, error) {
+	var c payRow
+	err := db.WithTenant(ctx, s.pool, tenant, func(tx pgx.Tx) (err error) {
+		c, err = loadPay(ctx, tx, tenant, `sp.id = $2`, id)
+		return err
+	})
+	if err != nil {
+		return payRow{}, err
+	}
+	var polled *erapay.Payment
+	if c.paymentID != "" && (c.Status == "pending" || c.Status == "unknown") && s.client != nil {
+		if p, gerr := s.client.Get(ctx, c.paymentID); gerr == nil {
+			polled = &p
+		}
+	}
+	err = db.WithTenant(ctx, s.pool, tenant, func(tx pgx.Tx) (err error) {
+		c, err = settleTx(ctx, tx, tenant, id, polled)
+		return err
+	})
+	return c, err
+}
+
+func settleTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, polled *erapay.Payment) (payRow, error) {
 	var locked uuid.UUID
 	if err := tx.QueryRow(ctx, `SELECT id FROM subscription_payments WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, id, tenant).Scan(&locked); err != nil {
 		return payRow{}, err
@@ -246,11 +269,9 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (
 	if err != nil {
 		return payRow{}, err
 	}
-	if c.paymentID != "" && (c.Status == "pending" || c.Status == "unknown") && s.client != nil {
-		if p, gerr := s.client.Get(ctx, c.paymentID); gerr == nil {
-			if c, err = store(ctx, tx, tenant, id, p); err != nil {
-				return payRow{}, err
-			}
+	if polled != nil {
+		if c, err = store(ctx, tx, tenant, id, *polled); err != nil { // status akhir tidak diturunkan
+			return payRow{}, err
 		}
 	}
 	if c.Status == "succeeded" && !c.Applied {
@@ -278,12 +299,7 @@ func (s *Service) GetPayment(ctx context.Context, a authz.Actor, id uuid.UUID) (
 	if err := checkBuyer(a); err != nil {
 		return Payment{}, err
 	}
-	var c payRow
-	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
-		var e error
-		c, e = s.settle(ctx, tx, a.TenantID, id)
-		return e
-	})
+	c, err := s.settle(ctx, a.TenantID, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Payment{}, ErrNotFound
 	}
@@ -343,11 +359,7 @@ func (r *Reconciler) Tick(ctx context.Context) int {
 	}
 	rows.Close()
 	for _, t := range ts {
-		err := db.WithTenant(ctx, r.svc.pool, t.tenant, func(tx pgx.Tx) error {
-			_, e := r.svc.settle(ctx, tx, t.tenant, t.id)
-			return e
-		})
-		if err != nil {
+		if _, err := r.svc.settle(ctx, t.tenant, t.id); err != nil {
 			r.log.Error("rekonsiliasi paket gagal", "payment", t.id, "err", err)
 		}
 	}

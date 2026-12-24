@@ -76,7 +76,7 @@ Isian (password harus sama dengan `deploy/.env`: `sudo grep PASSWORD /srv/arus/d
 
 | Baris | Isi |
 |---|---|
-| `DATABASE_URL` | ganti `GANTI_APP_PASSWORD` → `POSTGRES_APP_PASSWORD` |
+| `DATABASE_URL` | ganti `GANTI_APP_PASSWORD` → `POSTGRES_APP_PASSWORD`; `pool_max_conns=20` = koneksi maksimum per proses API, jumlah semua proses harus di bawah `max_connections` Postgres (bawaan 100) |
 | `MIGRATE_DATABASE_URL` | ganti `GANTI_OWNER_PASSWORD` → `POSTGRES_PASSWORD` |
 | `REDIS_URL` | ganti `GANTI_REDIS_PASSWORD` → `REDIS_PASSWORD` |
 | `JWT_SECRET` | `openssl rand -base64 48`. **Simpan di password manager; jangan diganti setelah live** (PIN penyetuju dan 2FA admin jadi tak terbaca) |
@@ -111,7 +111,7 @@ sudo cp /srv/arus/deploy/manual/nginx-api.conf /etc/nginx/sites-available/arus-a
 sudo ln -s /etc/nginx/sites-available/arus-web /etc/nginx/sites-enabled/
 sudo ln -s /etc/nginx/sites-available/arus-api /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
-sudo nginx -t && sudo systemctl reload nginx
+sudo nginx -t && sudo systemctl reload nginx      # butuh nginx-realip.conf dan nginx-security-headers.conf di /srv/arus/deploy (langkah 3)
 
 # SSL: certbot menambah blok 443 + redirect HTTP→HTTPS ke file di atas
 sudo certbot --nginx -d arus.erayadigital.co.id -d arus-api.erayadigital.co.id --redirect --agree-tos -m EMAIL_ANDA
@@ -155,7 +155,7 @@ sudo apt install -y unattended-upgrades fail2ban && sudo dpkg-reconfigure -plow 
 | Login berhasil lalu langsung keluar / refresh 401 | `CORS_ORIGINS`/`APP_BASE_URL` tak persis `https://arus.erayadigital.co.id` (tanpa slash akhir), atau web & API beda domain induk |
 | 502 Bad Gateway di API | service mati: `sudo systemctl status arus-api`, `journalctl -u arus-api -n 50` |
 | Unggah gambar 413 | `client_max_body_size 12m` tak terpasang di server block API |
-| Rate limit/lockout memukul semua pengguna sekaligus | `TRUST_PROXY=true` belum diset atau nginx tak meneruskan `X-Forwarded-For` |
+| Rate limit/lockout memukul semua pengguna sekaligus | `TRUST_PROXY=true` belum diset, atau situs lewat Cloudflare/server edge tetapi `nginx-realip.conf` belum di-include (untuk edge: IP-nya belum diisi di `nginx-api.conf`) |
 | PIN penyetuju/2FA mendadak tak valid | `JWT_SECRET` berubah |
 | `permission denied` menulis unggahan | `sudo chown -R arus:arus /srv/arus/data` |
 

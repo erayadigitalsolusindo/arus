@@ -20,6 +20,7 @@ import (
 	"aciraba/internal/authz"
 	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/platform/httpx"
+	"aciraba/internal/platform/testdb"
 )
 
 // Integrasi gateway: tanda tangan, IP, replay, timestamp, rate limit, status kredensial, dan jalur ke handler asli dengan izin
@@ -63,12 +64,7 @@ func TestGatewayEndToEnd(t *testing.T) {
 			t.Fatalf("siapkan: %v", err)
 		}
 	}
-	t.Cleanup(func() {
-		for _, tbl := range []string{"api_credentials", "user_outlets", "users", "roles", "outlets"} {
-			_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tenant)
-		}
-		_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tenant)
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, tenant) })
 
 	const jwtSecret = "rahasia-uji-rahasia-uji-rahasia-uji-123"
 	store, err := NewStore(app, jwtSecret)

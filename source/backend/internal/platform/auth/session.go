@@ -115,6 +115,9 @@ if v then
   redis.call('SET', KEYS[3], v, 'EX', ttl)
   redis.call('SET', 'fam:' .. fam, KEYS[3], 'EX', ttl)
   redis.call('EXPIRE', 'fo:' .. fam, ttl)
+  -- Indeks usr: harus hidup selama rantainya; tanpa ini RevokeUser melewatkan sesi yang terus dirotasi > 30 hari.
+  redis.call('SADD', 'usr:' .. uid, fam)
+  redis.call('EXPIRE', 'usr:' .. uid, ARGV[1])
   redis.call('SET', KEYS[2], fam .. '|' .. uid .. '|' .. r .. '|' .. ARGV[4], 'EX', ARGV[1])
   return {1, uid, r, fam}
 end

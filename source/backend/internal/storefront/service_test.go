@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"aciraba/internal/authz"
+	"aciraba/internal/platform/testdb"
 )
 
 type env struct {
@@ -59,14 +60,7 @@ func newEnv(t *testing.T) *env {
 		actors[i] = authz.Actor{TenantID: tid, UserID: uid, OutletID: oid, Name: "Pemilik", Perms: authz.Permissions{All: true}, Outlets: map[uuid.UUID]bool{oid: true}}
 	}
 	e.a, e.b = actors[0], actors[1]
-	t.Cleanup(func() {
-		for _, tid := range e.tenants {
-			for _, tbl := range []string{"audit_log", "storefront_versions", "storefronts", "item_images", "items", "units", "categories", "user_outlets", "users", "roles", "outlets"} {
-				_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tid)
-			}
-			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tid)
-		}
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, e.tenants[:]...) })
 	return e
 }
 

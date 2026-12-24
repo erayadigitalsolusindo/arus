@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"aciraba/internal/authz"
+	"aciraba/internal/platform/testdb"
 )
 
 type fx struct {
@@ -63,14 +64,7 @@ func setup(t *testing.T) *fx {
 		return id
 	}
 	f.item1, f.item2, f.otherItem = mk(f.t1, "1000"), mk(f.t1, "2000"), mk(f.t2, "3000")
-	t.Cleanup(func() {
-		for _, tid := range []uuid.UUID{f.t1, f.t2} {
-			for _, tbl := range []string{"pos_shortcuts", "item_outlet_prices", "items", "units", "users", "roles", "outlets"} {
-				_, _ = admin.Exec(ctx, `DELETE FROM `+tbl+` WHERE tenant_id = $1`, tid)
-			}
-			_, _ = admin.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, tid)
-		}
-	})
+	t.Cleanup(func() { testdb.DropTenants(t, admin, f.t1, f.t2) })
 	return f
 }
 

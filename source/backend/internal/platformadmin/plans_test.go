@@ -3,6 +3,7 @@ package platformadmin
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -29,8 +30,20 @@ func TestPlansSeedAndCRUD(t *testing.T) {
 			free = &plans[i]
 		}
 	}
-	if free == nil || !free.IsDefault || free.MaxTxPerDay == nil || *free.MaxTxPerDay != 100 || free.MaxUsers == nil || *free.MaxUsers != 2 {
-		t.Fatalf("seed FREE = %+v", free)
+	if free == nil || !free.IsDefault {
+		t.Fatalf("paket FREE = %+v", free)
+	}
+	// Operator boleh mengubah batas FREE (DB dev memang begitu): angka seed hanya diperiksa bila barisnya belum pernah diubah.
+	var maxTx, maxUsers *int
+	var pristine bool
+	if err := e.admin.QueryRow(ctx, `SELECT max_tx_per_day, max_users, updated_at = created_at FROM plans WHERE id = $1`, free.ID).Scan(&maxTx, &maxUsers, &pristine); err != nil {
+		t.Fatal(err)
+	}
+	if pristine {
+		maxTx, maxUsers = intPtr(100), intPtr(2)
+	}
+	if !reflect.DeepEqual(free.MaxTxPerDay, maxTx) || !reflect.DeepEqual(free.MaxUsers, maxUsers) {
+		t.Fatalf("batas FREE = %+v, asli dari seed: %v", free, pristine)
 	}
 
 	code := "uji-" + uuid.NewString()[:8]
@@ -60,7 +73,9 @@ func TestPlansSeedAndCRUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Paket default tidak boleh dijual sendiri dan tetap aktif walau diminta nonaktif.
-	def := SavePlanInput{ID: &free.ID, Name: free.Name, Price: decimal.Zero, MaxTxPerDay: free.MaxTxPerDay, MaxUsers: free.MaxUsers, Active: false}
+	// Semua isian dikirim ulang apa adanya: SavePlan menimpa seluruh baris, dan baris ini milik operator.
+	def := SavePlanInput{ID: &free.ID, Name: free.Name, Description: free.Description, Price: decimal.RequireFromString(free.Price), DurationDays: free.DurationDays,
+		MaxTxPerDay: free.MaxTxPerDay, MaxUsers: free.MaxUsers, MaxItems: free.MaxItems, SortOrder: free.SortOrder, Modules: free.Modules, Highlights: free.Highlights, Active: false}
 	if _, err := e.svc.SavePlan(ctx, a, def); err != nil {
 		t.Fatal(err)
 	}
@@ -73,6 +88,15 @@ func TestPlansSeedAndCRUD(t *testing.T) {
 	def.Price, def.DurationDays, def.Active = decimal.NewFromInt(1000), intPtr(30), true
 	if _, err := e.svc.SavePlan(ctx, a, def); err == nil {
 		t.Fatal("paket default dijual sendiri harus ditolak")
+	}
+	after, err := e.svc.ListPlans(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range after {
+		if p.ID == free.ID && !reflect.DeepEqual(p, *free) {
+			t.Fatalf("paket FREE berubah oleh test: %+v -> %+v", *free, p)
+		}
 	}
 
 	// Pasang ke tenant dengan override; lalu kembali ke default.

@@ -23,7 +23,8 @@
 
 (api_upstream) {
 	reverse_proxy https://arus-api.erayadigital.co.id {
-		# X-Forwarded-For (alamat klien asli untuk rate limit/lockout API; API butuh TRUST_PROXY=true) sudah diisi Caddy sendiri.
+		# Caddy membuang X-Forwarded-For kiriman klien dan mengisinya dengan alamat klien (bawaan, tanpa trusted_proxies).
+		# Agar API memakainya, proxy di depan API harus mempercayai IP server edge ini: lihat DOMAIN-KUSTOM.md bagian B.
 	}
 }
 
@@ -34,6 +35,16 @@ https:// {
 
 	# Kompres JS/CSS/JSON ke browser (respons yang sudah terkompres dari upstream dibiarkan apa adanya).
 	encode zstd gzip
+
+	# Header keamanan bila upstream belum memasangnya ("?" = tidak menimpa): halaman web mendapat CSP lengkap dari <meta>
+	# index.html, sedangkan API dan landing tenant membawa header dan CSP-nya sendiri.
+	header {
+		?X-Content-Type-Options nosniff
+		?X-Frame-Options DENY
+		?Referrer-Policy strict-origin-when-cross-origin
+		?Content-Security-Policy "frame-ancestors 'none'"
+		?Strict-Transport-Security max-age=15552000
+	}
 
 	# Rute API yang tidak pernah berupa halaman SPA (dibuka juga lewat tautan langsung, mis. unduh APK, OAuth, MCP).
 	@api_only path /public/* /s/* /oauth/* /.well-known/* /mcp /mcp/* /healthz /ext/*
