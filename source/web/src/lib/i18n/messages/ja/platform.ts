@@ -41,6 +41,7 @@ const platform: Messages['platform'] = {
     locHint: '位置はテナントが「設定 › 店舗」のGPSボタンで登録します。',
     empty: 'データがありません。', loadFailed: 'レポートの読み込みに失敗しました。'
   },
+  censor: { label: 'マスク表示', off: 'マスクなし', name: 'テナント名を隠す', amount: '金額を隠す', both: 'テナント名と金額を隠す' },
   live: {
     title: "ライブ売上",
     sub: "全テナントの取引をリアルタイムで監視します。 売上返品は含まれません。",

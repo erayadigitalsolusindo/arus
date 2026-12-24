@@ -9,10 +9,12 @@
   import StatCard from '#lib/platform/StatCard.svelte';
   import LineChart from '#lib/platform/LineChart.svelte';
   import StackedChart from '#lib/platform/StackedChart.svelte';
+  import CensorSelect from '#lib/platform/CensorSelect.svelte';
+  import { censor, censorName, censorAmount } from '#lib/platform/censor.svelte.ts';
   import { relativeTime } from '#lib/platform/relative.ts';
 
   // Uang platform selalu Rupiah (nilai transaksi tenant), tanpa desimal.
-  const rp = (n: number) => 'Rp ' + formatNumber(Math.round(n), { maximumFractionDigits: 0 });
+  const rp = (n: number) => censorAmount('Rp ' + formatNumber(Math.round(n), { maximumFractionDigits: 0 }));
   const th = 'px-4 py-2.5 font-semibold';
   const DAY = 86_400_000;
 
@@ -114,7 +116,11 @@
     return out;
   });
   const dayLabels = $derived(days.map((d) => formatDate(d)));
-  const fmtMetric = (n: number) => (metric === 'revenue' ? rp(n) : formatNumber(n));
+  // Fungsi baru setiap metrik/sensor berubah, supaya grafik menggambar ulang label sumbunya.
+  const fmtMetric = $derived.by(() => {
+    void censor.amounts;
+    return metric === 'revenue' ? (n: number) => rp(n) : (n: number) => formatNumber(n);
+  });
   // Peta tenant → (hari → nilai) menurut metrik terpilih.
   const byTenant = $derived.by(() => {
     const m = new Map<string, Map<string, number>>();
@@ -131,7 +137,7 @@
   const stackSets = $derived.by(() => {
     const rows = sales.map((r) => ({ r, s: seriesOf(r.tenant_id) })).filter((x) => x.s.some((v) => v > 0));
     rows.sort((a, b) => b.s.reduce((p, v) => p + v, 0) - a.s.reduce((p, v) => p + v, 0));
-    const out = rows.slice(0, 8).map((x, i) => ({ label: x.r.name, data: x.s, color: PALETTE[i] }));
+    const out = rows.slice(0, 8).map((x, i) => ({ label: censorName(x.r.name), data: x.s, color: PALETTE[i] }));
     if (rows.length > 8) {
       const rest = days.map(() => 0);
       for (const x of rows.slice(8)) x.s.forEach((v, i) => (rest[i] += v));
@@ -228,9 +234,12 @@
   onMount(loadSales);
 </script>
 
-<div>
-  <h1 class="font-display font-bold text-[22px] tracking-tight">{t('platform.reports.tabSales')}</h1>
-  <p class="text-[12.5px] mt-1 text-[var(--text-tertiary)] max-w-2xl">{t('platform.reports.sub')}</p>
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="font-display font-bold text-[22px] tracking-tight">{t('platform.reports.tabSales')}</h1>
+    <p class="text-[12.5px] mt-1 text-[var(--text-tertiary)] max-w-2xl">{t('platform.reports.sub')}</p>
+  </div>
+  <CensorSelect />
 </div>
 
 {#if error}
@@ -344,7 +353,7 @@
       <span class="text-[26px] leading-none transition-transform group-hover:scale-110 group-hover:-rotate-6" aria-hidden="true">🏆</span>
       <span class="min-w-0 flex-1">
         <span class="block font-display font-bold text-[14px]">{t('platform.reports.top10')}</span>
-        <span class="block text-[12px] text-white/75 truncate">👑 {top[0].name} · {rp(Number(top[0].revenue))}</span>
+        <span class="block text-[12px] text-white/75 truncate">👑 {censorName(top[0].name)} · {rp(Number(top[0].revenue))}</span>
       </span>
       <span class="shrink-0 text-[12px] font-semibold rounded-full bg-white/15 px-3 py-1 group-hover:bg-white/25">{t('platform.reports.podiumOpen')} →</span>
     </button>
@@ -368,7 +377,7 @@
                     style="background:{m.grad};box-shadow:0 0 0 3px #1e1b4b,0 0 0 5px {m.ring}{rank === 1 ? ',0 0 34px 6px ' + m.ring + '88' : ''}">
                     {r.name.slice(0, 1).toUpperCase()}
                   </div>
-                  <p class="mt-2 font-semibold text-[13px] truncate max-w-full">{r.name}</p>
+                  <p class="mt-2 font-semibold text-[13px] truncate max-w-full">{censorName(r.name)}</p>
                   <p class="text-[12.5px] tabular-nums font-bold" style="color:{m.ring}">{rp(Number(r.revenue))}</p>
                   <p class="text-[10.5px] text-white/60 mb-2">{formatNumber(r.sales_count)} {t('platform.reports.notes').toLowerCase()}</p>
                 </div>
@@ -388,7 +397,7 @@
               <li class="row flex items-center gap-3 py-2" style="animation-delay:{1.4 + i * 0.08}s">
                 <span class="w-7 h-7 shrink-0 rounded-full grid place-items-center text-[12px] font-bold bg-[var(--surface-sunken)] text-[var(--text-secondary)]">{i + 4}</span>
                 <a href="/platform/tenants/{r.tenant_id}" class="min-w-0 flex-1 hover:underline">
-                  <span class="block font-semibold text-[12.5px] truncate">{r.name}</span>
+                  <span class="block font-semibold text-[12.5px] truncate">{censorName(r.name)}</span>
                   <span class="block h-1.5 mt-1 rounded-full bg-[var(--surface-sunken)] overflow-hidden"><span class="bar block h-full rounded-full bg-[var(--color-primary-500)]" style="width:{Math.max(2, (Number(r.revenue) / topMax) * 100)}%;animation-delay:{1.5 + i * 0.08}s"></span></span>
                 </a>
                 <span class="text-[12.5px] tabular-nums font-semibold shrink-0">{rp(Number(r.revenue))}</span>
@@ -430,7 +439,7 @@
                 {@const tot = m ? PAYKEYS.reduce((a, k) => a + m[k], 0) : 0}
                 <li class="py-2.5">
                   <div class="flex items-center justify-between gap-2 text-[12.5px]">
-                    <a href="/platform/tenants/{r.tenant_id}" class="font-semibold truncate hover:underline">{r.name}</a>
+                    <a href="/platform/tenants/{r.tenant_id}" class="font-semibold truncate hover:underline">{censorName(r.name)}</a>
                     <span class="text-[11.5px] tabular-nums text-[var(--text-tertiary)] shrink-0">{formatNumber(tot)} {t('platform.reports.payTx')}</span>
                   </div>
                   {#if m && tot > 0}
@@ -482,7 +491,7 @@
               {@const gr = pct(Number(r.revenue), Number(r.prev_revenue))}
               <tr class="border-t border-[var(--border-subtle)] cursor-pointer hover:bg-[var(--surface-sunken)]" onclick={() => toggle(r.tenant_id)} aria-expanded={openId === r.tenant_id}>
                 <td class="px-4 py-2.5">
-                  <div class="font-semibold">{r.name}{#if !r.active} <span class="badge-neutral rounded-full px-1.5 py-0.5 text-[10.5px]">{t('platform.reports.inactive')}</span>{/if}</div>
+                  <div class="font-semibold">{censorName(r.name)}{#if !r.active} <span class="badge-neutral rounded-full px-1.5 py-0.5 text-[10.5px]">{t('platform.reports.inactive')}</span>{/if}</div>
                   <span class="badge-soft rounded-full px-1.5 py-0.5 text-[10.5px] {st.cls}">{st.label}</span>
                 </td>
                 <td class="px-4 py-2.5">{r.plan_name}</td>
@@ -500,11 +509,11 @@
                   <td colspan="10" class="px-4 py-4">
                     <div class="flex items-center justify-between gap-3 mb-3">
                       <p class="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">{t('platform.reports.detail')}</p>
-                      <a href="/platform/tenants/{r.tenant_id}" class="text-[12px] text-[var(--color-primary-700)] hover:underline">{r.name} →</a>
+                      <a href="/platform/tenants/{r.tenant_id}" class="text-[12px] text-[var(--color-primary-700)] hover:underline">{censorName(r.name)} →</a>
                     </div>
                     <div class="rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-3.5 mb-4">
                       <p class="text-[12px] font-semibold mb-2">{t('platform.reports.chartTrend')} · {t(metric === 'revenue' ? 'platform.reports.chartRevenue' : 'platform.reports.chartCount')}</p>
-                      <StackedChart labels={dayLabels} sets={[{ label: r.name, data: seriesOf(r.tenant_id), color: '#6366f1' }]} fmt={fmtMetric} stacked={false} height={200} />
+                      <StackedChart labels={dayLabels} sets={[{ label: censorName(r.name), data: seriesOf(r.tenant_id), color: '#6366f1' }]} fmt={fmtMetric} stacked={false} height={200} />
                     </div>
                     {#if detail}
                       {@const d = detail}
@@ -572,7 +581,7 @@
                               {#each d.outlets as o (o.name)}
                                 <div class="flex items-center gap-2 py-1 text-[12px]">
                                   <i class="icon-store text-[13px] text-[var(--text-tertiary)]"></i>
-                                  <span class="min-w-0 flex-1 truncate">{o.name}</span>
+                                  <span class="min-w-0 flex-1 truncate">{censorName(o.name)}</span>
                                   <span class="text-[var(--text-tertiary)] tabular-nums">{formatNumber(o.count)}</span>
                                   <span class="font-semibold tabular-nums w-24 text-end">{rp(Number(o.revenue))}</span>
                                 </div>

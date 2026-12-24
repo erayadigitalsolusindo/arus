@@ -39,6 +39,7 @@ export default {
     locHint: 'Lokasi diisi tenant di Pengaturan › Outlet lewat tombol GPS.',
     empty: 'Belum ada data.', loadFailed: 'Gagal memuat laporan.'
   },
+  censor: { label: 'Sensor', off: 'Tanpa sensor', name: 'Sensor nama tenant', amount: 'Sensor nominal', both: 'Sensor nama tenant & nominal' },
   live: {
     title: "Live Penjualan",
     sub: "Pantau transaksi semua tenant secara langsung. Tidak termasuk retur penjualan.",

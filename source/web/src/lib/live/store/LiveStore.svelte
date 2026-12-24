@@ -13,8 +13,9 @@
 
   // `multi` = pantauan lintas tenant: papan toko mengikuti outlet nota yang sedang dilayani, tanpa kartu angka.
   // `limit` = panjang maksimum `data.recent`.
-  type Props = { data: SceneData | null; outlet?: string; multi?: boolean; limit?: number; comparison?: Snippet; actions?: Snippet };
-  let { data, outlet = '', multi = false, limit = 10, comparison, actions }: Props = $props();
+  // `name` mengubah nama outlet/tenant yang tampil, `hideTotal` menutupi total di struk (sensor Platform).
+  type Props = { data: SceneData | null; outlet?: string; multi?: boolean; limit?: number; name?: (s: string) => string; hideTotal?: boolean; comparison?: Snippet; actions?: Snippet };
+  let { data, outlet = '', multi = false, limit = 10, name = (s) => s, hideTotal = false, comparison, actions }: Props = $props();
 
   type Actor = { sale: Sale; look: Look; scooter: boolean; delay: number; print: number; arrived: boolean };
 
@@ -181,7 +182,7 @@
       </svg>
       {#if multi}
         {#key served?.id}
-          <div class="board"><b>{served?.outlet_name ?? 'ARUS'}</b>{#if served?.tenant_name}<span>{served.tenant_name}</span>{/if}</div>
+          <div class="board"><b>{served?.outlet_name ? name(served.outlet_name) : 'ARUS'}</b>{#if served?.tenant_name}<span>{name(served.tenant_name)}</span>{/if}</div>
         {/key}
       {:else}
         <span class="sign" class:long={outlet.length > 11}>{outlet}</span>
@@ -201,7 +202,7 @@
 
     <div class="printer">
       {#key receipt?.id}
-        {#if receipt}<Receipt sale={receipt} duration={printMs} timezone={data?.timezone} />{/if}
+        {#if receipt}<Receipt sale={receipt} duration={printMs} timezone={data?.timezone} {hideTotal} />{/if}
       {/key}
       <svg viewBox="0 0 100 34"><path d="M3 36V12q0-9 9-9h76q9 0 9 9v24z" fill="#d9632b" stroke="#fff" stroke-width="6" /><path d="M3 36V12q0-9 9-9h76q9 0 9 9v24z" fill="#d9632b" stroke="#1d1a26" stroke-width="2.400" /><path d="M14 7h60" stroke="#f59a63" stroke-width="3" stroke-linecap="round" /><rect x="13" y="16" width="74" height="9" rx="4" fill="#1d1a26" /></svg>
     </div>

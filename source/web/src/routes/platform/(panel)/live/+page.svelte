@@ -6,6 +6,8 @@
   import { errorMessage } from '#lib/i18n/errors.ts';
   import StatCard from '#lib/platform/StatCard.svelte';
   import { relativeTime } from '#lib/platform/relative.ts';
+  import CensorSelect from '#lib/platform/CensorSelect.svelte';
+  import { censor, censorName, censorAmount } from '#lib/platform/censor.svelte.ts';
   import LiveStore from '#lib/live/store/LiveStore.svelte';
   import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
@@ -22,7 +24,7 @@
   let status = $state<'connecting' | 'live' | 'offline'>('connecting');
   let fresh = $state<Set<string>>(new Set());
 
-  const money = (s: string) => formatCurrency(Number(s), { maximumFractionDigits: 0, minimumFractionDigits: 0 });
+  const money = (s: string) => censorAmount(formatCurrency(Number(s), { maximumFractionDigits: 0, minimumFractionDigits: 0 }));
   const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour12: false });
   const selling = $derived((summary?.online ?? []).filter((p) => p.selling));
 
@@ -141,13 +143,16 @@
     <h1 class="font-display font-bold text-[22px] tracking-tight">{t('platform.live.title')}</h1>
     <p class="text-[12.5px] mt-1 text-[var(--text-tertiary)] max-w-2xl">{t('platform.live.sub')}</p>
   </div>
-  <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold {status === 'live' ? 'badge-success' : status === 'offline' ? 'badge-danger' : 'badge-neutral'}" role="status">
-    <span class="size-1.5 rounded-full bg-current {status === 'live' ? 'animate-pulse' : ''}"></span>
-    {status === 'live' ? t('platform.live.connected') : status === 'offline' ? t('platform.live.offline') : '…'}
-  </span>
+  <div class="flex flex-wrap items-center gap-3">
+    <CensorSelect />
+    <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold {status === 'live' ? 'badge-success' : status === 'offline' ? 'badge-danger' : 'badge-neutral'}" role="status">
+      <span class="size-1.5 rounded-full bg-current {status === 'live' ? 'animate-pulse' : ''}"></span>
+      {status === 'live' ? t('platform.live.connected') : status === 'offline' ? t('platform.live.offline') : '…'}
+    </span>
+  </div>
 </div>
 
-<LiveStore data={scene} multi limit={FEED_PAGE} />
+<LiveStore data={scene} multi limit={FEED_PAGE} name={censorName} hideTotal={censor.amounts} />
 
 <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
   <StatCard label={t('platform.live.revenue')} value={summary ? money(summary.sales_total) : '—'} icon="banknote" tone="success" />
@@ -187,8 +192,8 @@
             {#each rows as r (r.id)}
               <tr class="border-t border-[var(--border-subtle)] transition-colors duration-700 {fresh.has(r.id) ? 'bg-[var(--color-primary-50)]' : ''}">
                 <td class="px-4 py-2.5 font-mono tabular-nums text-[var(--text-tertiary)]">{clock(r.created_at)}</td>
-                <td class="px-4 py-2.5 font-semibold"><a href="/platform/tenants/{r.tenant_id}" class="text-[var(--color-primary-700)] hover:underline">{r.tenant_name}</a></td>
-                <td class="px-4 py-2.5">{r.outlet_name}</td>
+                <td class="px-4 py-2.5 font-semibold"><a href="/platform/tenants/{r.tenant_id}" class="text-[var(--color-primary-700)] hover:underline">{censorName(r.tenant_name)}</a></td>
+                <td class="px-4 py-2.5">{censorName(r.outlet_name)}</td>
                 <td class="px-4 py-2.5 font-mono">{r.doc_no}</td>
                 <td class="px-4 py-2.5">{r.cashier || '—'}</td>
                 <td class="px-4 py-2.5 text-end tabular-nums">{r.line_count}</td>
@@ -217,7 +222,7 @@
             <span class="size-2 rounded-full shrink-0 {p.selling ? 'bg-[var(--color-success-500,#22c55e)] animate-pulse' : 'bg-[var(--text-tertiary)]'}"></span>
             <div class="min-w-0 flex-1">
               <div class="font-semibold truncate">{p.user_name}</div>
-              <div class="text-[11.5px] text-[var(--text-tertiary)] truncate">{p.tenant_name} · {t('platform.live.seen', { t: relativeTime(p.seen_at) })}</div>
+              <div class="text-[11.5px] text-[var(--text-tertiary)] truncate">{censorName(p.tenant_name)} · {t('platform.live.seen', { t: relativeTime(p.seen_at) })}</div>
             </div>
             <span class="text-[11px] font-semibold rounded-full px-2 py-0.5 {p.selling ? 'badge-success' : 'badge-neutral'}">{p.selling ? t('platform.live.selling') : t('platform.live.idle')}</span>
           </li>

@@ -40,6 +40,7 @@ const platform: Messages['platform'] = {
     locHint: 'Tenants set the location in Settings › Outlets with the GPS button.',
     empty: 'No data yet.', loadFailed: 'Failed to load the report.'
   },
+  censor: { label: 'Censor', off: 'No censoring', name: 'Hide tenant names', amount: 'Hide amounts', both: 'Hide tenant names & amounts' },
   live: {
     title: "Live Sales",
     sub: "Watch every tenant's transactions as they happen. Excludes sales returns.",

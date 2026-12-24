@@ -53,7 +53,7 @@
 
   onMount(() => { void draw(); return () => chart?.destroy(); });
   // Data/tipe berubah: gambar ulang (jumlah seri bisa berubah, jadi bukan sekadar update).
-  $effect(() => { labels; sets; kind; stacked; if (canvas && chart) void draw(); });
+  $effect(() => { labels; sets; kind; stacked; fmt; if (canvas && chart) void draw(); });
 </script>
 
 <div>
