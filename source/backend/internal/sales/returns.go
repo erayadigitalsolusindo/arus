@@ -905,7 +905,8 @@ type SaleReturnListResult struct {
 
 func (s *Service) ListSaleReturns(ctx context.Context, a authz.Actor, p SaleReturnListParams) (SaleReturnListResult, error) {
 	now := time.Now().UTC()
-	from, to := now.AddDate(0, 0, -30), now.AddDate(0, 0, 1)
+	// Batas akhir eksklusif: +2 = sampai besok menurut UTC, karena hari lokal outlet bisa mendahului UTC (WIB 00.00–07.00).
+	from, to := now.AddDate(0, 0, -30), now.AddDate(0, 0, 2)
 	if p.From != "" || p.To != "" {
 		var ok bool
 		if from, ok = parseSaleReturnDate(p.From); !ok {

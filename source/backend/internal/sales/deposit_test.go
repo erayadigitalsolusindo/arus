@@ -211,6 +211,13 @@ func TestSaleReturnToDepositAndVoid(t *testing.T) {
 	if err != nil || len(list.Data) != 1 || list.Data[0].Status != "void" {
 		t.Fatalf("filter void: %+v %v", list, err)
 	}
+	// Daftar bawaan (tanpa tanggal) memuat retur hari ini walau hari lokal outlet sudah mendahului UTC.
+	if _, err := e.admin.Exec(ctx, `UPDATE sales_returns SET return_date = (now() AT TIME ZONE 'UTC')::date + 1 WHERE tenant_id = $1 AND id = $2`, a.TenantID, r1.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, err = e.svc.ListSaleReturns(ctx, a, SaleReturnListParams{Status: "void"}); err != nil || len(list.Data) != 1 {
+		t.Fatalf("hari lokal mendahului UTC: %+v %v", list, err)
+	}
 
 	// Deposit hasil retur yang sudah terpakai → batal retur ditolak, tidak ada yang berubah.
 	r3, _, err := e.svc.CreateSaleReturn(ctx, a, key(), saleReturnRequest(sale.ID, 1, "1", &dep))
