@@ -19,7 +19,16 @@ export default {
     empty: 'Belum ada penjualan hari ini.',
     walkIn: 'Umum',
     lines: { one: '{count} barang', other: '{count} barang' },
-    updated: 'Diperbarui {time}'
+    updated: 'Diperbarui {time}',
+    receiptsUnit: 'nota',
+    perReceipt: 'per nota',
+    moreItems: 'dan {count} lagi',
+    total: 'Total',
+    fullscreen: 'Layar penuh',
+    exitFullscreen: 'Keluar dari layar penuh',
+    topItems: 'Barang terlaris hari ini',
+    methods: 'Metode bayar hari ini',
+    receivable: 'Piutang'
   },
   title: 'Ringkasan Toko',
   refresh: 'Muat ulang',

@@ -21,7 +21,16 @@ const dashboard: Messages['dashboard'] = {
     empty: 'No sales yet today.',
     walkIn: 'Walk-in',
     lines: { one: '{count} item', other: '{count} items' },
-    updated: 'Updated {time}'
+    updated: 'Updated {time}',
+    receiptsUnit: 'receipts',
+    perReceipt: 'per receipt',
+    moreItems: 'and {count} more',
+    total: 'Total',
+    fullscreen: 'Full screen',
+    exitFullscreen: 'Exit full screen',
+    topItems: "Today's best sellers",
+    methods: "Today's payment methods",
+    receivable: 'On credit'
   },
   title: 'Store Overview',
   refresh: 'Refresh',

@@ -2,6 +2,7 @@ package sales
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,8 @@ func TestLiveTodaySummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s2, _, err := e.svc.Create(ctx, a, key(), Request{Lines: []LineIn{line(it, "3")}, Payments: []PaymentIn{pay("cash", "3000")}})
+	b, c, d := e.item(t, "goods", "1000", "400", 50, false), e.item(t, "goods", "1000", "400", 50, false), e.item(t, "goods", "1000", "400", 50, false)
+	s2, _, err := e.svc.Create(ctx, a, key(), Request{Lines: []LineIn{line(it, "1"), line(b, "1"), line(c, "0.5"), line(d, "0.5")}, Payments: []PaymentIn{pay("cash", "3000")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,8 +38,31 @@ func TestLiveTodaySummary(t *testing.T) {
 	if got.Sales.Count != 2 || got.Sales.Total != "5000.00" || got.Average != "2500.00" || got.Net != "5000.00" {
 		t.Fatalf("ringkasan: %+v", got)
 	}
-	if len(got.Recent) != 2 || got.Recent[0].DocNo != s2.DocNo || got.Recent[0].Cashier != "Kasir Uji" || got.Recent[0].LineCount != 1 {
+	if len(got.Recent) != 2 || got.Recent[0].DocNo != s2.DocNo || got.Recent[0].Cashier != "Kasir Uji" || got.Recent[0].LineCount != 4 {
 		t.Fatalf("terbaru: %+v", got.Recent)
+	}
+	if r := got.Recent[0]; r.Method != "Tunai" || len(r.Items) != 4 || r.Items[0].Qty != "1" || r.Items[3].Qty != "0.5" || !strings.HasPrefix(r.Items[0].Name, "Barang ") {
+		t.Fatalf("isi struk: %+v", r)
+	}
+	// Terlaris dipakai ulang sebentar (hitungan saat hari masih kosong); service baru = tanpa simpanan.
+	if len(got.TopItems) != 0 || !got.TopItemsAt.Before(got.AsOf) {
+		t.Fatalf("terlaris harus dari simpanan: %+v %v", got.TopItems, got.TopItemsAt)
+	}
+	now, err := live.NewService(e.app).Today(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(now.TopItems) != 4 || now.TopItems[0].Qty != "3" || now.TopItems[0].Unit != "Pcs" || now.TopItems[1].Qty != "1" || !now.TopItemsAt.Equal(now.AsOf) {
+		t.Fatalf("terlaris: %+v", now.TopItems)
+	}
+	if len(now.Methods) != 1 || now.Methods[0] != (live.MethodTotal{Name: "Tunai", Total: "5000.00"}) || now.Receivable != "0.00" {
+		t.Fatalf("metode: %+v %s", now.Methods, now.Receivable)
+	}
+	// Tenant lain tidak melihat apa pun, walau service (dan simpanannya) sama.
+	o := a
+	o.TenantID = e.other
+	if x, err := svc.Today(ctx, o); err == nil {
+		t.Fatalf("outlet tenant lain terbaca: %+v", x)
 	}
 	loc, err := time.LoadLocation(got.Timezone)
 	if err != nil {

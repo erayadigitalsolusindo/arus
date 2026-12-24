@@ -21,7 +21,16 @@ const dashboard: Messages['dashboard'] = {
     empty: '本日の売上はまだありません。',
     walkIn: '一般',
     lines: { one: '{count} 点', other: '{count} 点' },
-    updated: '{time} 更新'
+    updated: '{time} 更新',
+    receiptsUnit: '件',
+    perReceipt: '/ 件',
+    moreItems: '他 {count} 点',
+    total: '合計',
+    fullscreen: '全画面表示',
+    exitFullscreen: '全画面表示を終了',
+    topItems: '本日の売れ筋商品',
+    methods: '本日の支払い方法',
+    receivable: '売掛'
   },
   title: '店舗サマリー',
   refresh: '更新',

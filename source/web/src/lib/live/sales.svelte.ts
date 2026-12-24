@@ -13,12 +13,18 @@ export type LiveSummary = {
   net: string;
   yesterday: LiveTotals;
   hours: { hour: number; count: number; total: string }[];
-  recent: { id: string; doc_no: string; created_at: string; cashier: string; member?: string; line_count: number; total: string }[];
+  // method/items: tidak ada bila API belum diperbarui
+  recent: { id: string; doc_no: string; created_at: string; cashier: string; member?: string; line_count: number; total: string; method?: string; items?: { name: string; qty: string }[] }[];
+  top_items?: { name: string; unit: string; qty: string }[];
+  top_items_at?: string; // boleh lebih tua dari as_of: server memakai ulang hitungannya sebentar
+  methods?: { name: string; total: string }[];
+  receivable?: string;
 };
 export type LiveStatus = 'connecting' | 'live' | 'offline';
 
 const WATCHDOG_MS = 45_000; // server mengirim ping tiap 20 dtk
 const REFRESH_GAP_MS = 800;
+const TOP_TTL_MS = 15_000; // samakan dengan topTTL di server
 const FALLBACK_MS = 5 * 60_000; // jaring pengaman (mis. pergantian hari, sinyal terlewat)
 
 export class LiveSales {
@@ -31,6 +37,7 @@ export class LiveSales {
   #ctl: AbortController | null = null;
   #refreshTimer: ReturnType<typeof setTimeout> | undefined;
   #fallback: ReturnType<typeof setInterval> | undefined;
+  #topTimer: ReturnType<typeof setTimeout> | undefined;
   #lastRefresh = 0;
   #onVisible = () => (document.hidden ? this.#pause() : this.#resume());
 
@@ -39,6 +46,11 @@ export class LiveSales {
     this.#running = true;
     document.addEventListener('visibilitychange', this.#onVisible);
     if (!document.hidden) this.#resume();
+  }
+
+  /** Kosongkan data (outlet berganti: angka outlet lama tidak boleh tampil sebagai outlet baru). */
+  clear() {
+    this.data = null;
   }
 
   stop() {
@@ -67,6 +79,8 @@ export class LiveSales {
     this.#ctl?.abort();
     this.#ctl = null;
     clearTimeout(this.#refreshTimer);
+    this.#refreshTimer = undefined;
+    clearTimeout(this.#topTimer);
     clearInterval(this.#fallback);
     this.#fallback = undefined;
   }
@@ -79,6 +93,10 @@ export class LiveSales {
       if (gen !== this.#gen) return; // outlet/tab berganti selama menunggu
       this.data = res;
       this.failed = false;
+      // Barang terlaris masih hitungan lama: ambil sekali lagi setelah masanya habis, supaya nota terakhir ikut terhitung.
+      clearTimeout(this.#topTimer);
+      const age = res.top_items_at ? Date.parse(res.as_of) - Date.parse(res.top_items_at) : 0;
+      if (age > 0) this.#topTimer = setTimeout(() => void this.#refresh(), Math.max(1000, TOP_TTL_MS - age + 500));
     } catch {
       if (gen === this.#gen) this.failed = true;
     }

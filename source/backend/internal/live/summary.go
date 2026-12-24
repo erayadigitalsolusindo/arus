@@ -13,9 +13,14 @@ import (
 	"aciraba/internal/platform/db"
 )
 
-type Service struct{ pool *pgxpool.Pool }
+type Service struct {
+	pool *pgxpool.Pool
+	top  topCache
+}
 
-func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, top: topCache{m: map[topKey]topEntry{}}}
+}
 
 type Hour struct {
 	Hour  int    `json:"hour"`
@@ -31,6 +36,13 @@ type Recent struct {
 	Member    string    `json:"member,omitempty"`
 	LineCount int       `json:"line_count"`
 	Total     string    `json:"total"`
+	Method    string    `json:"method,omitempty"` // metode bayar pertama; kosong = seluruhnya piutang
+	Items     []Line    `json:"items"`            // maks 30 baris pertama (struk animasi Penjualan Langsung)
+}
+
+type Line struct {
+	Name string `json:"name"`
+	Qty  string `json:"qty"`
 }
 
 type Totals struct {
@@ -51,6 +63,11 @@ type Summary struct {
 	Yesterday Totals    `json:"yesterday"`
 	Hours     []Hour    `json:"hours"` // 24 elemen, jam lokal 0..23
 	Recent    []Recent  `json:"recent"`
+	// TopItems boleh lebih tua dari as_of (lihat topTTL); TopItemsAt = waktu hitungnya.
+	TopItems   []TopItem     `json:"top_items"`
+	TopItemsAt time.Time     `json:"top_items_at"`
+	Methods    []MethodTotal `json:"methods"`
+	Receivable string        `json:"receivable"` // bagian nota kredit yang belum dibayar
 }
 
 const boundsSQL = `
@@ -68,7 +85,10 @@ GROUP BY 1`
 
 const recentSQL = `
 SELECT s.id, s.doc_no, s.created_at, coalesce(u.name, '')::text, coalesce(mb.name, '')::text,
-       (SELECT count(*) FROM sale_lines l WHERE l.tenant_id = s.tenant_id AND l.sale_id = s.id)::int, s.total
+       (SELECT count(*) FROM sale_lines l WHERE l.tenant_id = s.tenant_id AND l.sale_id = s.id)::int, s.total,
+       coalesce((SELECT p.method_name FROM sale_payments p WHERE p.tenant_id = s.tenant_id AND p.sale_id = s.id ORDER BY p.position LIMIT 1), ''),
+       ARRAY(SELECT l.name FROM sale_lines l WHERE l.tenant_id = s.tenant_id AND l.sale_id = s.id ORDER BY l.position LIMIT 30),
+       ARRAY(SELECT trim_scale(l.qty)::text FROM sale_lines l WHERE l.tenant_id = s.tenant_id AND l.sale_id = s.id ORDER BY l.position LIMIT 30)
 FROM sales s
 LEFT JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.cashier_id
 LEFT JOIN members mb ON mb.tenant_id = s.tenant_id AND mb.id = s.member_id
@@ -133,6 +153,13 @@ func (s *Service) Today(ctx context.Context, a authz.Actor) (Summary, error) {
 		}
 		out.Yesterday = Totals{Count: yc, Total: yt.StringFixed(2)}
 
+		if out.TopItems, out.TopItemsAt, err = s.topItems(ctx, tx, a, out.Date, t0, t1, out.AsOf); err != nil {
+			return err
+		}
+		if out.Methods, out.Receivable, err = s.methods(ctx, tx, a, out.Date); err != nil {
+			return err
+		}
+
 		rr, err := tx.Query(ctx, recentSQL, a.TenantID, a.OutletID, t0, t1)
 		if err != nil {
 			return err
@@ -141,10 +168,15 @@ func (s *Service) Today(ctx context.Context, a authz.Actor) (Summary, error) {
 		for rr.Next() {
 			var r Recent
 			var tot decimal.Decimal
-			if err := rr.Scan(&r.ID, &r.DocNo, &r.CreatedAt, &r.Cashier, &r.Member, &r.LineCount, &tot); err != nil {
+			var names, qtys []string
+			if err := rr.Scan(&r.ID, &r.DocNo, &r.CreatedAt, &r.Cashier, &r.Member, &r.LineCount, &tot, &r.Method, &names, &qtys); err != nil {
 				return err
 			}
 			r.Total = tot.StringFixed(2)
+			r.Items = make([]Line, len(names))
+			for i := range names {
+				r.Items[i] = Line{Name: names[i], Qty: qtys[i]}
+			}
 			out.Recent = append(out.Recent, r)
 		}
 		return rr.Err()
