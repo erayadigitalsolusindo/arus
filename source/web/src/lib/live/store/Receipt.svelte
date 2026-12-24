@@ -21,11 +21,15 @@
 <div class="receipt" style:--print="{duration}ms" style:--roll-at="{rollAt}ms" style:--roll-for="{duration - rollAt}ms">
   <div class="slot" bind:clientHeight={room}>
     <div class="paper" bind:offsetHeight={height} style:animation-timing-function="steps({14 + items.length * 3})">
-      <p class="row strong"><span class="cut">#{shortNo} {sale.method ?? ''}</span><span>{clock}</span></p>
+      {#if sale.items}
+        <p class="row strong"><span class="cut">#{shortNo} {sale.method ?? ''}</span><span>{clock}</span></p>
+      {:else}
+        <p class="strong cut doc">{sale.doc_no}</p>
+        <p class="row doc"><b>= {t('dashboard.live.lines', { count: sale.line_count })}</b><span>{clock}</span></p>
+      {/if}
       {#each items as it, i (i)}
         <p class="row"><span class="cut">{it.name}</span><span>x{formatNumber(Number(it.qty), { maximumFractionDigits: 3 })}</span></p>
       {/each}
-      {#if !sale.items}<p>{t('dashboard.live.lines', { count: sale.line_count })}</p>{/if}
       {#if more > 0}<p>{t('dashboard.live.moreItems', { count: more })}</p>{/if}
       <p class="row strong sum"><span>{t('dashboard.live.total')}</span><span>{formatNumber(Number(sale.total), { maximumFractionDigits: 0 })}</span></p>
     </div>
@@ -74,6 +78,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .doc {
+    white-space: nowrap;
+    letter-spacing: -0.03em;
+  }
   .strong {
     font-weight: 800;
   }
@@ -115,6 +123,9 @@
   @container (max-width: 760px) {
     .paper {
       font-size: 0.75em;
+    }
+    .doc {
+      font-size: 0.84em;
     }
   }
   @keyframes print {
