@@ -21,7 +21,7 @@ const platform: Messages['platform'] = {
     sub: 'Track each tenant’s sales growth, plans about to expire, and outlet locations.',
     tabSales: 'Tenant Sales', tabExpiring: 'Expiring plans', tabLocations: 'Outlet locations',
     from: 'From', to: 'To', d7: '7 days', d30: '30 days', d90: '90 days', thisMonth: 'This month',
-    compare: 'Compared with the previous period of the same length. Completed sales only (voids excluded); returns are not deducted.',
+    compare: 'Change is compared with the previous period over the same number of days. Today is left out because it is not over yet. Completed sales only (voids excluded); returns are not deducted.',
     revenue: 'Revenue', count: 'Receipts', tenantsSelling: 'Tenants selling', change: 'Revenue change',
     tenant: 'Tenant', plan: 'Plan', outlets: 'Outlets', notes: 'Receipts', avg: 'Avg. receipt', growth: 'Change', activeDays: 'Active days', lastSale: 'Last sale',
     stNew: 'New', stNone: 'No sales', stStopped: 'Stopped', stUp: 'Up', stDown: 'Down', stFlat: 'Flat',

@@ -20,7 +20,7 @@ export default {
     sub: 'Pantau perkembangan penjualan tiap tenant, paket yang mau habis, dan lokasi outlet.',
     tabSales: 'Penjualan Tenant', tabExpiring: 'Paket berakhir', tabLocations: 'Lokasi outlet',
     from: 'Dari', to: 'Sampai', d7: '7 hari', d30: '30 hari', d90: '90 hari', thisMonth: 'Bulan ini',
-    compare: 'Dibanding periode sebelumnya yang sama panjang. Hanya nota selesai (void tidak dihitung); retur belum dikurangkan.',
+    compare: 'Persen dibanding periode sebelumnya dengan jumlah hari yang sama. Hari ini tidak ikut dibandingkan karena belum selesai. Hanya nota selesai (void tidak dihitung); retur belum dikurangkan.',
     revenue: 'Omzet', count: 'Jumlah nota', tenantsSelling: 'Tenant bertransaksi', change: 'Perubahan omzet',
     tenant: 'Tenant', plan: 'Paket', outlets: 'Outlet', notes: 'Nota', avg: 'Rata-rata nota', growth: 'Perubahan', activeDays: 'Hari aktif', lastSale: 'Penjualan terakhir',
     stNew: 'Baru', stNone: 'Tanpa penjualan', stStopped: 'Berhenti', stUp: 'Naik', stDown: 'Turun', stFlat: 'Stabil',

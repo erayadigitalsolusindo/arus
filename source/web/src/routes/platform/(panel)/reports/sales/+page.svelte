@@ -47,9 +47,12 @@
   let fMin = $state('');
   let onlyActive = $state(false);
   let onlySelling = $state(false);
+  // Persen & status memakai hari penuh saja (tanpa hari ini). null = belum ada hari penuh untuk dibandingkan.
+  const growth = (r: SalesReportRow) => pct(Number(r.cmp_revenue), Number(r.prev_revenue));
   const statusCode = (r: SalesReportRow) => {
     if (r.sales_count === 0) return Number(r.prev_revenue) > 0 ? 'stopped' : 'none';
-    const g = pct(Number(r.revenue), Number(r.prev_revenue));
+    if (r.cmp_days === 0) return null;
+    const g = growth(r);
     return g === null ? 'new' : g > 5 ? 'up' : g < -5 ? 'down' : 'flat';
   };
   const STATUSES = ['up', 'down', 'flat', 'new', 'stopped', 'none'] as const;
@@ -59,7 +62,10 @@
   const locs = $derived(distinct('location'));
   const stCount = $derived.by(() => {
     const c = { up: 0, down: 0, flat: 0, new: 0, stopped: 0, none: 0 };
-    for (const r of all) c[statusCode(r) as keyof typeof c]++;
+    for (const r of all) {
+      const s = statusCode(r);
+      if (s) c[s]++;
+    }
     return c;
   });
   const nActive = $derived([q, fType, fLoc, fStatus, fMin, onlyActive, onlySelling].filter(Boolean).length);
@@ -84,28 +90,21 @@
   const CONFETTI = Array.from({ length: 34 }, (_, i) => ({ x: (i * 29) % 100, d: ((i * 7) % 10) / 10, dur: 2.6 + ((i * 3) % 8) / 5, color: ['#f5b301', '#f472b6', '#38bdf8', '#a3e635', '#fb7185', '#fff'][i % 6] }));
 
   const totals = $derived.by(() => {
-    let rev = 0, prev = 0, count = 0, selling = 0;
+    let rev = 0, cmp = 0, prev = 0, count = 0, selling = 0;
     for (const r of sales) {
       rev += Number(r.revenue);
+      cmp += Number(r.cmp_revenue);
       prev += Number(r.prev_revenue);
       count += r.sales_count;
       if (r.sales_count > 0) selling++;
     }
-    return { rev, prev, count, selling };
+    return { rev, cmp, prev, count, selling };
   });
   const pct = (cur: number, prev: number) => (prev > 0 ? ((cur - prev) / prev) * 100 : null);
-  const g = $derived(pct(totals.rev, totals.prev));
+  const g = $derived(pct(totals.cmp, totals.prev));
   const fmtPct = (v: number) => (v > 0 ? '+' : '') + formatNumber(v, { maximumFractionDigits: 1 }) + '%';
 
-  function status(r: SalesReportRow): { label: string; cls: string } {
-    const cur = Number(r.revenue), prev = Number(r.prev_revenue);
-    if (r.sales_count === 0) return prev > 0 ? { label: t('platform.reports.stStopped'), cls: 'badge-danger' } : { label: t('platform.reports.stNone'), cls: 'badge-neutral' };
-    const g = pct(cur, prev);
-    if (g === null) return { label: t('platform.reports.stNew'), cls: 'badge-info' };
-    if (g > 5) return { label: t('platform.reports.stUp'), cls: 'badge-success' };
-    if (g < -5) return { label: t('platform.reports.stDown'), cls: 'badge-warning' };
-    return { label: t('platform.reports.stFlat'), cls: 'badge-neutral' };
-  }
+  const ST_CLS = { up: 'badge-success', down: 'badge-warning', flat: 'badge-neutral', new: 'badge-info', stopped: 'badge-danger', none: 'badge-neutral' } as const;
 
   // ---- Grafik harian ----
   let daily = $state<Awaited<ReturnType<typeof platformApi.salesDaily>>>([]);
@@ -487,12 +486,12 @@
             <tr><td colspan="10" class="px-4 py-10 text-center text-[var(--text-tertiary)]">{t('platform.reports.empty')}</td></tr>
           {:else}
             {#each sales as r (r.tenant_id)}
-              {@const st = status(r)}
-              {@const gr = pct(Number(r.revenue), Number(r.prev_revenue))}
+              {@const st = statusCode(r)}
+              {@const gr = growth(r)}
               <tr class="border-t border-[var(--border-subtle)] cursor-pointer hover:bg-[var(--surface-sunken)]" onclick={() => toggle(r.tenant_id)} aria-expanded={openId === r.tenant_id}>
                 <td class="px-4 py-2.5">
                   <div class="font-semibold">{censorName(r.name)}{#if !r.active} <span class="badge-neutral rounded-full px-1.5 py-0.5 text-[10.5px]">{t('platform.reports.inactive')}</span>{/if}</div>
-                  <span class="badge-soft rounded-full px-1.5 py-0.5 text-[10.5px] {st.cls}">{st.label}</span>
+                  {#if st}<span class="badge-soft rounded-full px-1.5 py-0.5 text-[10.5px] {ST_CLS[st]}">{t(`platform.reports.${stKey[st]}` as const)}</span>{/if}
                 </td>
                 <td class="px-4 py-2.5">{r.plan_name}</td>
                 <td class="px-4 py-2.5 text-end tabular-nums">{r.outlet_count}</td>

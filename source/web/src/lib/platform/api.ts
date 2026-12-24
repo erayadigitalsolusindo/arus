@@ -270,6 +270,8 @@ export type BackupSave = { client_id: string; client_secret: string; enabled: bo
 export type SalesReportRow = {
   tenant_id: string; code: string; name: string; active: boolean; plan_name: string; outlet_count: number;
   sales_count: number; revenue: string; prev_count: number; prev_revenue: string; active_days: number; last_sale_at: string | null; tenant_type: string; location: string;
+  /** Pembanding hanya hari penuh: omzet tanpa hari ini, dan jumlah hari yang dibandingkan (0 = belum ada). */
+  cmp_revenue: string; cmp_days: number;
 };
 export type SalesDetail = {
   payments: { name: string; kind: 'cash' | 'debit' | 'credit_card' | 'ewallet' | 'transfer'; erapay: boolean; count: number; amount: number }[];

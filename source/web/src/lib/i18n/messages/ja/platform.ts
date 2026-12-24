@@ -22,7 +22,7 @@ const platform: Messages['platform'] = {
     sub: 'テナントごとの売上推移、まもなく終了するプラン、店舗の位置を確認します。',
     tabSales: 'テナント売上', tabExpiring: '終了間近のプラン', tabLocations: '店舗の位置',
     from: '開始', to: '終了', d7: '7日', d30: '30日', d90: '90日', thisMonth: '今月',
-    compare: '同じ長さの直前の期間と比較。完了した伝票のみ（取消は除外）、返品は差し引いていません。',
+    compare: '直前の期間と同じ日数で比較。本日はまだ終わっていないため比較に含みません。完了した伝票のみ（取消は除外）、返品は差し引いていません。',
     revenue: '売上', count: '伝票数', tenantsSelling: '取引のあるテナント', change: '売上の変化',
     tenant: 'テナント', plan: 'プラン', outlets: '店舗', notes: '伝票', avg: '平均伝票額', growth: '変化', activeDays: '稼働日数', lastSale: '最終売上',
     stNew: '新規', stNone: '売上なし', stStopped: '停止', stUp: '増加', stDown: '減少', stFlat: '横ばい',
