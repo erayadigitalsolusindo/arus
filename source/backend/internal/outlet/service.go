@@ -2,6 +2,7 @@
 package outlet
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math"
@@ -48,6 +49,12 @@ const (
 	maxReceiptLines = 6
 )
 
+// Pola layanan Mode Restoran (FR-RES): makan dulu bayar nanti, atau bayar dulu.
+const (
+	FnbPayLater = "pay_later"
+	FnbPayFirst = "pay_first"
+)
+
 var codeRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,19}$`)
 
 type Outlet struct {
@@ -67,6 +74,9 @@ type Outlet struct {
 	// Lokasi GPS outlet; nil = belum diisi.
 	Latitude  *float64 `json:"latitude"`
 	Longitude *float64 `json:"longitude"`
+	// Mode Restoran (F&B); FnbService hanya berlaku saat FnbEnabled.
+	FnbEnabled bool   `json:"fnb_enabled"`
+	FnbService string `json:"fnb_service"`
 }
 
 type Service struct {
@@ -93,6 +103,10 @@ type Input struct {
 	ReceiptFooter string
 	// Lokasi GPS: keduanya nil (dikosongkan) atau keduanya terisi.
 	Latitude, Longitude *float64
+	// Mode Restoran: nil/kosong = tidak diubah (saat membuat: bawaan mati, pay_later), supaya klien lama yang tidak
+	// mengirim bidang ini tidak mematikan mode.
+	FnbEnabled *bool
+	FnbService string
 }
 
 type clean struct {
@@ -142,6 +156,9 @@ func validate(in Input, creating bool) (clean, FieldErrors) {
 		} else if err := errors.Join(c.lat.Scan(strconv.FormatFloat(lat, 'f', 6, 64)), c.lng.Scan(strconv.FormatFloat(lng, 'f', 6, 64))); err != nil {
 			f["latitude"] = "INVALID"
 		}
+	}
+	if in.FnbService != "" && !oneOf(in.FnbService, FnbPayLater, FnbPayFirst) {
+		f["fnb_service"] = "INVALID"
 	}
 	if len(f) > 0 {
 		return clean{}, f
@@ -197,7 +214,16 @@ type outletRow interface {
 func outletOf[R outletRow](row R) Outlet {
 	r := gen.OutletListRow(row)
 	return Outlet{Latitude: numF(r.Latitude), Longitude: numF(r.Longitude), ID: r.ID, Code: r.Code, Name: r.Name, TaxStorePct: r.TaxStorePct, TaxGovPct: r.TaxGovPct, Timezone: r.Timezone,
-		Active: r.Active, CreatedAt: r.CreatedAt.Time, Address: r.Address, Phone: r.Phone, ReceiptHeader: r.ReceiptHeader, ReceiptFooter: r.ReceiptFooter}
+		Active: r.Active, CreatedAt: r.CreatedAt.Time, Address: r.Address, Phone: r.Phone, ReceiptHeader: r.ReceiptHeader, ReceiptFooter: r.ReceiptFooter,
+		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService}
+}
+
+// fnb = nilai Mode Restoran yang disimpan: yang tidak dikirim klien memakai nilai lama.
+func (in Input) fnb(enabled bool, service string) (bool, string) {
+	if in.FnbEnabled != nil {
+		enabled = *in.FnbEnabled
+	}
+	return enabled, cmp.Or(in.FnbService, service)
 }
 
 func numF(n pgtype.Numeric) *float64 {
@@ -242,12 +268,14 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in Input) (*Out
 	if f != nil {
 		return nil, f
 	}
+	fnbOn, fnbService := in.fnb(false, FnbPayLater)
 	var row gen.OutletCreateRow
 	err := db.WithTenant(ctx, s.pool, actor.TenantID, func(tx pgx.Tx) error {
 		q := gen.New(tx)
 		var err error
 		row, err = q.OutletCreate(ctx, gen.OutletCreateParams{TenantID: actor.TenantID, Code: c.code, Name: c.name, TaxStorePct: c.taxStore, TaxGovPct: c.taxGov, Timezone: c.tz,
-			Address: c.receipt.address, Phone: c.receipt.phone, ReceiptHeader: c.receipt.header, ReceiptFooter: c.receipt.footer, Latitude: c.lat, Longitude: c.lng})
+			Address: c.receipt.address, Phone: c.receipt.phone, ReceiptHeader: c.receipt.header, ReceiptFooter: c.receipt.footer, Latitude: c.lat, Longitude: c.lng,
+			FnbEnabled: fnbOn, FnbService: fnbService})
 		if err != nil {
 			return err
 		}
@@ -259,7 +287,7 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in Input) (*Out
 		}
 		return audit.Record(ctx, tx, audit.FromActor(actor), audit.Entry{
 			Action: audit.ActionOutletCreate, Entity: audit.EntityOutlet, EntityID: row.ID.String(),
-			Details: map[string]any{"code": row.Code, "name": row.Name},
+			Details: map[string]any{"code": row.Code, "name": row.Name, "fnb_enabled": row.FnbEnabled, "fnb_service": row.FnbService},
 		})
 	})
 	var pgErr *pgconn.PgError
@@ -302,8 +330,10 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 				return ErrLastOutlet
 			}
 		}
+		fnbOn, fnbService := in.fnb(cur.FnbEnabled, cur.FnbService)
 		row, err = q.OutletUpdate(ctx, gen.OutletUpdateParams{TenantID: actor.TenantID, ID: id, Name: c.name, TaxStorePct: c.taxStore, TaxGovPct: c.taxGov, Timezone: c.tz, Active: in.Active,
-			Address: c.receipt.address, Phone: c.receipt.phone, ReceiptHeader: c.receipt.header, ReceiptFooter: c.receipt.footer, Latitude: c.lat, Longitude: c.lng})
+			Address: c.receipt.address, Phone: c.receipt.phone, ReceiptHeader: c.receipt.header, ReceiptFooter: c.receipt.footer, Latitude: c.lat, Longitude: c.lng,
+			FnbEnabled: fnbOn, FnbService: fnbService})
 		if err != nil {
 			return err
 		}
@@ -312,10 +342,12 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 			Details: map[string]any{
 				"before": map[string]any{"name": cur.Name, "timezone": cur.Timezone, "tax_store_pct": cur.TaxStorePct.String(), "tax_gov_pct": cur.TaxGovPct.String(), "active": cur.Active,
 					"address": cur.Address, "phone": cur.Phone, "receipt_header": cur.ReceiptHeader, "receipt_footer": cur.ReceiptFooter,
-					"latitude": numF(cur.Latitude), "longitude": numF(cur.Longitude)},
+					"latitude": numF(cur.Latitude), "longitude": numF(cur.Longitude),
+					"fnb_enabled": cur.FnbEnabled, "fnb_service": cur.FnbService},
 				"after": map[string]any{"name": row.Name, "timezone": row.Timezone, "tax_store_pct": row.TaxStorePct.String(), "tax_gov_pct": row.TaxGovPct.String(), "active": row.Active,
 					"address": row.Address, "phone": row.Phone, "receipt_header": row.ReceiptHeader, "receipt_footer": row.ReceiptFooter,
-					"latitude": numF(row.Latitude), "longitude": numF(row.Longitude)},
+					"latitude": numF(row.Latitude), "longitude": numF(row.Longitude),
+					"fnb_enabled": row.FnbEnabled, "fnb_service": row.FnbService},
 			},
 		})
 	})

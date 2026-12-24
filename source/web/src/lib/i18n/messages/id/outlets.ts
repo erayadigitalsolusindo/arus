@@ -105,6 +105,15 @@ Per pembayaran: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.total} (kode
     unavailable: 'Lokasi tidak tersedia di perangkat ini.',
     invalid: 'Isi lintang (−90 s/d 90) dan bujur (−180 s/d 180) bersamaan, atau kosongkan keduanya.'
   },
+  fnb: {
+    title: 'Mode Restoran',
+    hint: 'Untuk outlet restoran atau kedai kopi; fitur restoran ditambahkan bertahap. Penjualan barang biasa tetap berjalan seperti sekarang, dan mematikan mode tidak menghapus data.',
+    on: 'Aktif',
+    off: 'Mati',
+    service: 'Pola layanan',
+    payLater: 'Makan dulu, bayar nanti',
+    payFirst: 'Bayar dulu'
+  },
   taxHint: 'Persentase 0–100, maksimal 2 desimal.',
   status: 'Status',
   active: 'Aktif',

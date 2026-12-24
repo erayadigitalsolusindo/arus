@@ -2,13 +2,14 @@
   import Select from '#lib/components/Select.svelte';
   import { onMount } from 'svelte';
   import { ApiError } from '#lib/api/client.ts';
-  import { outlets as api, type Outlet } from '#lib/outlets/api.ts';
+  import { outlets as api, type FnbService, type Outlet } from '#lib/outlets/api.ts';
   import { can, session } from '#lib/auth/session.svelte.ts';
   import { t } from '#lib/i18n/index.ts';
   import { errorMessage, fieldMessage } from '#lib/i18n/errors.ts';
   import { checkName } from '#lib/validation.ts';
   import Modal from '#lib/components/Modal.svelte';
   import ReceiptDesigner from '#lib/components/ReceiptDesigner.svelte';
+  import Switch from '#lib/components/Switch.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import ErrorAlert from '#lib/components/ErrorAlert.svelte';
   import { refreshOutlets } from '#lib/outlets/store.svelte.ts';
@@ -17,7 +18,7 @@
   const ZONES = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'] as const;
   const CODE_RE = /^[a-z0-9][a-z0-9_-]{1,19}$/;
 
-  type Field = 'code' | 'name' | 'timezone' | 'tax_store_pct' | 'tax_gov_pct' | 'address' | 'phone' | 'receipt_header' | 'receipt_footer' | 'latitude';
+  type Field = 'code' | 'name' | 'timezone' | 'tax_store_pct' | 'tax_gov_pct' | 'address' | 'phone' | 'receipt_header' | 'receipt_footer' | 'latitude' | 'fnb_service';
   type Editor = {
     id: string | null;
     code: string;
@@ -32,6 +33,8 @@
     footer: string;
     lat: string;
     lng: string;
+    fnbEnabled: boolean;
+    fnbService: FnbService;
     locating: boolean;
     saving: boolean;
     error: string;
@@ -61,12 +64,12 @@
   const canWrite = (o: Outlet | null) => (o ? can('outlets', 'update') : can('outlets', 'create'));
 
   function openNew() {
-    editor = { id: null, code: '', name: '', timezone: ZONES[0], taxStore: '0', taxGov: '0', active: true, address: '', phone: '', header: '', footer: '', lat: '', lng: '', locating: false, saving: false, error: '', errors: {} };
+    editor = { id: null, code: '', name: '', timezone: ZONES[0], taxStore: '0', taxGov: '0', active: true, address: '', phone: '', header: '', footer: '', lat: '', lng: '', fnbEnabled: false, fnbService: 'pay_later', locating: false, saving: false, error: '', errors: {} };
   }
 
   function openOutlet(o: Outlet) {
     editor = { id: o.id, code: o.code, name: o.name, timezone: o.timezone, taxStore: o.tax_store_pct, taxGov: o.tax_gov_pct, active: o.active,
-      address: o.address, phone: o.phone, header: o.receipt_header, footer: o.receipt_footer, lat: o.latitude?.toString() ?? '', lng: o.longitude?.toString() ?? '', locating: false, saving: false, error: '', errors: {} };
+      address: o.address, phone: o.phone, header: o.receipt_header, footer: o.receipt_footer, lat: o.latitude?.toString() ?? '', lng: o.longitude?.toString() ?? '', fnbEnabled: o.fnb_enabled, fnbService: o.fnb_service, locating: false, saving: false, error: '', errors: {} };
   }
 
   /** Persen 0..100, maks 2 desimal; kosong dianggap 0. */
@@ -127,7 +130,8 @@
     try {
       const body = {
         name: name.value, timezone: ed.timezone, tax_store_pct: store!, tax_gov_pct: gov!,
-        address: ed.address, phone: ed.phone, receipt_header: ed.header, receipt_footer: ed.footer, latitude: lat, longitude: lng
+        address: ed.address, phone: ed.phone, receipt_header: ed.header, receipt_footer: ed.footer, latitude: lat, longitude: lng,
+        fnb_enabled: ed.fnbEnabled, fnb_service: ed.fnbService
       };
       if (ed.id) {
         await api.update(ed.id, { ...body, active: ed.active });
@@ -302,6 +306,22 @@
             <a class="text-[12px] text-[var(--color-primary-600)] underline" href="https://www.openstreetmap.org/?mlat={encodeURIComponent(ed.lat.trim())}&mlon={encodeURIComponent(ed.lng.trim())}#map=17/{encodeURIComponent(ed.lat.trim())}/{encodeURIComponent(ed.lng.trim())}" target="_blank" rel="noopener noreferrer">{t('outlets.geo.open')}</a>
           {/if}
         </div>
+      </fieldset>
+
+      <fieldset class="space-y-3 rounded-lg border border-[var(--border-subtle)] p-3">
+        <legend class="px-1 text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]"><i class="icon-utensils text-[12px] me-1"></i>{t('outlets.fnb.title')}</legend>
+        <p class="text-[11px] -mt-1 text-[var(--text-tertiary)]">{t('outlets.fnb.hint')}</p>
+        <div class="flex items-center gap-3">
+          <Switch bind:checked={ed.fnbEnabled} id="o-fnb" label={t('outlets.fnb.title')} disabled={ro} />
+          <label for="o-fnb" class="text-[12.5px]">{ed.fnbEnabled ? t('outlets.fnb.on') : t('outlets.fnb.off')}</label>
+        </div>
+        {#if ed.fnbEnabled}
+          <div>
+            <label for="o-fnb-service" class={labelClass}>{t('outlets.fnb.service')}</label>
+            <Select id="o-fnb-service" bind:value={ed.fnbService} disabled={ro} options={[{ value: 'pay_later', label: t('outlets.fnb.payLater') }, { value: 'pay_first', label: t('outlets.fnb.payFirst') }]} />
+            {#if ed.errors.fnb_service}<p class="text-[11.5px] mt-1 text-[var(--color-danger-600)]">{ed.errors.fnb_service}</p>{/if}
+          </div>
+        {/if}
       </fieldset>
 
       {#if ed.id !== null}

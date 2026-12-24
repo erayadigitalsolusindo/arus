@@ -107,6 +107,15 @@ Per payment: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.total} (QRIS un
     unavailable: 'Location is not available on this device.',
     invalid: 'Fill both latitude (−90 to 90) and longitude (−180 to 180), or leave both empty.'
   },
+  fnb: {
+    title: 'Restaurant Mode',
+    hint: 'For restaurant or coffee shop outlets; restaurant features are being added step by step. Regular sales keep working as they do now, and turning the mode off does not delete any data.',
+    on: 'On',
+    off: 'Off',
+    service: 'Service style',
+    payLater: 'Eat first, pay later',
+    payFirst: 'Pay first'
+  },
   taxHint: 'A percentage from 0 to 100, up to 2 decimals.',
   status: 'Status',
   active: 'Active',

@@ -12,6 +12,7 @@
   import TabBar from '#lib/components/TabBar.svelte';
   import UnsavedDialog from '#lib/components/UnsavedDialog.svelte';
   import { tabs } from '#lib/tabs/store.svelte.ts';
+  import { refreshOutlets } from '#lib/outlets/store.svelte.ts';
   import VerifyBanner from '#lib/components/VerifyBanner.svelte';
   import ImpersonationBanner from '#lib/components/ImpersonationBanner.svelte';
 
@@ -26,6 +27,9 @@
   });
 
   afterNavigate(() => (menuOpen = false));
+
+  // Di sini, bukan di OutletSwitcher: pemilih itu tidak dipasang saat Platform Admin masuk sebagai tenant.
+  onMount(() => void refreshOutlets());
 
   // Sesi berakhir (refresh gagal, atau logout dari tab lain): kembali ke login.
   $effect(() => {
