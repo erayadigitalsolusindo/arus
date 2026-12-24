@@ -2,9 +2,9 @@
   // Struk keluar dari printer dengan semua barangnya. Bila lebih tinggi dari ruang yang ada, ujung atas kertas
   // menggulung selama sisanya terus tercetak, sehingga Total selalu terlihat di akhir.
   import { t, formatNumber, formatDateTime } from '#lib/i18n/index.ts';
-  import type { LiveSummary } from '#lib/live/sales.svelte.ts';
+  import type { SceneSale } from './types.ts';
 
-  let { sale, duration, timezone }: { sale: LiveSummary['recent'][number]; duration: number; timezone?: string } = $props();
+  let { sale, duration, timezone }: { sale: SceneSale; duration: number; timezone?: string } = $props();
 
   let room = $state(0);
   let height = $state(0);
@@ -25,6 +25,7 @@
       {#each items as it, i (i)}
         <p class="row"><span class="cut">{it.name}</span><span>x{formatNumber(Number(it.qty), { maximumFractionDigits: 3 })}</span></p>
       {/each}
+      {#if !sale.items}<p>{t('dashboard.live.lines', { count: sale.line_count })}</p>{/if}
       {#if more > 0}<p>{t('dashboard.live.moreItems', { count: more })}</p>{/if}
       <p class="row strong sum"><span>{t('dashboard.live.total')}</span><span>{formatNumber(Number(sale.total), { maximumFractionDigits: 0 })}</span></p>
     </div>

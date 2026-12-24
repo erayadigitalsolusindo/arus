@@ -5,18 +5,19 @@
   import { Tween } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
   import { t, formatNumber, formatCurrency } from '#lib/i18n/index.ts';
-  import type { LiveSummary } from '#lib/live/sales.svelte.ts';
+  import type { SceneData, SceneSale as Sale } from './types.ts';
   import { lookFor, type Look } from './looks.ts';
   import Person from './Person.svelte';
   import Receipt from './Receipt.svelte';
   import Scooter from './Scooter.svelte';
 
-  let { data, outlet, comparison, actions }: { data: LiveSummary | null; outlet: string; comparison?: Snippet; actions?: Snippet } = $props();
+  // `multi` = pantauan lintas tenant: papan toko mengikuti outlet nota yang sedang dilayani, tanpa kartu angka.
+  // `limit` = panjang maksimum `data.recent`.
+  type Props = { data: SceneData | null; outlet?: string; multi?: boolean; limit?: number; comparison?: Snippet; actions?: Snippet };
+  let { data, outlet = '', multi = false, limit = 10, comparison, actions }: Props = $props();
 
-  type Sale = LiveSummary['recent'][number];
   type Actor = { sale: Sale; look: Look; scooter: boolean; delay: number; print: number; arrived: boolean };
 
-  const RECENT_LIMIT = 10; // batas daftar `recent` dari server
   const WALK_MS = 5000;
   const RIDE_MS = 8000;
   const RIDE_STOP = 0.55; // bagian perjalanan skuter saat berhenti di depan toko (samakan dengan @keyframes ride)
@@ -24,11 +25,14 @@
   const READ_MS = 700; // jeda sebelum struk berikutnya, supaya Total sempat terbaca
   const BUSY = 3; // antrean lebih dari ini: struk dicetak cepat agar adegan tidak tertinggal dari kasir
 
+  const MAX_QUEUE = 10; // lebih dari ini tidak diperankan, agar adegan tidak makin tertinggal saat sangat ramai
+
   const printTime = (s: Sale) => Math.min(6000, 900 + (s.items?.length ?? 0) * 260);
 
   let actors = $state<Actor[]>([]);
   let receipt = $state<Sale | null>(null);
   let printMs = $state(0);
+  let served = $state<Sale | null>(null); // nota yang namanya tampil di papan (mode multi)
 
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let seen: Set<string> | null = null; // null = data pertama belum datang
@@ -47,14 +51,14 @@
     timers.forEach(clearTimeout);
     timers.clear();
     actors = [];
-    receipt = null;
+    receipt = served = null;
     seen = null;
     nextSlot = floor = 0;
   }
 
   function show(sale: Sale | null, ms = sale ? printTime(sale) : 0) {
     printMs = ms;
-    receipt = sale;
+    receipt = served = sale;
   }
 
   function send(sale: Sale, busy: boolean) {
@@ -63,6 +67,8 @@
     const now = Date.now();
     const arrival = Math.max(now + travel, nextSlot);
     const print = busy ? Math.min(900, printTime(sale)) : printTime(sale);
+    // Papan berganti begitu nota sebelumnya selesai, jadi pembeli berjalan ke toko yang benar.
+    after(Math.max(0, nextSlot - READ_MS / 2 - now), () => (served = sale));
     nextSlot = arrival + print + READ_MS;
     actors.push({ sale, look, scooter, delay: arrival - now - travel, print, arrived: false });
     after(arrival - now, () => {
@@ -75,7 +81,7 @@
     });
   }
 
-  function ingest(d: LiveSummary | null) {
+  function ingest(d: SceneData | null) {
     if (!d) return reset();
     const known = seen;
     if (!known) {
@@ -85,12 +91,13 @@
       const fresh = d.recent.filter((r) => !known.has(r.id) && Date.parse(r.created_at) > floor && !/-R\d+$/.test(r.doc_no)).reverse();
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) show(fresh.at(-1) ?? receipt);
       else {
-        const busy = actors.filter((a) => !a.arrived).length + fresh.length > BUSY;
-        fresh.forEach((sale) => send(sale, busy));
+        const queued = actors.filter((a) => !a.arrived).length;
+        const cast = fresh.slice(Math.max(0, fresh.length - Math.max(0, MAX_QUEUE - queued)));
+        cast.forEach((sale) => send(sale, queued + cast.length > BUSY));
       }
     }
     seen = new Set([...(known ?? []), ...d.recent.map((r) => r.id)]);
-    if (d.recent.length >= RECENT_LIMIT) floor = Math.max(floor, Date.parse(d.recent[d.recent.length - 1].created_at));
+    if (d.recent.length >= limit) floor = Math.max(floor, Date.parse(d.recent[d.recent.length - 1].created_at));
   }
 
   $effect(() => {
@@ -100,9 +107,9 @@
   onDestroy(reset);
 
   const pending = $derived(actors.filter((a) => !a.arrived));
-  const count = $derived(Math.max(0, (data?.sales.count ?? 0) - pending.length));
+  const count = $derived(Math.max(0, (data?.sales?.count ?? 0) - pending.length));
   const pendingTotal = $derived(pending.reduce((s, a) => s + Number(a.sale.total), 0));
-  const total = $derived(Math.max(0, Number(data?.sales.total ?? 0) - pendingTotal));
+  const total = $derived(Math.max(0, Number(data?.sales?.total ?? 0) - pendingTotal));
   const shown = new Tween(0, { duration: 600, easing: cubicOut });
   $effect(() => {
     void shown.set(total);
@@ -154,7 +161,7 @@
 
     <div class="shop">
       <svg viewBox="0 0 160 136">
-        <g fill="#fff" stroke="#fff" stroke-width="11" stroke-linejoin="round"><path d="M34 32V6h92v26h28v30l-6 4v64H12V66l-6-4V32z" /></g>
+        <g fill="#fff" stroke="#fff" stroke-width="11" stroke-linejoin="round"><path d={multi ? 'M12 32V-6h136v38h6v30l-6 4v64H12V66l-6-4V32z' : 'M34 32V6h92v26h28v30l-6 4v64H12V66l-6-4V32z'} /></g>
         <g stroke="#1d1a26" stroke-width="2.6" stroke-linejoin="round">
           <rect x="12" y="50" width="136" height="80" rx="4" fill="#f2583a" />
           <path d="M13 118h134v8q0 4-4 4H17q-4 0-4-4z" fill="#c93f28" stroke="none" />
@@ -162,13 +169,23 @@
           <path d="M57 79v32M29 95h56" stroke="#fff" stroke-width="2.4" />
           <rect x="102" y="68" width="38" height="62" rx="4" fill="#a92f22" /><rect class="glass" x="107" y="73" width="28" height="37" rx="2" />
           <path d="M112 104l18-24M112 94l10-14" stroke="#fff" stroke-width="3" opacity=".3" /><circle cx="133" cy="118" r="2.6" fill="#ffd84a" stroke="none" />
-          <rect x="34" y="6" width="92" height="30" rx="5" fill="#d9632b" /><rect x="40" y="12" width="80" height="19" rx="2" fill="#fff3dc" stroke-width="1.6" />
+          {#if multi}
+            <rect x="12" y="-6" width="136" height="42" rx="5" fill="#d9632b" /><rect x="17" y="-1" width="126" height="32" rx="2" fill="#fff3dc" stroke-width="1.6" />
+          {:else}
+            <rect x="34" y="6" width="92" height="30" rx="5" fill="#d9632b" /><rect x="40" y="12" width="80" height="19" rx="2" fill="#fff3dc" stroke-width="1.6" />
+          {/if}
           <path d="M10 33h140l4 27H6z" fill="#d9632b" />
           {#each [0, 1, 2, 3, 4, 5, 6, 7, 8] as i (i)}<path d="M{6 + i * 16.45} 42h16.45v19q0 7-8.200 7t-8.250-7z" fill={i % 2 ? '#d9632b' : '#fff3dc'} stroke-width="1.6" />{/each}
           <path d="M9 33h142l2 9H7z" fill="#b8481f" />
         </g>
       </svg>
-      <span class="sign" class:long={outlet.length > 11}>{outlet}</span>
+      {#if multi}
+        {#key served?.id}
+          <div class="board"><b>{served?.outlet_name ?? 'ARUS'}</b>{#if served?.tenant_name}<span>{served.tenant_name}</span>{/if}</div>
+        {/key}
+      {:else}
+        <span class="sign" class:long={outlet.length > 11}>{outlet}</span>
+      {/if}
     </div>
 
     <div class="staff staff-1"><Person look={cashier} outfit="vest" /></div>
@@ -190,7 +207,8 @@
     </div>
   </div>
 
-  <div class="hud">
+  <div class="hud" class:bare={multi}>
+    {#if !multi}
     <article class="card">
       <h3>{t('dashboard.live.sales')}</h3>
       <p class="font-display amount">{rp(Math.round(shown.current))}</p>
@@ -199,9 +217,10 @@
     </article>
     <article class="card small">
       <h3>{t('dashboard.live.returns')}</h3>
-      <p><b>{rp(Number(data?.returns.total ?? 0))}</b></p>
-      {#if data && data.returns.count > 0}<p class="meta">{t('dashboard.live.net', { amount: rp(Number(data.net) - pendingTotal) })}</p>{/if}
+      <p><b>{rp(Number(data?.returns?.total ?? 0))}</b></p>
+      {#if data?.returns && data.returns.count > 0}<p class="meta">{t('dashboard.live.net', { amount: rp(Number(data.net) - pendingTotal) })}</p>{/if}
     </article>
+    {/if}
     <div class="actions">{@render actions?.()}</div>
   </div>
 </div>
@@ -371,6 +390,31 @@
     height: 1.95em;
     line-height: 1.95em;
   }
+  .board {
+    position: absolute;
+    left: 11.5%;
+    width: 77%;
+    top: 0;
+    height: 1.88em;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.2;
+    animation: flip 0.45s ease-out;
+  }
+  .board > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .board b {
+    font-size: 0.72em;
+    font-weight: 800;
+  }
+  .board span {
+    font-size: 0.56em;
+  }
   .staff {
     bottom: 1.2em;
     width: 3.55em;
@@ -482,6 +526,9 @@
       min-height: 0;
       padding-bottom: 122px;
     }
+    .bare {
+      padding-bottom: 150px;
+    }
     .city {
       height: 80px;
     }
@@ -530,6 +577,11 @@
       transform: translate(0.5em, -0.3em) scale(0.9);
     }
   }
+  @keyframes flip {
+    from {
+      transform: rotateX(90deg);
+    }
+  }
   @keyframes drift {
     to {
       transform: translateX(4em);
@@ -542,7 +594,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .cloud,
-    .orb {
+    .orb,
+    .board {
       animation: none;
     }
   }

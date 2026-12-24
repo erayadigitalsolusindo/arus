@@ -6,6 +6,7 @@
   import { errorMessage } from '#lib/i18n/errors.ts';
   import StatCard from '#lib/platform/StatCard.svelte';
   import { relativeTime } from '#lib/platform/relative.ts';
+  import LiveStore from '#lib/live/store/LiveStore.svelte';
   import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 
   const REFRESH_GAP_MS = 2000; // sinyal beruntun menyatu: paling sering sekali per 2 dtk
@@ -24,6 +25,9 @@
   const money = (s: string) => formatCurrency(Number(s), { maximumFractionDigits: 0, minimumFractionDigits: 0 });
   const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour12: false });
   const selling = $derived((summary?.online ?? []).filter((p) => p.selling));
+
+  const FEED_PAGE = 100; // sama dengan livePage di server
+  const scene = $derived(summary ? { recent: rows.slice(0, FEED_PAGE) } : null);
 
   let lastRefresh = 0;
   // Memuat ringkasan + halaman pertama; nota baru ditaruh di atas baris yang sudah dimuat (halaman lama tidak dibuang).
@@ -142,6 +146,8 @@
     {status === 'live' ? t('platform.live.connected') : status === 'offline' ? t('platform.live.offline') : '…'}
   </span>
 </div>
+
+<LiveStore data={scene} multi limit={FEED_PAGE} />
 
 <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
   <StatCard label={t('platform.live.revenue')} value={summary ? money(summary.sales_total) : '—'} icon="banknote" tone="success" />
