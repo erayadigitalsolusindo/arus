@@ -35,6 +35,8 @@ Mesin terpisah dengan IP publik sendiri. Port 80 dan 443 harus bebas, jadi bukan
    sudo systemctl reload caddy
    ```
 
+Server edge lama: salin ulang `Caddyfile` bila repo berubah (mis. blok `header` keamanan), lalu ulangi langkah 5.
+
 ## B. API produksi (sekali)
 
 1. Env produksi:

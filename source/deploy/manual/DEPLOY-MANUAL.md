@@ -111,7 +111,7 @@ sudo cp /srv/arus/deploy/manual/nginx-api.conf /etc/nginx/sites-available/arus-a
 sudo ln -s /etc/nginx/sites-available/arus-web /etc/nginx/sites-enabled/
 sudo ln -s /etc/nginx/sites-available/arus-api /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
-sudo nginx -t && sudo systemctl reload nginx      # butuh /srv/arus/deploy/nginx-realip.conf (langkah 3)
+sudo nginx -t && sudo systemctl reload nginx      # butuh nginx-realip.conf dan nginx-security-headers.conf di /srv/arus/deploy (langkah 3)
 
 # SSL: certbot menambah blok 443 + redirect HTTP→HTTPS ke file di atas
 sudo certbot --nginx -d arus.erayadigital.co.id -d arus-api.erayadigital.co.id --redirect --agree-tos -m EMAIL_ANDA

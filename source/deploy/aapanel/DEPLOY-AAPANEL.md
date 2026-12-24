@@ -178,6 +178,12 @@ Rentang Cloudflare di berkas itu perlu dicocokkan sesekali dengan `https://www.c
    ```
    Pakai `%{DOCUMENT_ROOT}%{REQUEST_URI}` persis seperti itu, **bukan** `%{REQUEST_FILENAME}`: di konteks vhost, `REQUEST_FILENAME` membuat semua berkas (termasuk `/_app/…`) dianggap tidak ada, sehingga CSS/JS diganti `index.html` dan halaman putih.
 
+4. **Header keamanan:** Settings → **Config**, tempel isi `apache-web-headers.conf` di dalam **setiap** `<VirtualHost>` (port 80 dan 443), lalu `httpd -t` dan `graceful` seperti langkah 3 di atas. Periksa:
+   ```bash
+   curl -sI https://arus.erayadigital.co.id/items | grep -iE 'x-frame|nosniff|referrer|content-security|strict-transport'      # 5 baris
+   ```
+   CSP lengkap ikut di `index.html` hasil build (`source/web/vite.config.ts`), jadi `VITE_API_URL` saat build harus alamat API yang benar. Di Cloudflare, **Rocket Loader harus mati** untuk situs ini (menyisipkan skrip yang ditolak CSP).
+
 **Unggah APK Kasir (Platform Admin, hingga 150 MB)** — batas bawaan Apache/Cloudflare memutus unggahan besar dan browser hanya menampilkan "tidak dapat terhubung ke server". Website → situs API → Settings → **Config** (vhost), tambahkan di dalam `<VirtualHost>`:
 ```apache
 # Unggah APK: jangan putus di tengah jalan (API Go sendiri membatasi 10 menit & 150 MB).
@@ -189,7 +195,7 @@ ProxyTimeout 600
 ```
 Lalu `Timeout` global Apache (aaPanel → Apache → Config) minimal 300. **Cloudflare (proxy oranye) membatasi body request 100 MB di paket Free/Pro** (413 tanpa header CORS = terlihat sebagai gagal terhubung). Bila APK > 100 MB: bangun dengan `flutter build apk --split-per-abi` (±20–30 MB per ABI; pakai `arm64-v8a`) atau unggah lewat subdomain DNS-only (awan abu-abu).
 
-*Varian Nginx:* tempel `nginx-api.conf` / `nginx-web.conf` di Config situs masing-masing (jangan dipakai bersama fitur Reverse proxy aaPanel). Keduanya memuat `deploy/nginx-realip.conf` (IP asli di belakang Cloudflare), jadi berkas itu harus ada di server dan `nginx -V` harus memuat `http_realip_module`.
+*Varian Nginx:* tempel `nginx-api.conf` / `nginx-web.conf` di Config situs masing-masing (jangan dipakai bersama fitur Reverse proxy aaPanel). Keduanya memuat `deploy/nginx-realip.conf` (IP asli di belakang Cloudflare) dan `nginx-web.conf` juga memuat `deploy/nginx-security-headers.conf`, jadi kedua berkas itu harus ada di server dan `nginx -V` harus memuat `http_realip_module`.
 
 Uji:
 ```bash
@@ -248,6 +254,7 @@ Memeriksa API, akses dari internet, Docker, versi migrasi, umur backup, disk, da
 | `healthz` → `redis: down` | Password di `REDIS_URL` beda dengan `REDIS_PASSWORD` di `deploy/.env` (langkah 3) |
 | `bun install --frozen-lockfile` gagal | `bun.lock` tidak sinkron dengan `package.json`; jalankan `bun install` lalu commit `bun.lock` |
 | `bun install` gagal `EPERM … lightningcss` (Windows) | Dev server/editor memegang `node_modules`; build di server menghindarinya |
+| Halaman kosong, console browser: `violates the following Content Security Policy` | Layanan luar baru belum terdaftar di `source/web/vite.config.ts`, `VITE_API_URL` salah saat build, atau Rocket Loader Cloudflare menyala |
 | Halaman putih, CSS/JS tak termuat | Rewrite memakai `%{REQUEST_FILENAME}` (lihat langkah 7) |
 | `update.sh` gagal di `rsync` | `.user.ini` terkunci di `/www/wwwroot/arus/web`: matikan anti-cross-site di aaPanel, `sudo chattr -i` lalu hapus berkasnya |
 | Login berhasil lalu langsung keluar / refresh 401 | `CORS_ORIGINS`/`APP_BASE_URL` tak persis `https://arus.erayadigital.co.id` (tanpa slash akhir), atau Cloudflare mode Flexible |
