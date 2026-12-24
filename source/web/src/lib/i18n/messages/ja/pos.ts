@@ -348,7 +348,7 @@ const pos: Messages['pos'] = {
     save: 'PINを保存',
     saved: 'PINを保存しました。'
   },
-  issue: { stock: '利用可能な在庫は {available} のみです。', stockNone: '在庫切れです。', belowCost: '販売価格が仕入原価を下回っています。' },
+  issue: { stock: '利用可能な在庫は {available} のみです。', stockNone: '在庫切れです。', belowCost: '販売価格が仕入原価を下回っています。', discountBelowCost: '伝票値引きにより合計が仕入原価を下回ります。値引きを減らしてください。' },
   lineError: '行 {n} ({name})',
   qtyField: 'QTY',
   qtyFieldHint: '次にEnterを押す商品の数量(空欄 = 1)。空欄でEnterすると別の欄にフォーカスが移動します。',

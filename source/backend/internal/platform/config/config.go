@@ -19,7 +19,7 @@ type Config struct {
 	RedisURL    string
 	CORSOrigins []string
 	JWTSecret   string
-	// TrustProxy: percayai X-Forwarded-For (hanya bila di belakang proxy tepercaya).
+	// TrustProxy: percayai X-Real-IP/X-Forwarded-For (hanya bila di belakang proxy tepercaya).
 	TrustProxy bool
 
 	// OwnerDatabaseURL = koneksi role PEMILIK skema (MIGRATE_DATABASE_URL), hanya untuk backup terjadwal (pg_dump perlu melewati RLS).

@@ -2,6 +2,8 @@
 
 > Arsip riwayat per sesi, terbaru di atas. **Jangan dibaca penuh** — buka hanya bila perlu riwayat suatu fitur (cari dengan Grep). Status terkini ada di `.agent/SESSION.md`. Entri baru: tambahkan di atas, singkat (keputusan + pelajaran, bukan daftar endpoint/kolom yang sudah ada di kode).
 
+- **2026-12-25 (perbaikan audit keamanan 1-4)** — Pelajaran: Cloudflare meneruskan `X-Forwarded-For` kiriman klien dan menambah IP asli di kanan, jadi hanya entri paling kanan dari proxy tepercaya yang sah; Apache/nginx di belakang Cloudflare wajib menghitung IP asli sendiri (`mod_remoteip`/`realip`) dan menimpa `X-Real-IP`. Indeks Redis yang dipakai untuk pencabutan harus diperpanjang bersama data yang diindeksnya. Aksi atas akun lain wajib `iam.CheckCanManage` sebelum efek keluar (SSO).
+
 - **2026-12-24 (integrasi SIMRS batal)** — Keputusan pengguna: seluruh integrasi SIMRS (resep, lot, webhook stok, depo RS, izin) dihapus beserta tabelnya; bila jadi nanti, dibuat ulang (acuan: commit `c13aec9`). Riwayat stok dipertahankan: pengeluaran menjadi penyesuaian, depo digabung ke gudang.
 
 - **2026-12-24 (hapus outlet permanen)** — Keputusan pengguna: hanya Platform Admin yang boleh, lewat Zona berbahaya; saldo tingkat tenant (deposit, kredit pemasok, poin) **dipertahankan**, riwayatnya pindah ke outlet lain. Pelajaran: pelunasan bisa diterima di outlet A untuk tagihan outlet B; pelunasan itu harus ikut ke outlet B, kalau dihapus tagihan lunas muncul lagi. FK revisi `sales` diubah RESTRICT → NO ACTION supaya satu rantai bisa dihapus dalam satu pernyataan tanpa melepas constraint.

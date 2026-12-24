@@ -144,7 +144,7 @@
     },
     "POST /sales/quote": {
       "summary": "Hitung nota (pratinjau)",
-      "description": "Menghitung harga, potongan, kupon, poin, pajak, dan total di server tanpa menyimpan apa pun. Body identik dengan POST /sales (payments dan Idempotency-Key tidak diperlukan). Tiap baris hasil dapat memuat issue (STOCK_INSUFFICIENT atau BELOW_COST), available, list_price, dan price_override.",
+      "description": "Menghitung harga, potongan, kupon, poin, pajak, dan total di server tanpa menyimpan apa pun. Body identik dengan POST /sales (payments dan Idempotency-Key tidak diperlukan). Tiap baris hasil dapat memuat issue (STOCK_INSUFFICIENT atau BELOW_COST), available, list_price, dan price_override. Potongan nota (discount) yang membuat nota di bawah HPP ditolak 422 dengan fields.discount = BELOW_COST.",
       "body": [
         { "name": "lines", "type": "array", "required": true, "description": "Sama seperti POST /sales: { item_id, unit_id, qty, discount, unit_price, note }." },
         { "name": "discount", "type": "decimal" },

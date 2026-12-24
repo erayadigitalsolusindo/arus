@@ -111,7 +111,7 @@ sudo cp /srv/arus/deploy/manual/nginx-api.conf /etc/nginx/sites-available/arus-a
 sudo ln -s /etc/nginx/sites-available/arus-web /etc/nginx/sites-enabled/
 sudo ln -s /etc/nginx/sites-available/arus-api /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
-sudo nginx -t && sudo systemctl reload nginx
+sudo nginx -t && sudo systemctl reload nginx      # butuh /srv/arus/deploy/nginx-realip.conf (langkah 3)
 
 # SSL: certbot menambah blok 443 + redirect HTTP→HTTPS ke file di atas
 sudo certbot --nginx -d arus.erayadigital.co.id -d arus-api.erayadigital.co.id --redirect --agree-tos -m EMAIL_ANDA
@@ -155,7 +155,7 @@ sudo apt install -y unattended-upgrades fail2ban && sudo dpkg-reconfigure -plow 
 | Login berhasil lalu langsung keluar / refresh 401 | `CORS_ORIGINS`/`APP_BASE_URL` tak persis `https://arus.erayadigital.co.id` (tanpa slash akhir), atau web & API beda domain induk |
 | 502 Bad Gateway di API | service mati: `sudo systemctl status arus-api`, `journalctl -u arus-api -n 50` |
 | Unggah gambar 413 | `client_max_body_size 12m` tak terpasang di server block API |
-| Rate limit/lockout memukul semua pengguna sekaligus | `TRUST_PROXY=true` belum diset atau nginx tak meneruskan `X-Forwarded-For` |
+| Rate limit/lockout memukul semua pengguna sekaligus | `TRUST_PROXY=true` belum diset, atau situs lewat Cloudflare/server edge tetapi `nginx-realip.conf` belum di-include (untuk edge: IP-nya belum diisi di `nginx-api.conf`) |
 | PIN penyetuju/2FA mendadak tak valid | `JWT_SECRET` berubah |
 | `permission denied` menulis unggahan | `sudo chown -R arus:arus /srv/arus/data` |
 

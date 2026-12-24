@@ -45,6 +45,10 @@ Mesin terpisah dengan IP publik sendiri. Port 80 dan 443 harus bebas, jadi bukan
    `CUSTOM_DOMAIN_TARGET` = host yang harus dituju CNAME klien. Bila kosong, bawaannya host dari `APP_BASE_URL`.
 2. Terapkan migration `00086` dan `00087` ke DB produksi (skrip rilis `update-arus.sh` biasanya menjalankannya).
 3. Deploy backend baru, restart `arus-api`.
+4. Percayai IP publik server edge di proxy depan API, **hanya IP itu**, bukan rentang. Tanpa ini semua pengguna domain kustom terlihat dari satu IP edge.
+   - Apache: `RemoteIPTrustedProxy <IP_EDGE>` (`apache-api-realip.conf`, lihat `DEPLOY-AAPANEL.md` langkah 7).
+   - Nginx: `set_real_ip_from <IP_EDGE>;` (`nginx-api.conf`).
+   - Bila edge punya IPv6, tambahkan juga. Cek dari server edge: `curl -4 -s https://api.ipify.org; echo; curl -6 -s https://api6.ipify.org`.
 
 ## C. Web (sekali)
 
@@ -85,7 +89,7 @@ Caddyfile membedakan halaman dari panggilan API lewat header `Accept: text/html`
 - Membuka `https://<domain>/items` langsung di browser menampilkan halaman web, bukan JSON.
 - Setelah login, data muncul (panggilan API sampai ke API, bukan ke web).
 - Unduhan APK di halaman login jalan (`/public/*` selalu ke API).
-- Di log audit, IP yang tercatat adalah IP pengguna asli, bukan IP server edge. Rantai `X-Forwarded-For` melewati Caddy → Cloudflare/Apache → API.
+- Di log audit, IP yang tercatat adalah IP pengguna asli, bukan IP server edge. Rantai `X-Forwarded-For` melewati Caddy → Cloudflare/Apache → API, dan butuh langkah B.4.
 
 ## Pemecahan masalah
 
@@ -95,7 +99,7 @@ Caddyfile membedakan halaman dari panggilan API lewat header `Accept: text/html`
 | Error TLS / sertifikat ditolak | Domain belum Aktif sehingga Caddy menolak menerbitkan; lihat `journalctl -u caddy` |
 | Login gagal / langsung logout | `VITE_PRIMARY_HOSTS` belum di-build, web masih memanggil API lintas origin |
 | Halaman kosong / 404 di rute web | Header `Accept` tidak sampai ke Caddy, atau upstream web tidak mengembalikan `index.html` untuk path tak dikenal |
-| Semua pengguna terlihat satu IP (rate limit salah sasaran) | `TRUST_PROXY=true` belum aktif, atau rantai `X-Forwarded-For` terputus |
+| Semua pengguna terlihat satu IP (rate limit salah sasaran) | `TRUST_PROXY=true` belum aktif, atau IP server edge belum dipercaya proxy depan API (langkah B.4) |
 
 ## Batasan
 

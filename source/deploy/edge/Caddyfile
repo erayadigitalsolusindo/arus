@@ -23,7 +23,8 @@
 
 (api_upstream) {
 	reverse_proxy https://arus-api.erayadigital.co.id {
-		# X-Forwarded-For (alamat klien asli untuk rate limit/lockout API; API butuh TRUST_PROXY=true) sudah diisi Caddy sendiri.
+		# Caddy membuang X-Forwarded-For kiriman klien dan mengisinya dengan alamat klien (bawaan, tanpa trusted_proxies).
+		# Agar API memakainya, proxy di depan API harus mempercayai IP server edge ini: lihat DOMAIN-KUSTOM.md bagian B.
 	}
 }
 

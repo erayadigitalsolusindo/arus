@@ -39,6 +39,10 @@ func (s *Service) TautkanSSO(ctx context.Context, a authz.Actor, id uuid.UUID) (
 	if s.sso == nil || !s.sso.SiapProvisi() {
 		return "", false, ErrSSOMati
 	}
+	// Sebelum memanggil SSO: sandi sementara akun yang izinnya lebih tinggi (mis. Owner) tidak boleh jatuh ke staf.
+	if err := s.CheckCanManage(ctx, a, id); err != nil {
+		return "", false, err
+	}
 	var name, email string
 	var active bool
 	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {

@@ -647,6 +647,7 @@
       const msg = fieldMessage(c) ?? errorMessage(e);
       return code ? t('vouchers.pos.stale', { code, reason: msg }) : msg;
     }
+    if (e.fields.discount === 'BELOW_COST') return t('pos.issue.discountBelowCost');
     return fieldMessage(e.fields.redeem_points ?? e.fields.member_id) ?? errorMessage(e);
   }
   const hasIssue = $derived(fresh && !!quote?.lines.some((l) => l.issue));

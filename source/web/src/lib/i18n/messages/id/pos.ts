@@ -347,7 +347,7 @@ export default {
     save: 'Simpan PIN',
     saved: 'PIN tersimpan.'
   },
-  issue: { stock: 'Stok hanya tersedia {available}.', stockNone: 'Stok habis.', belowCost: 'Harga jual di bawah harga beli.' },
+  issue: { stock: 'Stok hanya tersedia {available}.', stockNone: 'Stok habis.', belowCost: 'Harga jual di bawah harga beli.', discountBelowCost: 'Potongan nota membuat total di bawah harga beli. Kurangi potongannya.' },
   lineError: 'Baris {n} ({name})',
   qtyField: 'QTY',
   qtyFieldHint: 'Jumlah untuk barang berikutnya yang di-Enter (kosong = 1). Enter di kolom kosong memindahkan fokus ke kolom lain.',

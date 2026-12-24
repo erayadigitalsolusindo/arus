@@ -1010,6 +1010,9 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 	if len(fe) > 0 {
 		return fe
 	}
+	if fe := manualDiscountError(lines, t); len(fe) > 0 {
+		return fe
+	}
 	vc, nv, lines, t, fe, err := resolveVouchers(ctx, tx, a, n, day, true, infos, out.TaxStorePct, out.TaxGovPct, lines, t)
 	if err != nil {
 		return err
@@ -1553,6 +1556,9 @@ func (s *Service) quoteTx(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm,
 	}
 	lines, t, fe := price(n, infos, o.TaxStorePct, o.TaxGovPct)
 	if len(fe) > 0 {
+		return Quote{}, fe
+	}
+	if fe := manualDiscountError(lines, t); len(fe) > 0 {
 		return Quote{}, fe
 	}
 	vc, nv, lines, t, fe, err := resolveVouchers(ctx, tx, a, n, day, false, infos, o.TaxStorePct, o.TaxGovPct, lines, t)

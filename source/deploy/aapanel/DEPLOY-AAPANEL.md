@@ -138,6 +138,32 @@ Service hidup lagi sendiri saat mati (`Restart=always`) dan saat boot. Unit ini 
 | Send domain | `$host` |
 | Cache | mati |
 
+**IP asli pengunjung (wajib, situs API).** Batas percobaan per IP, allowlist IP API eksternal, dan IP di audit memakai alamat yang diteruskan Apache. Reverse proxy aaPanel saja meneruskan header kiriman klien apa adanya, sehingga IP bisa dipalsukan.
+1. Pastikan modul aktif (harus muncul `headers_module` dan `remoteip_module`):
+   ```bash
+   sudo /www/server/apache/bin/httpd -M | grep -E 'headers|remoteip'
+   ```
+   Bila `remoteip_module` tidak muncul: aaPanel → Apache → Config, aktifkan baris `LoadModule remoteip_module modules/mod_remoteip.so`.
+2. Website → situs API → Settings → **Config**: tempel isi `apache-api-realip.conf` di dalam **setiap** `<VirtualHost>` (port 80 dan 443). Bila memakai domain kustom, aktifkan baris `RemoteIPTrustedProxy GANTI_IP_EDGE` dengan IP publik server edge.
+3. Uji lalu muat ulang (batalkan perubahan bila bukan `Syntax OK`):
+   ```bash
+   sudo /www/server/apache/bin/httpd -t && sudo /www/server/apache/bin/apachectl graceful
+   ```
+4. Verifikasi dari komputer Anda (bukan dari server), dengan header palsu:
+   ```bash
+   curl -4 -s https://api.ipify.org; echo      # IP publik Anda
+   curl -4 -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 203.0.113.66' -H 'X-Real-IP: 203.0.113.66' \
+     'https://arus-api.erayadigital.co.id/public/domain-check?domain=uji-ip.example.test'      # 404 = normal
+   ```
+   Lalu di server, lihat IP yang dipakai API (kunci pembatas per IP di Redis, bertahan 1 jam):
+   ```bash
+   P=$(sudo grep -E '^REDIS_PASSWORD=' /www/wwwroot/arus/deploy/.env | cut -d= -f2-)
+   sudo docker exec -e REDISCLI_AUTH="$P" aciraba_redis redis-cli --scan --pattern 'rl:public-domain-check:*'
+   ```
+   IP publik Anda harus ada di daftar dan `203.0.113.66` tidak boleh ada. Ulangi `curl` yang sama ke domain kustom (bila ada): hasilnya harus tetap IP publik Anda, bukan IP server edge.
+
+Rentang Cloudflare di berkas itu perlu dicocokkan sesekali dengan `https://www.cloudflare.com/ips-v4` dan `/ips-v6`. Rentang itu dipakai bersama semua pelanggan Cloudflare; untuk memastikan permintaan benar-benar lewat zona Anda, aktifkan juga **Authenticated Origin Pulls** dengan sertifikat milik zona sendiri.
+
 **Situs web `arus.erayadigital.co.id`:**
 1. Settings → **Site directory** → `/www/wwwroot/arus/web`.
 2. **Matikan "Anti-cross-site attack" (`open_basedir`).** Bila menyala, aaPanel menaruh `.user.ini` terkunci (`chattr +i`) di folder itu dan `rsync --delete` di `update.sh` gagal.
@@ -162,7 +188,7 @@ ProxyTimeout 600
 ```
 Lalu `Timeout` global Apache (aaPanel → Apache → Config) minimal 300. **Cloudflare (proxy oranye) membatasi body request 100 MB di paket Free/Pro** (413 tanpa header CORS = terlihat sebagai gagal terhubung). Bila APK > 100 MB: bangun dengan `flutter build apk --split-per-abi` (±20–30 MB per ABI; pakai `arm64-v8a`) atau unggah lewat subdomain DNS-only (awan abu-abu).
 
-*Varian Nginx:* tempel `nginx-api.conf` / `nginx-web.conf` di Config situs masing-masing (jangan dipakai bersama fitur Reverse proxy aaPanel).
+*Varian Nginx:* tempel `nginx-api.conf` / `nginx-web.conf` di Config situs masing-masing (jangan dipakai bersama fitur Reverse proxy aaPanel). Keduanya memuat `deploy/nginx-realip.conf` (IP asli di belakang Cloudflare), jadi berkas itu harus ada di server dan `nginx -V` harus memuat `http_realip_module`.
 
 Uji:
 ```bash
@@ -193,6 +219,8 @@ Database + unggahan, disimpan 14 hari. **Wajib** disalin ke luar server (rclone/
 `sudo docker exec -i aciraba_postgres pg_restore -U aciraba -d <db_uji> --no-owner < db-YYYY-MM-DD.dump`.
 
 ## 10. Update rilis berikutnya
+> **Sekali, SEBELUM memasang rilis setelah 2026-12-25:** ambil berkasnya dengan `git -C ~/arus-src pull` (tanpa `update-arus.sh`), lalu pasang `~/arus-src/source/deploy/aapanel/apache-api-realip.conf` sesuai langkah 7. Rilis itu tidak lagi mempercayai `X-Forwarded-For` paling kiri; tanpa konfigurasi tersebut semua pengguna terlihat memakai IP Cloudflare, sehingga batas percobaan mengenai banyak orang sekaligus dan allowlist IP API eksternal menolak mitra.
+
 Satu perintah, sebagai user biasa:
 ```bash
 ~/update-arus.sh
@@ -224,7 +252,7 @@ Memeriksa API, akses dari internet, Docker, versi migrasi, umur backup, disk, da
 | Login berhasil lalu langsung keluar / refresh 401 | `CORS_ORIGINS`/`APP_BASE_URL` tak persis `https://arus.erayadigital.co.id` (tanpa slash akhir), atau Cloudflare mode Flexible |
 | Unggah APK "tidak dapat terhubung ke server" | Timeout Apache/`ProxyTimeout` terlalu pendek, `LimitRequestBody`, atau Cloudflare > 100 MB (lihat langkah 7); lihat tab Network browser |
 | Unggah gambar gagal 413 | Batas ukuran unggahan di situs API (Apache `LimitRequestBody`, Nginx `client_max_body_size 12m`) |
-| Semua pengguna terlihat dari satu IP (rate limit salah sasaran) | `TRUST_PROXY=true` belum diset |
+| Semua pengguna terlihat dari satu IP (rate limit salah sasaran) | `TRUST_PROXY=true` belum diset, atau konfigurasi IP asli belum dipasang (langkah 7) |
 | PIN penyetuju/2FA mendadak tak valid | `JWT_SECRET` berubah |
 | `git pull` menolak (riwayat dangkal) | Bila tak ada perubahan lokal: `git fetch --depth 1 origin main && git reset --hard origin/main` |
 | Gambar hilang setelah update | `UPLOAD_DIR` harus `/www/wwwroot/arus/data/uploads` (di luar folder yang ditimpa) |
