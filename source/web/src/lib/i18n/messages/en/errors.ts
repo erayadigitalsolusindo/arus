@@ -255,6 +255,11 @@ const errors: Messages['errors'] = {
   NO_TARGET: 'The CNAME target is not configured on the server.',
   PLAN_INVALID: 'Invalid plan settings (the default plan cannot be sold).',
   OWNER_REQUIRED: 'Only the store Owner can do this.',
+  OPTION_GROUP_LIMIT: 'The maximum number of option groups (200) has been reached.',
+  FIELD_OPTION_REQUIRED: 'A required option has not been chosen. Remove this line and add it again.',
+  FIELD_OPTION_TOO_MANY: 'Too many options chosen. Remove this line and add it again.',
+  FIELD_OPTION_UNAVAILABLE: 'An option is sold out or has changed. Remove this line and add it again.',
+  FIELD_MIN_ACTIVE: 'There are fewer active choices than the minimum.',
 };
 
 export default errors;

@@ -2,6 +2,8 @@
 // Hanya preferensi per-perangkat: server tetap menghitung ulang harga & stok lewat quote.
 // Sengaja TIDAK menyimpan persetujuan/PIN; baris yang harganya diubah kembali ke harga normal.
 
+export type StoredOption = { id: string; name: string };
+
 export type StoredLine = {
   key: string;
   id: string;
@@ -13,6 +15,8 @@ export type StoredLine = {
   qty: string;
   goods: boolean;
   imageId: string | null;
+  /** Pilihan menu (varian/tambahan); tidak ada = tanpa pilihan (juga keranjang yang tersimpan sebelum fitur ini). */
+  options?: StoredOption[];
 };
 
 /** Satu rincian biaya lain-lain (nama + jumlah desimal bertitik). */
@@ -40,11 +44,14 @@ const strOrNull = (v: unknown): v is string | null => v === null || typeof v ===
 
 export const cartStorageKey = (tenantId: string, outletId: string, userId: string) => `pos.cart.v1:${tenantId}:${outletId}:${userId}`;
 
+const validOption = (o: unknown): o is StoredOption => !!o && typeof o === 'object' && str((o as StoredOption).id) && str((o as StoredOption).name);
+
 function validLine(l: unknown): l is StoredLine {
   if (!l || typeof l !== 'object') return false;
   const x = l as Record<string, unknown>;
   return (
-    str(x.key) && str(x.id) && strOrNull(x.unitId) && str(x.sku) && str(x.name) && str(x.unit) && str(x.price) && str(x.qty) && typeof x.goods === 'boolean' && strOrNull(x.imageId)
+    str(x.key) && str(x.id) && strOrNull(x.unitId) && str(x.sku) && str(x.name) && str(x.unit) && str(x.price) && str(x.qty) && typeof x.goods === 'boolean' && strOrNull(x.imageId) &&
+    (x.options === undefined || (Array.isArray(x.options) && x.options.every(validOption)))
   );
 }
 

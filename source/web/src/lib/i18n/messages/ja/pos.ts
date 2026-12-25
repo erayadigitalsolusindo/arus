@@ -155,6 +155,12 @@ const pos: Messages['pos'] = {
   pendingLines: '{count} 行',
   pendingHint: '開くと変更した価格は通常価格に戻されます。価格と在庫は再計算されます。',
   pay: '支払い',
+  options: {
+    required: '必須（{n}個）',
+    optional: '任意（最大{max}個）',
+    soldOut: 'すべて品切れです。',
+    add: '追加'
+  },
   pickTitle: '商品を選択',
   pickBody: 'このバーコードは複数の商品で使用されています。該当するものを選択してください。',
   notFound: 'バーコード「{code}」が見つかりません。',

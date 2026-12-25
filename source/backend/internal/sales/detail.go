@@ -14,6 +14,7 @@ import (
 
 	"aciraba/internal/authz"
 	gen "aciraba/internal/gen"
+	"aciraba/internal/menuoption"
 	"aciraba/internal/platform/db"
 	"aciraba/internal/platform/httpx"
 )
@@ -38,6 +39,8 @@ type DetailLine struct {
 	UnitCost      *string `json:"unit_cost,omitempty"`
 	LineCost      *string `json:"line_cost,omitempty"`
 	Profit        *string `json:"profit,omitempty"`
+
+	Options []menuoption.Selected `json:"options,omitempty"`
 }
 
 // StockMove = satu gerakan stok milik nota (ledger stock_movements).
@@ -152,7 +155,7 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, id uuid.UUID) (Deta
 			lineDisc, baseTotal, cost = lineDisc.Add(l.Discount), baseTotal.Add(base), cost.Add(lineCost)
 			dl := DetailLine{Position: i + 1, ItemID: l.ItemID.String(), SKU: l.Sku, Name: l.Name, Unit: l.UnitName, Factor: l.Factor.String(),
 				Qty: l.Qty.String(), BaseQty: base.String(), ListPrice: l.ListPrice.StringFixed(2), UnitPrice: l.UnitPrice.StringFixed(2),
-				PriceOverride: l.PriceOverride, Discount: l.Discount.StringFixed(2), LineTotal: l.LineTotal.StringFixed(2), Note: l.Note}
+				PriceOverride: l.PriceOverride, Discount: l.Discount.StringFixed(2), LineTotal: l.LineTotal.StringFixed(2), Note: l.Note, Options: menuoption.Parse(l.Options)}
 			if canCost {
 				uc, lc, pf := l.UnitCost.StringFixed(2), lineCost.StringFixed(2), l.LineTotal.Sub(lineCost).StringFixed(2)
 				dl.UnitCost, dl.LineCost, dl.Profit = &uc, &lc, &pf

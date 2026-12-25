@@ -41,7 +41,7 @@ const outlets: Messages['outlets'] = {
 店舗: {store.name} {store.outlet} {store.code} {store.address} {store.phone} {store.header} {store.footer}
 伝票: {doc_no} {date} {cashier} {member} {salesperson} {note} {status} {copy}
 金額: {subtotal} {discount} {tax_store} {tax_gov} {other_cost} {surcharge} {total} {paid} {change} {receivable} {saved} {points_earned}
-商品別: {item.name} {item.sku} {item.qty} {item.unit} {item.price} {item.total} {item.discount}
+商品別: {item.name} {item.sku} {item.qty} {item.unit} {item.price} {item.total} {item.discount} {item.options}
 支払別: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.total}（QRISユニークコードと支払合計）`,
     open: 'レシートデザイン',
     title: 'レシートデザイン',

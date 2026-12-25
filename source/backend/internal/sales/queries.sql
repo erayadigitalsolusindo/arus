@@ -1,5 +1,5 @@
 -- name: SalesOutletInfo :one
-SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone,
+SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone, fnb_enabled,
        (now() AT TIME ZONE timezone)::date AS local_day
 FROM outlets WHERE tenant_id = $1 AND id = $2;
 
@@ -50,9 +50,9 @@ SELECT id, request_hash FROM sales WHERE tenant_id = $1 AND idempotency_key = $2
 
 -- name: SalesLineInsert :exec
 INSERT INTO sale_lines (tenant_id, sale_id, position, item_id, sku, name, unit_id, unit_name, factor, qty, unit_price,
-                        unit_cost, discount, line_total, note, list_price, price_override, owner_id, commission, owner_share)
+                        unit_cost, discount, line_total, note, list_price, price_override, owner_id, commission, owner_share, options)
 VALUES (@tenant_id, @sale_id, @position, @item_id, @sku, @name, @unit_id, @unit_name, @factor, @qty, @unit_price,
-        @unit_cost, @discount, @line_total, @note, @list_price, @price_override, sqlc.narg('owner_id'), @commission, @owner_share);
+        @unit_cost, @discount, @line_total, @note, @list_price, @price_override, sqlc.narg('owner_id'), @commission, @owner_share, @options);
 
 -- name: SalesPaymentInsert :exec
 INSERT INTO sale_payments (tenant_id, sale_id, position, method, method_id, method_name, amount, ref_no, fee_pct, fee_flat, fee_amount, fee_bearer)
@@ -84,7 +84,7 @@ LEFT JOIN users ap ON ap.tenant_id = s.tenant_id AND ap.id = s.approved_by
 WHERE s.tenant_id = $1 AND s.id = $2;
 
 -- name: SalesLines :many
-SELECT item_id, sku, name, unit_id, unit_name, factor, qty, unit_price, unit_cost, discount, line_total, note, list_price, price_override
+SELECT item_id, sku, name, unit_id, unit_name, factor, qty, unit_price, unit_cost, discount, line_total, note, list_price, price_override, options
 FROM sale_lines WHERE tenant_id = $1 AND sale_id = $2 ORDER BY position;
 
 -- name: SalesPayments :many

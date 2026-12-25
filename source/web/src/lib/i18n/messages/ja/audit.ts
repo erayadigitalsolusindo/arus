@@ -31,7 +31,7 @@ const audit: Messages['audit'] = {
   loaded: '{total}行中{shown}行 · 操作者{actors}人',
   noMatch: '検索に一致する行はありません。',
   tailing: '新しいエントリを待機中…',
-  entities: { ias: 'IAS', user: 'ユーザー', role: 'ロール', outlet: '店舗', session: 'セッション', tenant: 'テナント', unit: '単位', category: 'カテゴリ', brand: 'ブランド', principal: 'プリンシパル', supplier: '仕入先', salesperson: '営業担当者', item: '商品', member: 'メンバー', member_level: 'メンバーレベル', voucher: 'クーポン', payment_method: '支払方法', danger_zone: 'デンジャーゾーン', purchase: '仕入', purchase_return: '仕入返品', sale_return: '売上返品', member_deposit: 'メンバーデポジット', supplier_credit: '仕入先クレジット', shift: 'レジシフト', },
+  entities: { ias: 'IAS', user: 'ユーザー', role: 'ロール', outlet: '店舗', session: 'セッション', tenant: 'テナント', unit: '単位', category: 'カテゴリ', brand: 'ブランド', principal: 'プリンシパル', supplier: '仕入先', salesperson: '営業担当者', option_group: 'メニューオプション', item: '商品', member: 'メンバー', member_level: 'メンバーレベル', voucher: 'クーポン', payment_method: '支払方法', danger_zone: 'デンジャーゾーン', purchase: '仕入', purchase_return: '仕入返品', sale_return: '売上返品', member_deposit: 'メンバーデポジット', supplier_credit: '仕入先クレジット', shift: 'レジシフト', },
   actions: {
     receivable_opening: '売掛金の期首残高を記録しました',
     receivable_opening_void: '売掛金の期首残高を取り消しました',
@@ -90,6 +90,9 @@ const audit: Messages['audit'] = {
     category_create: 'カテゴリを追加しました',
     category_update: 'カテゴリを編集しました',
     category_active: 'カテゴリのステータスを変更しました',
+    option_group_create: 'メニューオプショングループを追加しました',
+    option_group_update: 'メニューオプショングループを編集しました',
+    option_group_active: 'メニューオプショングループのステータスを変更しました',
     brand_create: 'ブランドを追加しました',
     brand_update: 'ブランドを編集しました',
     brand_active: 'ブランドのステータスを変更しました',

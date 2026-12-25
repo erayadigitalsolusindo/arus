@@ -39,7 +39,7 @@ Ulangi per barang: {each items} … {/each} (juga {each payments}).
 Toko: {store.name} {store.outlet} {store.code} {store.address} {store.phone} {store.header} {store.footer}
 Nota: {doc_no} {date} {cashier} {member} {salesperson} {note} {status} {copy}
 Angka: {subtotal} {discount} {tax_store} {tax_gov} {other_cost} {surcharge} {total} {paid} {change} {receivable} {saved} {points_earned}
-Per barang: {item.name} {item.sku} {item.qty} {item.unit} {item.price} {item.total} {item.discount}
+Per barang: {item.name} {item.sku} {item.qty} {item.unit} {item.price} {item.total} {item.discount} {item.options}
 Per pembayaran: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.total} (kode unik QRIS dan total bayar)`,
     open: 'Desain struk',
     title: 'Desain struk',

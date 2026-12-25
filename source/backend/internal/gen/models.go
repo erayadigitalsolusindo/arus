@@ -454,6 +454,12 @@ type ItemImage struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type ItemOptionGroup struct {
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+	GroupID  uuid.UUID
+}
+
 type ItemOutletCost struct {
 	TenantID  uuid.UUID
 	OutletID  uuid.UUID
@@ -603,6 +609,27 @@ type OauthClient struct {
 	Name         string
 	RedirectUris []string
 	CreatedAt    pgtype.Timestamptz
+}
+
+type OptionChoice struct {
+	ID       uuid.UUID
+	TenantID uuid.UUID
+	GroupID  uuid.UUID
+	Name     string
+	Price    decimal.Decimal
+	Position int32
+	Active   bool
+}
+
+type OptionGroup struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Name      string
+	MinSelect int32
+	MaxSelect int32
+	Active    bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
 }
 
 type Outlet struct {
@@ -1155,6 +1182,7 @@ type SaleLine struct {
 	OwnerID       pgtype.UUID
 	Commission    decimal.Decimal
 	OwnerShare    decimal.Decimal
+	Options       []byte
 }
 
 type SalePayment struct {

@@ -35,6 +35,7 @@ import (
 	gen "aciraba/internal/gen"
 	"aciraba/internal/item"
 	"aciraba/internal/member"
+	"aciraba/internal/menuoption"
 	"aciraba/internal/paymentmethod"
 	"aciraba/internal/platform/db"
 	"aciraba/internal/platform/sanitize"
@@ -50,6 +51,7 @@ const (
 	maxLines    = 500
 	maxPayments = 10
 	maxCosts    = 20
+	maxOptions  = 50 // pilihan menu per baris
 	maxCostName = 80
 )
 
@@ -131,6 +133,8 @@ type LineIn struct {
 	// UnitPrice = harga satuan pengganti (ubah harga). Hanya sah dengan persetujuan PIN Owner/Supervisor (Request.Approval).
 	UnitPrice json.Number `json:"unit_price"`
 	Note      string      `json:"note"`
+	// Options = id pilihan menu (varian/tambahan, FR-MD-05); selisih harganya dihitung server. Hanya di outlet ber-Mode Restoran.
+	Options []uuid.UUID `json:"options"`
 }
 
 type PaymentIn struct {
@@ -205,6 +209,8 @@ type Line struct {
 	PriceOverride bool   `json:"price_override,omitempty"`
 	Issue         string `json:"issue,omitempty"`
 	Available     string `json:"available,omitempty"`
+	// Options = salinan pilihan menu; harganya sudah termasuk di UnitPrice.
+	Options []menuoption.Selected `json:"options,omitempty"`
 }
 
 type Payment struct {
@@ -351,7 +357,8 @@ type normLine struct {
 	qty      dec
 	discount dec
 	note     string
-	override *dec // harga satuan pengganti (nil = tidak diubah)
+	override *dec   // harga satuan pengganti (nil = tidak diubah)
+	optSig   string // menuoption.Signature(in.Options)
 }
 
 type normCost struct {
@@ -388,7 +395,7 @@ type norm struct {
 	eraPolled   map[uuid.UUID]erapay.Payment // status QRIS yang diambil sebelum transaksi (pollExternalPayments)
 	occurredAt  *time.Time
 	offline     bool
-	// keep (hanya edit nota): baris nota asli per item|satuan. Baris yang cocok mempertahankan harga, harga normal, dan HPP
+	// keep (hanya edit nota): baris nota asli per item|satuan|pilihan. Baris yang cocok mempertahankan harga, harga normal, dan HPP
 	// saat transaksi awal (tidak dihitung ulang dari master); hanya baris baru yang memakai harga/HPP sekarang.
 	keep map[string][]gen.SalesLinesRow
 }
@@ -472,6 +479,10 @@ func normalize(in Request) (norm, FieldErrors) {
 			f[k+"note"] = sanitize.Invalid
 		}
 		nl.note = note
+		if len(l.Options) > maxOptions {
+			f[k+"options"] = codeTooMany
+		}
+		nl.optSig = menuoption.Signature(l.Options)
 		n.lines = append(n.lines, nl)
 	}
 	var c string
@@ -550,6 +561,7 @@ func normalize(in Request) (norm, FieldErrors) {
 func (n norm) hash() string {
 	type l struct {
 		Item, Unit, Qty, Disc, Note, Price string
+		Opts                               string `json:",omitempty"` // dihilangkan bila kosong: sidik jari nota lama tidak berubah
 	}
 	type p struct{ M, A, R string }
 	v := struct {
@@ -583,7 +595,7 @@ func (n norm) hash() string {
 		if x.override != nil {
 			pr = x.override.String()
 		}
-		v.L = append(v.L, l{x.in.ItemID.String(), u, x.qty.String(), x.discount.String(), x.note, pr})
+		v.L = append(v.L, l{x.in.ItemID.String(), u, x.qty.String(), x.discount.String(), x.note, pr, x.optSig})
 	}
 	for _, x := range n.payments {
 		m := x.method
@@ -611,6 +623,7 @@ type itemInfo struct {
 	base  dec // harga jual per satuan dasar (cabang bila ada, selain itu default)
 	tiers []item.Tier
 	alts  map[uuid.UUID]gen.SalesAltUnitsRow
+	opts  []menuoption.Group // pilihan menu yang berlaku (kosong di outlet tanpa Mode Restoran)
 }
 
 type calcLine struct {
@@ -633,6 +646,7 @@ type calcLine struct {
 	keptDisc   bool // potongan baris sama dengan nota asli: tidak butuh PIN lagi
 	// Barang titipan: komisi toko + bagian pemilik = total baris. Keduanya 0 untuk barang milik toko.
 	commission, ownerShare dec
+	options                []menuoption.Selected
 }
 
 // splitOwnerShare membagi total baris barang titipan. shortcut: komisi dihitung dari total baris (setelah diskon baris,
@@ -653,7 +667,7 @@ type totals struct {
 
 var hundred = decimal.NewFromInt(100)
 
-func (s *Service) loadInfo(ctx context.Context, q *gen.Queries, a authz.Actor, ids []uuid.UUID) (map[uuid.UUID]*itemInfo, error) {
+func (s *Service) loadInfo(ctx context.Context, q *gen.Queries, a authz.Actor, ids []uuid.UUID, fnb bool) (map[uuid.UUID]*itemInfo, error) {
 	rows, err := q.SalesItemsForPricing(ctx, gen.SalesItemsForPricingParams{TenantID: a.TenantID, OutletID: a.OutletID, Ids: ids})
 	if err != nil {
 		return nil, err
@@ -690,6 +704,17 @@ func (s *Service) loadInfo(ctx context.Context, q *gen.Queries, a authz.Actor, i
 	for _, u := range alts {
 		if info := out[u.ItemID]; info != nil {
 			info.alts[u.UnitID] = u
+		}
+	}
+	if fnb {
+		opts, err := menuoption.ForItems(ctx, q, a.TenantID, ids)
+		if err != nil {
+			return nil, err
+		}
+		for id, groups := range opts {
+			if info := out[id]; info != nil {
+				info.opts = groups
+			}
 		}
 	}
 	return out, nil
@@ -751,19 +776,30 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 			}
 			cl.unitPrice = perBase.Mul(cl.factor).Round(2)
 		}
+		kept := popKeep(keep, info.row.ID, cl.unitID, n.lines[i].optSig)
+		if kept != nil {
+			cl.options = menuoption.Parse(kept.Options) // pilihan nota asli tetap sah walau kelompoknya sudah diubah
+		} else {
+			opts, delta, code := menuoption.Resolve(info.opts, n.lines[i].in.Options, n.offline)
+			if code != "" {
+				f[k+"options"] = code
+				continue
+			}
+			cl.options, cl.unitPrice = opts, cl.unitPrice.Add(delta)
+		}
 		cl.listPrice = cl.unitPrice
 		if ov := n.lines[i].override; ov != nil && !ov.Equal(cl.listPrice) {
 			cl.unitPrice, cl.overridden = *ov, true
 		}
 		cl.unitCost = info.row.AvgCost.Mul(cl.factor).Round(2)
-		if k := popKeep(keep, info.row.ID, cl.unitID); k != nil {
+		if kept != nil {
 			// Baris yang sudah ada di nota asli: harga, harga normal, dan HPP dipertahankan.
-			cl.listPrice, cl.unitCost = k.ListPrice, k.UnitCost
-			cl.unitPrice, cl.overridden, cl.keptPrice = k.UnitPrice, k.PriceOverride, true
-			if ov := n.lines[i].override; ov != nil && !ov.Equal(k.UnitPrice) {
+			cl.listPrice, cl.unitCost = kept.ListPrice, kept.UnitCost
+			cl.unitPrice, cl.overridden, cl.keptPrice = kept.UnitPrice, kept.PriceOverride, true
+			if ov := n.lines[i].override; ov != nil && !ov.Equal(kept.UnitPrice) {
 				cl.unitPrice, cl.overridden, cl.keptPrice = *ov, !ov.Equal(cl.listPrice), false
 			}
-			cl.keptDisc = cl.discount.Equal(k.Discount)
+			cl.keptDisc = cl.discount.Equal(kept.Discount)
 		}
 		gross := cl.unitPrice.Mul(cl.qty).Round(2)
 		if cl.discount.GreaterThan(gross) {
@@ -1007,7 +1043,7 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 			ids = append(ids, l.in.ItemID)
 		}
 	}
-	infos, err := s.loadInfo(ctx, q, a, ids)
+	infos, err := s.loadInfo(ctx, q, a, ids, out.FnbEnabled)
 	if err != nil {
 		return err
 	}
@@ -1188,12 +1224,16 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 
 	var moves []stock.Movement
 	for i, l := range lines {
+		options, err := json.Marshal(l.options)
+		if err != nil {
+			return err
+		}
 		if err := q.SalesLineInsert(ctx, gen.SalesLineInsertParams{
 			TenantID: a.TenantID, SaleID: hdr.ID, Position: int32(i + 1), ItemID: l.item.row.ID, Sku: l.item.row.Sku,
 			Name: l.item.row.Name, UnitID: l.unitID, UnitName: l.unitName, Factor: l.factor, Qty: l.qty,
 			UnitPrice: l.unitPrice, UnitCost: l.unitCost, Discount: l.discount, LineTotal: l.total, Note: l.note,
 			ListPrice: l.listPrice, PriceOverride: l.overridden,
-			OwnerID: l.item.row.OwnerID, Commission: l.commission, OwnerShare: l.ownerShare,
+			OwnerID: l.item.row.OwnerID, Commission: l.commission, OwnerShare: l.ownerShare, Options: options,
 		}); err != nil {
 			return err
 		}
@@ -1318,7 +1358,19 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 	return nil
 }
 
-func keepKey(item, unit uuid.UUID) string { return item.String() + "|" + unit.String() }
+func keepKey(item, unit uuid.UUID, optSig string) string {
+	return item.String() + "|" + unit.String() + "|" + optSig
+}
+
+// keepLines mengelompokkan baris nota asli untuk norm.keep.
+func keepLines(olds []gen.SalesLinesRow) map[string][]gen.SalesLinesRow {
+	out := make(map[string][]gen.SalesLinesRow, len(olds))
+	for _, l := range olds {
+		k := keepKey(l.ItemID, l.UnitID, menuoption.Signature(menuoption.IDs(menuoption.Parse(l.Options))))
+		out[k] = append(out[k], l)
+	}
+	return out
+}
 
 func cloneKeep(in map[string][]gen.SalesLinesRow) map[string][]gen.SalesLinesRow {
 	out := make(map[string][]gen.SalesLinesRow, len(in))
@@ -1328,9 +1380,9 @@ func cloneKeep(in map[string][]gen.SalesLinesRow) map[string][]gen.SalesLinesRow
 	return out
 }
 
-// popKeep mengambil baris nota asli berikutnya untuk item+satuan itu (urutan baris dipertahankan bila ada baris ganda).
-func popKeep(keep map[string][]gen.SalesLinesRow, item, unit uuid.UUID) *gen.SalesLinesRow {
-	k := keepKey(item, unit)
+// popKeep mengambil baris nota asli berikutnya untuk item+satuan+pilihan itu (urutan baris dipertahankan bila ada baris ganda).
+func popKeep(keep map[string][]gen.SalesLinesRow, item, unit uuid.UUID, optSig string) *gen.SalesLinesRow {
+	k := keepKey(item, unit, optSig)
 	if len(keep[k]) == 0 {
 		return nil
 	}
@@ -1413,7 +1465,7 @@ func (s *Service) Get(ctx context.Context, a authz.Actor, id uuid.UUID) (Sale, e
 		for _, l := range ls {
 			out.Lines = append(out.Lines, Line{ItemID: l.ItemID, SKU: l.Sku, Name: l.Name, UnitID: l.UnitID, Unit: l.UnitName,
 				Factor: l.Factor.String(), Qty: l.Qty.String(), UnitPrice: l.UnitPrice.StringFixed(2), Discount: l.Discount.StringFixed(2),
-				LineTotal: l.LineTotal.StringFixed(2), Note: l.Note, ListPrice: l.ListPrice.StringFixed(2), PriceOverride: l.PriceOverride})
+				LineTotal: l.LineTotal.StringFixed(2), Note: l.Note, ListPrice: l.ListPrice.StringFixed(2), PriceOverride: l.PriceOverride, Options: menuoption.Parse(l.Options)})
 		}
 		vs, err := q.SalesVouchers(ctx, gen.SalesVouchersParams{TenantID: a.TenantID, SaleID: id})
 		if err != nil {
@@ -1513,11 +1565,7 @@ func (s *Service) QuoteEdit(ctx context.Context, a authz.Actor, id uuid.UUID, in
 		if err != nil {
 			return err
 		}
-		n.keep = make(map[string][]gen.SalesLinesRow, len(olds))
-		for _, l := range olds {
-			k := keepKey(l.ItemID, l.UnitID)
-			n.keep[k] = append(n.keep[k], l)
-		}
+		n.keep = keepLines(olds)
 		if err := reverseEffects(ctx, tx, q, a, orig); err != nil {
 			return err
 		}
@@ -1555,7 +1603,7 @@ func (s *Service) quoteTx(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm,
 			ids = append(ids, l.in.ItemID)
 		}
 	}
-	infos, err := s.loadInfo(ctx, q, a, ids)
+	infos, err := s.loadInfo(ctx, q, a, ids, o.FnbEnabled)
 	if err != nil {
 		return Quote{}, err
 	}
@@ -1604,7 +1652,7 @@ func (s *Service) quoteTx(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm,
 	for _, l := range lines {
 		out.Lines = append(out.Lines, Line{ItemID: l.item.row.ID, SKU: l.item.row.Sku, Name: l.item.row.Name, UnitID: l.unitID, Unit: l.unitName,
 			Factor: l.factor.String(), Qty: l.qty.String(), UnitPrice: l.unitPrice.StringFixed(2), Discount: l.discount.StringFixed(2),
-			LineTotal: l.total.StringFixed(2), Note: l.note, Issue: l.issue, Available: l.available, ListPrice: l.listPrice.StringFixed(2), PriceOverride: l.overridden})
+			LineTotal: l.total.StringFixed(2), Note: l.note, Issue: l.issue, Available: l.available, ListPrice: l.listPrice.StringFixed(2), PriceOverride: l.overridden, Options: l.options})
 	}
 	return out, nil
 }

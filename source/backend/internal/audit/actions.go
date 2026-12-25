@@ -60,6 +60,7 @@ const (
 	EntitySupplier    = "supplier"
 	EntitySalesperson = "salesperson"
 	EntityItemOwner   = "item_owner"
+	EntityOptionGroup = "option_group"
 
 	ActionUnitCreate = "unit.create"
 	ActionUnitUpdate = "unit.update"
@@ -88,6 +89,10 @@ const (
 	ActionItemOwnerUpdate   = "item_owner.update"
 	ActionItemOwnerActive   = "item_owner.active"
 	ActionItemOwnerPayout   = "item_owner.payout"
+
+	ActionOptionGroupCreate = "option_group.create"
+	ActionOptionGroupUpdate = "option_group.update"
+	ActionOptionGroupActive = "option_group.active"
 )
 
 // Jurnal harian ke IAS (aplikasi akuntansi terpisah).

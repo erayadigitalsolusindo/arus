@@ -8,7 +8,9 @@ export type CashFlowSource = 'receivable_payment' | 'deposit_topup' | 'deposit_w
 export type CashFlow = { source: CashFlowSource; method_id: string; name: string; kind: PayMethod; amount: string; count: number };
 export const PAY_METHODS: PayMethod[] = ['cash', 'debit', 'credit_card', 'ewallet', 'transfer'];
 
-export type SaleLineInput = { item_id: string; unit_id?: string; qty: string; discount?: string; note?: string; unit_price?: string };
+export type SaleLineInput = { item_id: string; unit_id?: string; qty: string; discount?: string; note?: string; unit_price?: string; /** id pilihan menu; harganya dihitung server. */ options?: string[] };
+/** Salinan pilihan menu di baris nota; harganya sudah termasuk di unit_price. */
+export type SaleLineOption = { group_id: string; group: string; id: string; name: string; price: string };
 /** method_id = metode dari master Metode Pembayaran (lihat paymentMethodsLookup). */
 export type SalePaymentInput = { method_id: string; amount: string; ref_no?: string };
 export type SaleInput = {
@@ -46,7 +48,7 @@ export type Sale = {
   created_at: string;
   note: string;
   outlet_id: string;
-  lines: { item_id: string; unit_id: string; sku: string; name: string; unit: string; qty: string; unit_price: string; list_price?: string; price_override?: boolean; discount: string; line_total: string }[];
+  lines: { item_id: string; unit_id: string; sku: string; name: string; unit: string; qty: string; unit_price: string; list_price?: string; price_override?: boolean; discount: string; line_total: string; options?: SaleLineOption[] }[];
   payments: { method: PayMethod; method_id: string; method_name: string; amount: string; ref_no: string; gateway_ref?: string; gateway?: string; /** QRISGate: kode unik di atas harga; kosong = tidak ada. */ unique_code?: string; fee_pct: string; fee: string; fee_bearer: 'store' | 'customer' }[];
   /** Biaya metode yang ditagihkan ke pelanggan (di luar total). Ditagih = total + surcharge. */
   surcharge: string;
@@ -187,6 +189,7 @@ export type SaleDetailLine = {
   discount: string;
   line_total: string;
   note: string;
+  options?: SaleLineOption[];
   /** Qty (satuan jual) yang sudah diretur lewat retur aktif. Baris nota sendiri tidak berubah. */
   returned_qty: string;
   unit_cost?: string;

@@ -260,11 +260,7 @@ func (s *Service) Edit(ctx context.Context, a authz.Actor, id uuid.UUID, key str
 		if e != nil {
 			return e
 		}
-		n.keep = make(map[string][]gen.SalesLinesRow, len(olds))
-		for _, l := range olds {
-			k := keepKey(l.ItemID, l.UnitID)
-			n.keep[k] = append(n.keep[k], l)
-		}
+		n.keep = keepLines(olds)
 		root := orig.ID
 		if orig.RootID.Valid {
 			root = uuid.UUID(orig.RootID.Bytes)

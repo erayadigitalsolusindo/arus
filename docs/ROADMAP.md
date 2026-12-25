@@ -97,7 +97,7 @@ Sasaran: satu alur utuh **pesan → dapur/bar → bayar**. Dua pola layanan: **m
 
 *11B — MVP: pesan → dapur → bayar*
 - [x] 11.2 Mode F&B per outlet (mati secara bawaan; kasir ritel tidak berubah) dengan pilihan pola layanan (2026-12-25; aturan di PRD §7.8)
-- [ ] 11.3 Varian & tambahan menu: ukuran, level gula/es/pedas, topping; wajib/opsional, batas pilihan, selisih harga dihitung server (FR-MD-05)
+- [x] 11.3 Varian & tambahan menu: ukuran, level gula/es/pedas, topping; wajib/opsional, batas pilihan, selisih harga dihitung server (FR-MD-05) (2026-12-25; halaman `/option-groups`, hanya berlaku di outlet ber-Mode Restoran). Belum: ARUS Mobile belum bisa memilih varian (11.10), stok bahan per pilihan (11.13–11.14)
 - [ ] 11.4 Pesanan terbuka di server: makan di tempat/bawa pulang, tambah item bertahap, catatan item, nomor antrean, idempoten (nota pending sekarang hanya tersimpan di browser). Saat dibayar menjadi nota lewat service penjualan yang ada (FR-RES-02, FR-RES-06). **Terapkan juga:** Mode Restoran tidak bisa dimatikan selama ada pesanan/meja belum lunas (periksa di `outlet.Service.Update`)
 - [ ] 11.5 Meja: daftar per area, status kosong/terisi/dipesan, pindah dan gabung meja; tanpa denah geser-geser (FR-RES-01, FR-RES-02)
 - [ ] 11.6 Layar dapur/bar realtime (KDS): baru → diproses → siap → tersaji, dipisah per stasiun, notifikasi ke kasir/pelayan (FR-RES-03, FR-RES-04)

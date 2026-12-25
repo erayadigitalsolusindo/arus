@@ -7,9 +7,10 @@
   import { t, formatCurrency, formatDate, formatDateTime, type MessageKey } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
   import { items, type Row, type BarcodeMatch } from '#lib/items/api.ts';
-  import { accessibleOutlets, refreshOutlets } from '#lib/outlets/store.svelte.ts';
+  import { optionGroups, type OptionChoice, type OptionGroup, type OptionMenu } from '#lib/items/options.ts';
+  import { accessibleOutlets, activeFnbService, refreshOutlets } from '#lib/outlets/store.svelte.ts';
   import { toCents, toMilli, centsToNumber, lineTotal } from '#lib/pos/money.ts';
-  import { cartStorageKey, loadCart, saveCart, type CostEntry, type StoredCart, type StoredMember, type StoredSalesperson } from '#lib/pos/cart-store.ts';
+  import { cartStorageKey, loadCart, saveCart, type CostEntry, type StoredCart, type StoredMember, type StoredOption, type StoredSalesperson } from '#lib/pos/cart-store.ts';
   import { erapay, eraFinal, type EraPayCharge } from '#lib/pos/erapay.ts';
   import { payChime } from '#lib/pos/chime.ts';
   import { loadPending, savePending, nextPendingNo, pendingStorageKey, MAX_PENDING, MAX_LABEL, type PendingNote } from '#lib/pos/pending-store.ts';
@@ -28,6 +29,7 @@
   import ShiftOpenModal from '#lib/components/ShiftOpenModal.svelte';
   import ShiftCloseModal from '#lib/components/ShiftCloseModal.svelte';
   import { shifts, type Shift } from '#lib/shift/api.ts';
+  import MenuOptionsModal from '#lib/components/MenuOptionsModal.svelte';
   import VoucherModal from '#lib/components/VoucherModal.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import { fitText } from '#lib/fitText.ts';
@@ -55,7 +57,7 @@
   const basePath = $derived(classic ? '/kasirb' : '/kasir');
 
   // Satu baris keranjang. `price` = harga per satuan baris (string desimal dari API); `qty` = string yang diketik pengguna.
-  type Line = { key: string; id: string; override: string | null; disc: string | null; discTotal: boolean; unitId: string | null; sku: string; name: string; unit: string; price: string; qty: string; goods: boolean; imageId: string | null };
+  type Line = { key: string; id: string; override: string | null; disc: string | null; discTotal: boolean; unitId: string | null; sku: string; name: string; unit: string; price: string; qty: string; goods: boolean; imageId: string | null; options?: StoredOption[] };
 
   const PAGE = 24;
   // Daftar shortcut yang ditampilkan di bantuan (F1); urutan = urutan kerja kasir.
@@ -318,9 +320,43 @@
     setPending(pending.filter((p) => p.id !== n.id));
   }
 
+  // ---------- Pilihan menu (varian & tambahan), hanya outlet ber-Mode Restoran ----------
+  type NewLine = Omit<Line, 'qty' | 'key' | 'override' | 'disc' | 'discTotal'>;
+  let optionMenu = $state.raw<OptionMenu | null>(null);
+  let choosing = $state.raw<{ line: NewLine; qty: string; groups: OptionGroup[] } | null>(null);
+  async function loadOptions() {
+    try {
+      optionMenu = await optionGroups.menu();
+    } catch (e) {
+      flash(errorMessage(e));
+    }
+  }
+  $effect(() => {
+    if (activeFnbService()) untrack(() => void loadOptions());
+  });
+  function optionsFor(id: string): OptionGroup[] {
+    if (!optionMenu || !activeFnbService()) return [];
+    const ids = optionMenu.items[id] ?? [];
+    return ids.flatMap((g) => optionMenu!.groups.find((x) => x.id === g) ?? []);
+  }
+  function pickOptions(choices: OptionChoice[]) {
+    if (!choosing) return;
+    const { line, qty } = choosing;
+    const extra = choices.reduce((s, c) => s + toCents(c.price), 0n);
+    add({ ...line, price: centsStr(toCents(line.price) + extra), options: choices.map(({ id, name }) => ({ id, name })) }, qty);
+    choosing = null;
+  }
+  /** Menu sama dengan pilihan berbeda = baris berbeda. */
+  const lineKey = (id: string, unit: string, options: StoredOption[] = []) => [id, unit, ...options.map((o) => o.id).sort()].join(':');
+  const optionText = (l: { options?: StoredOption[] }) => (l.options ?? []).map((o) => o.name).join(', ');
+
   /** `qty` (string desimal, opsional) = jumlah yang langsung masuk; kosong/tak valid = 1. */
-  function add(l: Omit<Line, 'qty' | 'key' | 'override' | 'disc' | 'discTotal'> & { key?: string }, qty = '') {
-    const key = l.key ?? `${l.id}:${l.unit}`;
+  function add(l: NewLine, qty = '') {
+    if (!l.options) {
+      const groups = optionsFor(l.id);
+      if (groups.length) return void (choosing = { line: l, qty, groups });
+    }
+    const key = lineKey(l.id, l.unit, l.options);
     const m = toMilli(qty) > 0n ? toMilli(qty) : 1000n;
     const existing = cart.find((x) => x.key === key);
     if (existing) {
@@ -504,7 +540,7 @@
 
   // forPay: sertakan persetujuan (PIN) untuk dikirim saat simpan nota; quote TIDAK pernah membawa PIN.
   const buildSale = (withNote = true, forPay = false): Omit<SaleInput, 'payments'> => ({
-    lines: cart.map((l) => ({ item_id: l.id, ...(l.unitId ? { unit_id: l.unitId } : {}), qty: fmtMilli(toMilli(l.qty)), ...(l.override ? { unit_price: l.override } : {}), ...(l.disc ? { discount: discountOf(l) } : {}) })),
+    lines: cart.map((l) => ({ item_id: l.id, ...(l.unitId ? { unit_id: l.unitId } : {}), qty: fmtMilli(toMilli(l.qty)), ...(l.override ? { unit_price: l.override } : {}), ...(l.disc ? { discount: discountOf(l) } : {}), ...(l.options?.length ? { options: l.options.map((o) => o.id) } : {}) })),
     ...(forPay && editSale && editApproverId ? { approval: { user_id: editApproverId, pin: editPin } } : forPay && approval && needsApproval() ? { approval: { user_id: approval.id, pin: approval.pin } } : {}),
     ...(costRows.length ? { other_costs: costRows } : otherCostValue && !costs.length ? { other_cost: otherCostValue } : {}),
     apply_tax: taxOn,
@@ -547,7 +583,7 @@
       if (parked) setPending(parked.list);
       cart = s.lines.map((l) => {
         const hasDisc = Number(l.discount) > 0;
-        return { key: l.item_id + ':' + l.unit, id: l.item_id, override: null, disc: hasDisc ? l.discount : null, discTotal: hasDisc, unitId: l.unit_id, sku: l.sku, name: l.name, unit: l.unit, price: l.unit_price, qty: l.qty, goods: true, imageId: null };
+        return { key: lineKey(l.item_id, l.unit, l.options), options: l.options?.map(({ id, name }) => ({ id, name })), id: l.item_id, override: null, disc: hasDisc ? l.discount : null, discTotal: hasDisc, unitId: l.unit_id, sku: l.sku, name: l.name, unit: l.unit, price: l.unit_price, qty: l.qty, goods: true, imageId: null };
       });
       costs = s.other_costs.map((c) => ({ label: c.name, amount: c.amount }));
       otherCost = costs.length === 0 && Number(s.other_cost) > 0 ? s.other_cost : '';
@@ -647,6 +683,10 @@
       const msg = fieldMessage(c) ?? errorMessage(e);
       return code ? t('vouchers.pos.stale', { code, reason: msg }) : msg;
     }
+    for (const [k, c] of Object.entries(e.fields)) {
+      const m = /^lines\.(\d+)\.options$/.exec(k);
+      if (m) return `${t('pos.lineError', { n: Number(m[1]) + 1, name: cart[Number(m[1])]?.name ?? '' })}: ${fieldMessage(c)}`;
+    }
     if (e.fields.discount === 'BELOW_COST') return t('pos.issue.discountBelowCost');
     return fieldMessage(e.fields.redeem_points ?? e.fields.member_id) ?? errorMessage(e);
   }
@@ -689,6 +729,8 @@
         if (mine !== qseq) return;
         quote = null;
         quoteError = e instanceof ApiError && e.code === 'VALIDATION' ? validationText(e) : errorMessage(e);
+        // Pilihan baru saja diubah atau habis: muat ulang supaya barang bisa ditambahkan lagi dengan pilihan terbaru.
+        if (e instanceof ApiError && Object.keys(e.fields).some((k) => k.endsWith('.options'))) void loadOptions();
       } finally {
         if (mine === qseq) {
           quoteFor = key;
@@ -1120,7 +1162,7 @@
 
   // Item pertama yang ditambahkan tidak perlu memicu muat ulang katalog; efek ini hanya menjaga fokus setelah modal.
   $effect(() => {
-    if (!picks) untrack(() => searchEl?.focus());
+    if (!picks && !choosing) untrack(() => searchEl?.focus());
   });
 </script>
 
@@ -1431,6 +1473,7 @@
               <span class="grid place-items-center size-8 shrink-0 rounded bg-[var(--surface-sunken)] text-[var(--text-tertiary)]"><i class="icon-package text-[14px]"></i></span>
               <div class="min-w-0 grow leading-tight">
                 <div class="text-[12px] font-bold uppercase truncate">{l.name}</div>
+                {#if l.options?.length}<div class="text-[11.5px] text-[var(--text-secondary)]">{optionText(l)}</div>{/if}
                 <div class="text-[11px] text-[var(--text-tertiary)]">{t('pos.unitPrice', { price: money(toCents(fresh && quote?.lines[i] ? quote.lines[i].unit_price : l.price)) })} / {l.unit}</div>
               </div>
               <button type="button" class="grid place-items-center size-7 rounded bg-[var(--surface-sunken)] text-[var(--text-secondary)]" aria-label={t('pos.override.button')} title={t('pos.override.button')} onclick={() => (editing = i)}>
@@ -1759,6 +1802,7 @@
                 <td class="break-all font-mono text-[14.5px]" style="padding-inline-start:1.25rem">{l.sku}</td>
                 <td>
                   <span class="text-[14.5px] font-semibold uppercase leading-snug">{l.name}</span>
+                  {#if l.options?.length}<span class="block text-[12.5px] text-[var(--text-secondary)]">{optionText(l)}</span>{/if}
                   {#if l.override}
                     <span class="block text-[12px] font-semibold text-[var(--color-warning-600)]">{t('pos.override.badge')}{approval ? ` · ${t('pos.override.approvedBy', { name: approval.name })}` : ''} <button type="button" class="ms-1 font-normal underline" onclick={() => resetOverride(i)}>{t('pos.override.reset')}</button></span>
                   {/if}
@@ -2054,6 +2098,7 @@
                 <td class="px-2 py-1.5 align-top">{i + 1}</td>
                 <td class="px-2 py-1.5 align-top">
                   <span class="block break-words font-semibold uppercase leading-snug">{l.name}</span>
+                  {#if l.options?.length}<span class="block text-[11.5px] text-[var(--text-secondary)]">{optionText(l)}</span>{/if}
                   <span class="block break-all font-mono text-[11px] text-[var(--text-tertiary)]">{l.sku}</span>
                   {#if issueOf(i)}<span class="block text-[11px] font-normal text-[var(--color-danger-600)]">{issueText(i)}</span>{/if}
                 </td>
@@ -2231,6 +2276,10 @@
       </ul>
     {/if}
   </Modal>
+{/if}
+
+{#if choosing}
+  <MenuOptionsModal name={choosing.line.name} groups={choosing.groups} onpick={pickOptions} onclose={() => (choosing = null)} />
 {/if}
 
 {#if picks}

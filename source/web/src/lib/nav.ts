@@ -40,6 +40,7 @@ export const nav: NavGroup[] = [
         icon: 'package',
         children: [
           { labelKey: 'nav.itemList', module: 'items', href: '/items' },
+          { labelKey: 'nav.optionGroups', module: 'items', href: '/option-groups' },
           { labelKey: 'nav.stockCard', module: 'stock_card', href: '/stock-card' },
           { labelKey: 'nav.coupons', module: 'coupons', href: '/vouchers' }
         ]

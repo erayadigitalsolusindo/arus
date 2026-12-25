@@ -31,7 +31,7 @@ const audit: Messages['audit'] = {
   loaded: '{shown} of {total} lines · {actors} actors',
   noMatch: 'No lines match the search.',
   tailing: 'Waiting for new entries…',
-  entities: { ias: 'IAS', user: 'User', role: 'Role', outlet: 'Outlet', session: 'Session', tenant: 'Tenant', unit: 'Unit', category: 'Category', brand: 'Brand', principal: 'Principal', supplier: 'Supplier', salesperson: 'Salesperson', item: 'Item', member: 'Member', member_level: 'Member Level', voucher: 'Coupon', payment_method: 'Payment Method', danger_zone: 'Danger Zone', purchase: 'Purchase', purchase_return: 'Purchase Return', sale_return: 'Sales Return', member_deposit: 'Member Deposit', supplier_credit: 'Supplier Credit', shift: 'Cashier Shift', },
+  entities: { ias: 'IAS', user: 'User', role: 'Role', outlet: 'Outlet', session: 'Session', tenant: 'Tenant', unit: 'Unit', category: 'Category', brand: 'Brand', principal: 'Principal', supplier: 'Supplier', salesperson: 'Salesperson', option_group: 'Menu Options', item: 'Item', member: 'Member', member_level: 'Member Level', voucher: 'Coupon', payment_method: 'Payment Method', danger_zone: 'Danger Zone', purchase: 'Purchase', purchase_return: 'Purchase Return', sale_return: 'Sales Return', member_deposit: 'Member Deposit', supplier_credit: 'Supplier Credit', shift: 'Cashier Shift', },
   actions: {
     receivable_opening: 'Recorded an opening receivable',
     receivable_opening_void: 'Voided an opening receivable',
@@ -90,6 +90,9 @@ const audit: Messages['audit'] = {
     category_create: 'Added a category',
     category_update: 'Edited a category',
     category_active: 'Changed a category status',
+    option_group_create: 'Added a menu option group',
+    option_group_update: 'Edited a menu option group',
+    option_group_active: 'Changed a menu option group status',
     brand_create: 'Added a brand',
     brand_update: 'Edited a brand',
     brand_active: 'Changed a brand status',

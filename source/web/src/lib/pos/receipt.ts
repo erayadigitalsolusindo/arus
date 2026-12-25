@@ -93,6 +93,8 @@ export function lr(left: string, right: string, w: number): string {
   return l + ' '.repeat(w - l.length - right.length) + right;
 }
 
+const optionText = (l: Receipt['sale']['lines'][number]) => (l.options ?? []).map((o) => o.name).join(', ');
+
 /** Variabel untuk template bertag (lib/pos/receiptTemplate.ts). Nilai kosong = tidak berlaku (baris {opt} dibuang). */
 function receiptVars(rc: Receipt, copy: number) {
   const { store, sale } = rc;
@@ -111,7 +113,8 @@ function receiptVars(rc: Receipt, copy: number) {
   };
   const items = sale.lines.map((l) => ({
     'item.name': l.name, 'item.sku': l.sku, 'item.qty': qty(l.qty), 'item.unit': l.unit, 'item.price': money(l.unit_price), 'item.total': money(l.line_total),
-    'item.discount': toCents(l.discount) > 0n ? `-${money(l.discount)}` : ''
+    'item.discount': toCents(l.discount) > 0n ? `-${money(l.discount)}` : '',
+    'item.options': optionText(l)
   }));
   const payments = sale.payments.map((p) => {
     const base = toCents(p.amount) + (p.fee_bearer === 'customer' ? toCents(p.fee) : 0n);
@@ -178,6 +181,7 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
             wrap(l.name, w).forEach((s) => push(s));
             push(lr(`  ${qty(l.qty)} ${l.unit} x ${money(l.unit_price)}`, money(l.line_total), w));
           }
+          if (l.options?.length) wrap(optionText(l), w - 2).forEach((s) => push(`  ${s}`));
           const d = toCents(l.discount);
           if (d > 0n) push(lr(`  ${t('pos.receipt.lineDiscount')}`, `-${amt(d)}`, w));
         }

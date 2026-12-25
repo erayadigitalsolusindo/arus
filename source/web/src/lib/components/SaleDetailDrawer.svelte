@@ -274,6 +274,7 @@
                         <div class="font-semibold {full ? 'line-through' : ''}">{l.name}</div>
                         <div class="font-mono text-[11px] text-[var(--text-tertiary)]">{l.sku}</div>
                         {#if Number(l.factor) !== 1}<div class="mt-0.5 text-[11px] text-[var(--text-tertiary)]">{t('sales.detail.items.baseQty', { qty: qty(l.base_qty) })}</div>{/if}
+                        {#if l.options?.length}<div class="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">{l.options.map((o) => o.name).join(', ')}</div>{/if}
                         {#if l.note}<div class="mt-1 rounded-md bg-[var(--surface-sunken)] px-2 py-1 text-[11.5px]"><span class="font-semibold">{t('sales.detail.items.lineNote')}:</span> {l.note}</div>{/if}
                       </td>
                       <td class="px-3 py-3 text-end whitespace-nowrap tabular-nums">{qty(l.qty)} <span class="text-[var(--text-tertiary)]">{l.unit}</span></td>

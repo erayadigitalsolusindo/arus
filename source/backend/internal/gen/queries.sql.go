@@ -4773,6 +4773,403 @@ func (q *Queries) MfaUseStep(ctx context.Context, arg MfaUseStepParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const optionChoiceDeleteExcept = `-- name: OptionChoiceDeleteExcept :exec
+DELETE FROM option_choices WHERE tenant_id = $1 AND group_id = $2 AND id <> ALL($3::uuid[])
+`
+
+type OptionChoiceDeleteExceptParams struct {
+	TenantID uuid.UUID
+	GroupID  uuid.UUID
+	Keep     []uuid.UUID
+}
+
+func (q *Queries) OptionChoiceDeleteExcept(ctx context.Context, arg OptionChoiceDeleteExceptParams) error {
+	_, err := q.db.Exec(ctx, optionChoiceDeleteExcept, arg.TenantID, arg.GroupID, arg.Keep)
+	return err
+}
+
+const optionChoiceInsert = `-- name: OptionChoiceInsert :exec
+INSERT INTO option_choices (tenant_id, group_id, name, price, position, active) VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type OptionChoiceInsertParams struct {
+	TenantID uuid.UUID
+	GroupID  uuid.UUID
+	Name     string
+	Price    decimal.Decimal
+	Position int32
+	Active   bool
+}
+
+func (q *Queries) OptionChoiceInsert(ctx context.Context, arg OptionChoiceInsertParams) error {
+	_, err := q.db.Exec(ctx, optionChoiceInsert,
+		arg.TenantID,
+		arg.GroupID,
+		arg.Name,
+		arg.Price,
+		arg.Position,
+		arg.Active,
+	)
+	return err
+}
+
+const optionChoiceList = `-- name: OptionChoiceList :many
+SELECT id, group_id, name, price, active FROM option_choices
+WHERE tenant_id = $1 AND group_id = ANY($2::uuid[])
+ORDER BY group_id, position, id
+`
+
+type OptionChoiceListParams struct {
+	TenantID uuid.UUID
+	GroupIds []uuid.UUID
+}
+
+type OptionChoiceListRow struct {
+	ID      uuid.UUID
+	GroupID uuid.UUID
+	Name    string
+	Price   decimal.Decimal
+	Active  bool
+}
+
+func (q *Queries) OptionChoiceList(ctx context.Context, arg OptionChoiceListParams) ([]OptionChoiceListRow, error) {
+	rows, err := q.db.Query(ctx, optionChoiceList, arg.TenantID, arg.GroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OptionChoiceListRow
+	for rows.Next() {
+		var i OptionChoiceListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GroupID,
+			&i.Name,
+			&i.Price,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const optionChoiceUpdate = `-- name: OptionChoiceUpdate :execrows
+UPDATE option_choices SET name = $1, price = $2, position = $3, active = $4
+WHERE tenant_id = $5 AND group_id = $6 AND id = $7
+`
+
+type OptionChoiceUpdateParams struct {
+	Name     string
+	Price    decimal.Decimal
+	Position int32
+	Active   bool
+	TenantID uuid.UUID
+	GroupID  uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) OptionChoiceUpdate(ctx context.Context, arg OptionChoiceUpdateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, optionChoiceUpdate,
+		arg.Name,
+		arg.Price,
+		arg.Position,
+		arg.Active,
+		arg.TenantID,
+		arg.GroupID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const optionGroupCount = `-- name: OptionGroupCount :one
+SELECT count(*)::int FROM option_groups WHERE tenant_id = $1
+`
+
+func (q *Queries) OptionGroupCount(ctx context.Context, tenantID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, optionGroupCount, tenantID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const optionGroupInsert = `-- name: OptionGroupInsert :one
+INSERT INTO option_groups (tenant_id, name, min_select, max_select) VALUES ($1, $2, $3, $4) RETURNING id
+`
+
+type OptionGroupInsertParams struct {
+	TenantID  uuid.UUID
+	Name      string
+	MinSelect int32
+	MaxSelect int32
+}
+
+func (q *Queries) OptionGroupInsert(ctx context.Context, arg OptionGroupInsertParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, optionGroupInsert,
+		arg.TenantID,
+		arg.Name,
+		arg.MinSelect,
+		arg.MaxSelect,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const optionGroupItems = `-- name: OptionGroupItems :many
+SELECT i.id, i.sku, i.name FROM item_option_groups ig
+JOIN items i ON i.tenant_id = ig.tenant_id AND i.id = ig.item_id
+WHERE ig.tenant_id = $1 AND ig.group_id = $2
+ORDER BY lower(i.name), i.id
+`
+
+type OptionGroupItemsParams struct {
+	TenantID uuid.UUID
+	GroupID  uuid.UUID
+}
+
+type OptionGroupItemsRow struct {
+	ID   uuid.UUID
+	Sku  string
+	Name string
+}
+
+func (q *Queries) OptionGroupItems(ctx context.Context, arg OptionGroupItemsParams) ([]OptionGroupItemsRow, error) {
+	rows, err := q.db.Query(ctx, optionGroupItems, arg.TenantID, arg.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OptionGroupItemsRow
+	for rows.Next() {
+		var i OptionGroupItemsRow
+		if err := rows.Scan(&i.ID, &i.Sku, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const optionGroupItemsAdd = `-- name: OptionGroupItemsAdd :exec
+INSERT INTO item_option_groups (tenant_id, group_id, item_id)
+SELECT i.tenant_id, $1, i.id FROM items i WHERE i.tenant_id = $2 AND i.id = ANY($3::uuid[])
+ON CONFLICT DO NOTHING
+`
+
+type OptionGroupItemsAddParams struct {
+	GroupID  uuid.UUID
+	TenantID uuid.UUID
+	ItemIds  []uuid.UUID
+}
+
+func (q *Queries) OptionGroupItemsAdd(ctx context.Context, arg OptionGroupItemsAddParams) error {
+	_, err := q.db.Exec(ctx, optionGroupItemsAdd, arg.GroupID, arg.TenantID, arg.ItemIds)
+	return err
+}
+
+const optionGroupItemsClear = `-- name: OptionGroupItemsClear :exec
+DELETE FROM item_option_groups WHERE tenant_id = $1 AND group_id = $2 AND item_id <> ALL($3::uuid[])
+`
+
+type OptionGroupItemsClearParams struct {
+	TenantID uuid.UUID
+	GroupID  uuid.UUID
+	Keep     []uuid.UUID
+}
+
+func (q *Queries) OptionGroupItemsClear(ctx context.Context, arg OptionGroupItemsClearParams) error {
+	_, err := q.db.Exec(ctx, optionGroupItemsClear, arg.TenantID, arg.GroupID, arg.Keep)
+	return err
+}
+
+const optionGroupList = `-- name: OptionGroupList :many
+SELECT g.id, g.name, g.min_select, g.max_select, g.active,
+       (SELECT count(*) FROM item_option_groups ig WHERE ig.tenant_id = g.tenant_id AND ig.group_id = g.id)::int AS item_count
+FROM option_groups g WHERE g.tenant_id = $1
+ORDER BY lower(g.name), g.id
+`
+
+type OptionGroupListRow struct {
+	ID        uuid.UUID
+	Name      string
+	MinSelect int32
+	MaxSelect int32
+	Active    bool
+	ItemCount int32
+}
+
+func (q *Queries) OptionGroupList(ctx context.Context, tenantID uuid.UUID) ([]OptionGroupListRow, error) {
+	rows, err := q.db.Query(ctx, optionGroupList, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OptionGroupListRow
+	for rows.Next() {
+		var i OptionGroupListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.MinSelect,
+			&i.MaxSelect,
+			&i.Active,
+			&i.ItemCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const optionGroupLock = `-- name: OptionGroupLock :one
+SELECT id, name, min_select, max_select, active FROM option_groups WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type OptionGroupLockParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+type OptionGroupLockRow struct {
+	ID        uuid.UUID
+	Name      string
+	MinSelect int32
+	MaxSelect int32
+	Active    bool
+}
+
+func (q *Queries) OptionGroupLock(ctx context.Context, arg OptionGroupLockParams) (OptionGroupLockRow, error) {
+	row := q.db.QueryRow(ctx, optionGroupLock, arg.TenantID, arg.ID)
+	var i OptionGroupLockRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.MinSelect,
+		&i.MaxSelect,
+		&i.Active,
+	)
+	return i, err
+}
+
+const optionGroupSetActive = `-- name: OptionGroupSetActive :one
+UPDATE option_groups SET active = $1 WHERE tenant_id = $2 AND id = $3 RETURNING name
+`
+
+type OptionGroupSetActiveParams struct {
+	Active   bool
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) OptionGroupSetActive(ctx context.Context, arg OptionGroupSetActiveParams) (string, error) {
+	row := q.db.QueryRow(ctx, optionGroupSetActive, arg.Active, arg.TenantID, arg.ID)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const optionGroupUpdate = `-- name: OptionGroupUpdate :exec
+UPDATE option_groups SET name = $1, min_select = $2, max_select = $3 WHERE tenant_id = $4 AND id = $5
+`
+
+type OptionGroupUpdateParams struct {
+	Name      string
+	MinSelect int32
+	MaxSelect int32
+	TenantID  uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) OptionGroupUpdate(ctx context.Context, arg OptionGroupUpdateParams) error {
+	_, err := q.db.Exec(ctx, optionGroupUpdate,
+		arg.Name,
+		arg.MinSelect,
+		arg.MaxSelect,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const optionItemsFound = `-- name: OptionItemsFound :one
+SELECT count(*)::int FROM items WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type OptionItemsFoundParams struct {
+	TenantID uuid.UUID
+	Ids      []uuid.UUID
+}
+
+func (q *Queries) OptionItemsFound(ctx context.Context, arg OptionItemsFoundParams) (int32, error) {
+	row := q.db.QueryRow(ctx, optionItemsFound, arg.TenantID, arg.Ids)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const optionLinks = `-- name: OptionLinks :many
+SELECT ig.item_id, g.id AS group_id, g.name, g.min_select, g.max_select
+FROM item_option_groups ig
+JOIN option_groups g ON g.tenant_id = ig.tenant_id AND g.id = ig.group_id AND g.active
+WHERE ig.tenant_id = $1 AND ($2::uuid[] IS NULL OR ig.item_id = ANY($2::uuid[]))
+ORDER BY ig.item_id, (g.min_select = 0), lower(g.name), g.id
+`
+
+type OptionLinksParams struct {
+	TenantID uuid.UUID
+	ItemIds  []uuid.UUID
+}
+
+type OptionLinksRow struct {
+	ItemID    uuid.UUID
+	GroupID   uuid.UUID
+	Name      string
+	MinSelect int32
+	MaxSelect int32
+}
+
+// Pasangan menu–kelompok aktif. Kelompok wajib tampil lebih dulu. item_ids NULL = semua menu (daftar untuk layar kasir).
+func (q *Queries) OptionLinks(ctx context.Context, arg OptionLinksParams) ([]OptionLinksRow, error) {
+	rows, err := q.db.Query(ctx, optionLinks, arg.TenantID, arg.ItemIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OptionLinksRow
+	for rows.Next() {
+		var i OptionLinksRow
+		if err := rows.Scan(
+			&i.ItemID,
+			&i.GroupID,
+			&i.Name,
+			&i.MinSelect,
+			&i.MaxSelect,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const outletAssignUser = `-- name: OutletAssignUser :exec
 INSERT INTO user_outlets (tenant_id, user_id, outlet_id) VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING
@@ -8689,9 +9086,9 @@ func (q *Queries) SalesItemsForPricing(ctx context.Context, arg SalesItemsForPri
 
 const salesLineInsert = `-- name: SalesLineInsert :exec
 INSERT INTO sale_lines (tenant_id, sale_id, position, item_id, sku, name, unit_id, unit_name, factor, qty, unit_price,
-                        unit_cost, discount, line_total, note, list_price, price_override, owner_id, commission, owner_share)
+                        unit_cost, discount, line_total, note, list_price, price_override, owner_id, commission, owner_share, options)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-        $12, $13, $14, $15, $16, $17, $18, $19, $20)
+        $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
 `
 
 type SalesLineInsertParams struct {
@@ -8715,6 +9112,7 @@ type SalesLineInsertParams struct {
 	OwnerID       pgtype.UUID
 	Commission    decimal.Decimal
 	OwnerShare    decimal.Decimal
+	Options       []byte
 }
 
 func (q *Queries) SalesLineInsert(ctx context.Context, arg SalesLineInsertParams) error {
@@ -8739,12 +9137,13 @@ func (q *Queries) SalesLineInsert(ctx context.Context, arg SalesLineInsertParams
 		arg.OwnerID,
 		arg.Commission,
 		arg.OwnerShare,
+		arg.Options,
 	)
 	return err
 }
 
 const salesLines = `-- name: SalesLines :many
-SELECT item_id, sku, name, unit_id, unit_name, factor, qty, unit_price, unit_cost, discount, line_total, note, list_price, price_override
+SELECT item_id, sku, name, unit_id, unit_name, factor, qty, unit_price, unit_cost, discount, line_total, note, list_price, price_override, options
 FROM sale_lines WHERE tenant_id = $1 AND sale_id = $2 ORDER BY position
 `
 
@@ -8768,6 +9167,7 @@ type SalesLinesRow struct {
 	Note          string
 	ListPrice     decimal.Decimal
 	PriceOverride bool
+	Options       []byte
 }
 
 func (q *Queries) SalesLines(ctx context.Context, arg SalesLinesParams) ([]SalesLinesRow, error) {
@@ -8794,6 +9194,7 @@ func (q *Queries) SalesLines(ctx context.Context, arg SalesLinesParams) ([]Sales
 			&i.Note,
 			&i.ListPrice,
 			&i.PriceOverride,
+			&i.Options,
 		); err != nil {
 			return nil, err
 		}
@@ -9454,7 +9855,7 @@ func (q *Queries) SalesNextNo(ctx context.Context, arg SalesNextNoParams) (int64
 }
 
 const salesOutletInfo = `-- name: SalesOutletInfo :one
-SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone,
+SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone, fnb_enabled,
        (now() AT TIME ZONE timezone)::date AS local_day
 FROM outlets WHERE tenant_id = $1 AND id = $2
 `
@@ -9471,6 +9872,7 @@ type SalesOutletInfoRow struct {
 	TaxGovPct   decimal.Decimal
 	Active      bool
 	Timezone    string
+	FnbEnabled  bool
 	LocalDay    pgtype.Date
 }
 
@@ -9484,6 +9886,7 @@ func (q *Queries) SalesOutletInfo(ctx context.Context, arg SalesOutletInfoParams
 		&i.TaxGovPct,
 		&i.Active,
 		&i.Timezone,
+		&i.FnbEnabled,
 		&i.LocalDay,
 	)
 	return i, err

@@ -255,6 +255,11 @@ const errors: Messages['errors'] = {
   NO_TARGET: 'CNAMEの宛先がサーバーに設定されていません。',
   PLAN_INVALID: 'プラン設定が無効です（デフォルトプランは販売できません）。',
   OWNER_REQUIRED: 'この操作は店舗のオーナーのみ可能です。',
+  OPTION_GROUP_LIMIT: 'オプショングループ数が上限（200）に達しました。',
+  FIELD_OPTION_REQUIRED: '必須オプションが選択されていません。この行を削除して追加し直してください。',
+  FIELD_OPTION_TOO_MANY: 'オプションの選択数が上限を超えています。この行を削除して追加し直してください。',
+  FIELD_OPTION_UNAVAILABLE: 'オプションが品切れか変更されています。この行を削除して追加し直してください。',
+  FIELD_MIN_ACTIVE: '有効な選択肢が最小数より少なくなっています。',
 };
 
 export default errors;

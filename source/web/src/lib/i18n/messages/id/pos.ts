@@ -154,6 +154,12 @@ export default {
   pendingLines: '{count} baris',
   pendingHint: 'Harga yang diubah dikembalikan ke harga normal saat dibuka; harga & stok dihitung ulang.',
   pay: 'BAYAR',
+  options: {
+    required: 'Wajib, pilih {n}',
+    optional: 'Opsional, maks. {max}',
+    soldOut: 'Semua pilihan sedang habis.',
+    add: 'Tambahkan'
+  },
   pickTitle: 'Pilih barang',
   pickBody: 'Barcode ini dipakai oleh beberapa barang. Pilih yang sesuai.',
   notFound: 'Barcode "{code}" tidak ditemukan.',

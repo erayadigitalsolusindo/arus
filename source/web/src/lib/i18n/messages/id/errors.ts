@@ -254,4 +254,9 @@ export default {
   NO_TARGET: 'Tujuan CNAME belum dikonfigurasi di server.',
   PLAN_INVALID: 'Pengaturan paket tidak valid (paket default tidak boleh dijual sendiri).',
   OWNER_REQUIRED: 'Hanya Owner toko yang dapat melakukan ini.',
+  OPTION_GROUP_LIMIT: 'Jumlah kelompok pilihan sudah maksimal (200).',
+  FIELD_OPTION_REQUIRED: 'Ada pilihan wajib yang belum dipilih. Hapus baris ini lalu tambahkan lagi.',
+  FIELD_OPTION_TOO_MANY: 'Pilihan melebihi batas. Hapus baris ini lalu tambahkan lagi.',
+  FIELD_OPTION_UNAVAILABLE: 'Pilihan sedang habis atau sudah berubah. Hapus baris ini lalu tambahkan lagi.',
+  FIELD_MIN_ACTIVE: 'Pilihan aktif kurang dari jumlah minimal.',
 };

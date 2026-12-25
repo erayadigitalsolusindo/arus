@@ -28,6 +28,7 @@ import (
 	"aciraba/internal/item"
 	"aciraba/internal/live"
 	"aciraba/internal/member"
+	"aciraba/internal/menuoption"
 	"aciraba/internal/onboarding"
 	"aciraba/internal/outlet"
 	"aciraba/internal/payable"
@@ -153,6 +154,7 @@ func mountModules(r chi.Router, d appDeps) error {
 	catalogSvc, itemSvc, memberSvc := catalog.NewService(d.Pool), item.NewService(d.Pool, uploads), member.NewService(d.Pool, uploads)
 	catalog.NewHandler(catalogSvc, perms, tokens, d.Log).Routes(r)
 	item.NewHandler(itemSvc, perms, tokens, d.Log).Routes(r)
+	menuoption.NewHandler(menuoption.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
 	member.NewHandler(memberSvc, perms, tokens, d.Log).Routes(r)
 	profile.NewHandler(profile.NewService(d.Pool, uploads, sessions, perms), perms, tokens, d.Redis, userMFA, d.Log).Routes(r)
 	stock.NewHandler(stock.NewService(d.Pool), perms, tokens, d.Log).Routes(r)

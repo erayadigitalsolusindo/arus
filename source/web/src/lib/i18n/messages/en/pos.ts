@@ -155,6 +155,12 @@ const pos: Messages['pos'] = {
   pendingLines: '{count} lines',
   pendingHint: 'Changed prices reset to normal when opened; prices & stock are recalculated.',
   pay: 'PAY',
+  options: {
+    required: 'Required, choose {n}',
+    optional: 'Optional, up to {max}',
+    soldOut: 'All choices are sold out.',
+    add: 'Add'
+  },
   pickTitle: 'Choose an item',
   pickBody: 'This barcode is used by several items. Choose the right one.',
   notFound: 'Barcode "{code}" was not found.',
