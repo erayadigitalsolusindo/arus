@@ -16,6 +16,7 @@ export default {
     brands: 'Data Brand',
     principals: 'Data Principal',
     sales_orders: 'Pesanan Penjualan',
+    waiter: 'Mode Pelayan (pesanan tanpa pembayaran)',
     kitchen: 'Layar Dapur',
     price_override: 'Setujui Ubah Harga (PIN)',
     outlet_switch: 'Setujui Pindah Outlet (PIN)',

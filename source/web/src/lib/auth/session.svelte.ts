@@ -154,8 +154,14 @@ export function posOnly(): boolean {
   return p['*'] !== true && Array.isArray(p.pos_only) && p.pos_only.includes('view') && can('sales_orders', 'create');
 }
 
-/** Halaman awal setelah masuk: layar kasir untuk akun "Hanya Kasir", selain itu dasbor. */
-export const homePath = () => (posOnly() ? '/kasir' : '/dashboard');
+/** Role yang izinnya hanya `waiter`: seperti "Hanya Kasir", tidak punya halaman lain selain layar pelayan. */
+export function waiterOnly(): boolean {
+  const p = session.permissions;
+  return can('waiter') && Object.keys(p).every((k) => k === 'waiter' || k.startsWith('_') || !(p[k] as string[]).length);
+}
+
+/** Halaman awal setelah masuk: layar kasir untuk akun "Hanya Kasir", layar pelayan untuk akun pelayan, selain itu dasbor. */
+export const homePath = () => (posOnly() ? '/kasir' : waiterOnly() ? '/pelayan' : '/dashboard');
 
 /** Tujuan setelah login dari parameter `?next=`: hanya path internal (tolak `//host` dan skema) agar bukan open redirect. */
 export function safeNext(raw: string | null | undefined): string | null {

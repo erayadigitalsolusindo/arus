@@ -156,6 +156,11 @@ const pos: Messages['pos'] = {
   pendingLines: '{count} 行',
   pendingHint: '開くと変更した価格は通常価格に戻されます。価格と在庫は再計算されます。',
   pay: '支払い',
+  waiter: {
+    docTitle: 'ホールモード | ACIRABA',
+    send: 'キッチンへ送信',
+    hint: 'テーブルを選び、メニューを追加してキッチンへ送信します。お会計はレジで行います。'
+  },
   orders: {
     title: '未会計の注文',
     save: '注文を保存',

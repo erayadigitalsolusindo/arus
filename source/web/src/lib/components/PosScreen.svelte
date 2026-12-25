@@ -2,7 +2,7 @@
   import Select from '#lib/components/Select.svelte';
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
-  import { can, logout, posOnly, session, switchOutlet } from '#lib/auth/session.svelte.ts';
+  import { can, logout, posOnly, session, switchOutlet, waiterOnly } from '#lib/auth/session.svelte.ts';
   import OutletApprovalModal from '#lib/components/OutletApprovalModal.svelte';
   import { t, formatCurrency, formatDate, formatDateTime, type MessageKey } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
@@ -61,9 +61,10 @@
   import { setPosLayout, posPath, type PosLayout } from '#lib/pos/layout.ts';
 
   // modern = tiga kolom (/kasir); classic = layar bergaya aplikasi desktop (/kasirb). Logika & dialognya sama.
-  let { variant = 'modern' }: { variant?: 'modern' | 'classic' } = $props();
+  // waiter = mode pelayan (/pelayan): layar modern tanpa bayar, pelanggan, dan shift; server menolak semua jalur uang untuk izin pelayan.
+  let { variant = 'modern', waiter = false }: { variant?: 'modern' | 'classic'; waiter?: boolean } = $props();
   const classic = $derived(variant === 'classic');
-  const basePath = $derived(classic ? '/kasirb' : '/kasir');
+  const basePath = $derived(waiter ? '/pelayan' : classic ? '/kasirb' : '/kasir');
 
   // Satu baris keranjang. `price` = harga per satuan baris (string desimal dari API); `qty` = string yang diketik pengguna.
   type Line = { key: string; id: string; override: string | null; disc: string | null; discTotal: boolean; unitId: string | null; sku: string; name: string; unit: string; price: string; qty: string; goods: boolean; imageId: string | null; options?: StoredOption[]; note?: string; /** Sudah tersimpan di pesanan server: hanya dilihat. */ sent?: boolean; lineId?: string };
@@ -117,6 +118,10 @@
   let loading = $state(false);
   let loadError = $state('');
   let searchEl = $state<HTMLInputElement>();
+  /** Pelayan memakai HP/tablet: jangan memunculkan papan ketik sebelum kolom cari diketuk. */
+  const focusSearch = () => {
+    if (!waiter || !matchMedia('(pointer: coarse)').matches) searchEl?.focus();
+  };
   let seq = 0; // hanya respons terbaru yang dipakai (pencarian cepat berurutan)
 
   async function load(reset: boolean) {
@@ -154,10 +159,12 @@
   onMount(() => {
     void load(true);
     void refreshOutlets();
-    void loadSlots();
-    void loadShift(!page.url.searchParams.get('edit'));
-    searchEl?.focus();
-    const editId = page.url.searchParams.get('edit');
+    const editId = waiter ? null : page.url.searchParams.get('edit');
+    if (!waiter) {
+      void loadSlots();
+      void loadShift(!editId);
+    }
+    focusSearch();
     if (editId) {
       void goto(basePath, { replaceState: true });
       void startEdit(editId);
@@ -167,8 +174,10 @@
 
   // ---------- Keranjang ----------
   // Keranjang disimpan di browser (per tenant+outlet+kasir) agar selamat dari tab tertutup / mati lampu.
-  const storeKey = $derived(session.tenant && session.outlet && session.user ? cartStorageKey(session.tenant.id, session.outlet.id, session.user.id) : '');
-  const restored = session.tenant && session.outlet && session.user ? loadCart(cartStorageKey(session.tenant.id, session.outlet.id, session.user.id)) : null;
+  // Mode pelayan punya simpanan sendiri: member, kupon, dan nota pending kasir tidak ikut terbawa.
+  const storeUser = $derived(session.user && (waiter ? `${session.user.id}:waiter` : session.user.id));
+  const storeKey = $derived(session.tenant && session.outlet && storeUser ? cartStorageKey(session.tenant.id, session.outlet.id, storeUser) : '');
+  const restored = untrack(() => (storeKey ? loadCart(storeKey) : null));
   let cart = $state<Line[]>(restored ? restored.lines.map((l) => ({ ...l, override: null, disc: null, discTotal: false })) : []);
 
   const cartSnapshot = (): StoredCart => ({ lines: cart.map(({ override: _o, disc: _d, discTotal: _t, sent: _s, ...l }) => l), otherCost, costs: $state.snapshot(costs), taxOn, note, member: $state.snapshot(member), redeem, salesperson: $state.snapshot(salesperson), vouchers: $state.snapshot(vouchers) });
@@ -181,7 +190,7 @@
 
   // ---------- Nota pending ----------
   // Keranjang diparkir di browser (per tenant+outlet+kasir); dibuka lagi kapan saja. Harga & stok dihitung ulang oleh quote.
-  const pendingKey = $derived(session.tenant && session.outlet && session.user ? pendingStorageKey(session.tenant.id, session.outlet.id, session.user.id) : '');
+  const pendingKey = $derived(session.tenant && session.outlet && storeUser ? pendingStorageKey(session.tenant.id, session.outlet.id, storeUser) : '');
   let pending = $state<PendingNote[]>([]); // diisi efek di bawah
   let pendingOpen = $state(false);
   let todayOpen = $state(false);
@@ -706,7 +715,7 @@
     orderService = 'dine_in';
     mobileTab = 'items';
     closeOrders();
-    searchEl?.focus();
+    focusSearch();
   }
   async function moveOrder(x: FnbTable) {
     if (!order || orderBusy) return;
@@ -772,6 +781,7 @@
       sendKey = { body: '', key: '' };
       orderAsk = false;
       resetCart();
+      if (waiter) ordersMode = 'open'; // pelayan lanjut ke meja berikutnya
       flash(t('pos.orders.saved', { no: o.queue_no }));
     } catch (e) {
       orderFailed(e);
@@ -800,6 +810,7 @@
     try {
       await sendItems(order);
       resetCart();
+      if (waiter) ordersMode = 'open';
       flash(t('pos.orders.saved', { no }));
     } catch (e) {
       orderFailed(e);
@@ -843,12 +854,12 @@
     if (orderBusy) return;
     if (order?.id === id) return closeOrders();
     if (order && !leaveOrder()) return;
-    const carry = newTable ? unsent : []; // item untuk meja yang ternyata sudah dibuka perangkat lain ikut ke pesanannya
+    const carry = newTable || waiter ? unsent : []; // item untuk meja yang ternyata sudah dibuka perangkat lain ikut ke pesanannya
     orderBusy = true;
     try {
       const o: Order = await orders.get(id);
       if (!o.quote) throw closedError();
-      const joins = carry.length > 0 && o.table_id === newTable?.id && !needsApproval();
+      const joins = carry.length > 0 && (waiter || (o.table_id === newTable?.id && !needsApproval())); // pelayan tidak punya nota pending: itemnya ikut ke pesanan yang dibuka
       if (!joins && cart.length && pending.length >= MAX_PENDING) return flash(t('pos.pendingFull', { max: MAX_PENDING }));
       const parked = joins ? null : parkInto(pending); // keranjang yang sedang berisi tidak hilang
       if (parked) setPending(parked.list);
@@ -936,6 +947,12 @@
     if (!fnb) return;
     board.restart();
     return () => board.stop();
+  });
+
+  // Pelayan mulai dari meja, kecuali masih ada item yang belum terkirim.
+  $effect(() => {
+    void session.outlet?.id;
+    if (waiter && fnb) untrack(() => !cart.length && !order && (ordersMode = 'open'));
   });
 
   // Meja milik outlet: pindah outlet = pilihannya lepas.
@@ -1127,7 +1144,7 @@
     redeem = '';
     salesperson = null;
     vouchers = [];
-    searchEl?.focus();
+    focusSearch();
   }
   function saleDone() {
     paying = false;
@@ -1342,6 +1359,7 @@
       approval = null;
       cancelTax();
       await load(true);
+      if (waiter) return;
       void loadSlots(); // harga efektif mengikuti outlet
       void loadShift(true); // shift berlaku per outlet
     } catch (err) {
@@ -1419,7 +1437,7 @@
 
   // ---------- Shortcut keyboard (daftar lengkap: F1) ----------
   let keysOpen = $state(false);
-  const payDisabled = $derived(!fresh || quoting || hasIssue || grand <= 0n || !editReady || orderBusy);
+  const payDisabled = $derived(waiter || !fresh || quoting || hasIssue || grand <= 0n || !editReady || orderBusy);
   const orderSaveDisabled = $derived(!unsent.length || !fresh || quoting || hasIssue || orderBusy);
 
   /** QTY di baris keranjang: Enter / ↓ ke QTY baris berikutnya (baris terakhir → kolom cari), ↑ ke baris sebelumnya. */
@@ -1450,6 +1468,7 @@
       return;
     }
     const ctrl = e.ctrlKey || e.metaKey;
+    if (waiter && (ctrl ? ['k', 'e'].includes(e.key.toLowerCase()) : ['F1', 'F4', 'F6', 'F7', 'F8', 'F9'].includes(e.key))) return e.preventDefault(); // tombol khusus kasir
     const sel = cart.findIndex((l) => l.key === selKey);
     const act = (fn: () => void) => {
       e.preventDefault();
@@ -1508,11 +1527,11 @@
 
   // Item pertama yang ditambahkan tidak perlu memicu muat ulang katalog; efek ini hanya menjaga fokus setelah modal.
   $effect(() => {
-    if (!picks && !choosing) untrack(() => searchEl?.focus());
+    if (!picks && !choosing) untrack(focusSearch);
   });
 </script>
 
-<svelte:head><title>{t('pos.docTitle')}</title></svelte:head>
+<svelte:head><title>{t(waiter ? 'pos.waiter.docTitle' : 'pos.docTitle')}</title></svelte:head>
 <svelte:window {onkeydown} />
 
 {#snippet orderBanner(btn: string)}
@@ -1571,7 +1590,7 @@
 <div class="flex flex-col h-dvh overflow-hidden bg-[var(--surface-sunken)] text-[var(--text-primary)]">
   <!-- Bilah atas -->
   <header class="flex items-center gap-2 h-12 px-3 shrink-0 bg-[var(--surface-card)] border-b border-[var(--border-subtle)]">
-    {#if posOnly()}
+    {#if posOnly() || waiterOnly()}
       <button type="button" class="header-icon-btn" aria-label={t('pos.logout')} title={t('pos.logout')} onclick={logout}><i class="icon-log-out text-[18px]"></i></button>
     {:else}
       <a href="/dashboard" class="header-icon-btn" aria-label={t('pos.back')} title={t('pos.back')}><i class="icon-arrow-left text-[18px]"></i></a>
@@ -1584,11 +1603,13 @@
         <i class="icon-utensils text-[14px]"></i><span class="truncate">{order ? order.table || t('pos.orders.no', { no: order.no }) : (newTable?.name ?? t('pos.orders.tables'))}</span>
       </button>
       <button type="button" class="btn btn-sm shrink-0 {readyCount ? '!bg-[var(--color-success-600)] !text-white' : ''}" aria-label={`${t('kitchen.order')} (${readyCount})`} title={t('kitchen.order')} onclick={() => (statusOpen = true)}><i class="icon-concierge-bell text-[14px]"></i>{#if readyCount}<b class="tabular-nums">{readyCount}</b>{/if}</button>
-      <button type="button" class="btn btn-sm shrink-0" aria-label={`${t('kitchen.soldOut.title')} (${soldOut.size})`} title={t('kitchen.soldOut.title')} onclick={() => (soldOutOpen = true)}><i class="icon-ban text-[14px]"></i>{#if soldOut.size}<b class="tabular-nums">{soldOut.size}</b>{/if}</button>
+      {#if !waiter}<button type="button" class="btn btn-sm shrink-0" aria-label={`${t('kitchen.soldOut.title')} (${soldOut.size})`} title={t('kitchen.soldOut.title')} onclick={() => (soldOutOpen = true)}><i class="icon-ban text-[14px]"></i>{#if soldOut.size}<b class="tabular-nums">{soldOut.size}</b>{/if}</button>{/if}
     {/if}
+    {#if !waiter}
     <button type="button" class="header-icon-btn hidden sm:inline-flex" aria-label={t('pos.keys.title')} title={`${t('pos.keys.title')} (F1)`} onclick={() => (keysOpen = true)}>
       <i class="icon-keyboard text-[17px]"></i>
     </button>
+    {/if}
     <LanguageSwitcher />
     <button type="button" class="header-icon-btn hidden sm:inline-flex" aria-label={t('pos.fullscreen')} title={t('pos.fullscreen')} onclick={toggleFullscreen}>
       <i class="icon-maximize text-[16px]"></i>
@@ -1627,6 +1648,9 @@
         options={outletOptions.map((o) => ({ value: o.id, label: o.name }))}
       />
 
+      {#if waiter}
+        <p class="text-[12.5px] text-[var(--text-secondary)]">{t('pos.waiter.hint')}</p>
+      {:else}
       <section class="rounded-lg border border-[var(--border-subtle)] p-3 space-y-2">
         <div class="text-[15px] font-bold text-[var(--color-primary-600)]">{t('pos.newReceipt')}</div>
         <dl class="text-[12px] space-y-0.5 text-[var(--text-secondary)]">
@@ -1671,6 +1695,7 @@
           </span>
         </button>
       {/if}
+      {/if}
 
       <span class="grow"></span>
       <button type="button" class="btn btn-sm w-full" disabled={!fnb} title={fnb ? undefined : t('pos.soon')} onclick={() => (statusOpen = true)}>{t('pos.orderStatus')}</button>
@@ -1679,6 +1704,8 @@
     <!-- Kolom tengah: pencarian + katalog -->
     <main class="{mobileTab === 'items' ? 'flex' : 'max-lg:hidden'} lg:flex max-lg:flex-1 flex-col min-h-0 min-w-0">
       <div class="flex items-center gap-2 p-2.5 shrink-0 bg-[var(--surface-card)] border-b border-[var(--border-subtle)]">
+        <!-- HP pelayan: kolom cari butuh lebarnya; jumlah diatur di keranjang. -->
+        {#if !waiter}
         <MoneyInput
           id="pos-qty"
           bind:value={qtyIn}
@@ -1690,6 +1717,7 @@
           onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), onQtyEnter())}
           class="w-20 h-10 px-2 text-center rounded-md text-[14px] font-bold tabular-nums border border-[var(--border-default)] bg-[var(--surface-base)] text-[var(--color-primary-600)] outline-none focus:border-[var(--color-primary-500)]"
         />
+        {/if}
         <label class="relative grow">
           <span class="sr-only">{t('pos.search')}</span>
           <i class="icon-search absolute start-3 top-1/2 -translate-y-1/2 text-[14px] text-[var(--color-primary-600)] pointer-events-none"></i>
@@ -1706,19 +1734,26 @@
             class="w-full h-10 ps-9 pe-3 rounded-md text-[13px] border border-[var(--border-default)] bg-[var(--surface-base)] outline-none focus:border-[var(--color-primary-500)]"
           />
         </label>
+        {#if !waiter}
         <button type="button" class="header-icon-btn relative" aria-label={t('pos.cartTable.button')} title={t('pos.cartTable.button')} onclick={() => ((tableQ = ''), (tableOpen = true))}>
           <i class="icon-table text-[16px]"></i>
           {#if cartQty}<span class="absolute -top-1 -end-1 min-w-4 h-4 px-1 rounded-full grid place-items-center text-[10px] font-bold text-white bg-[var(--color-primary-600)]">{cartQty}</span>{/if}
         </button>
+        {/if}
         <button type="button" class="header-icon-btn" aria-label={t('pos.refresh')} title={t('pos.refresh')} onclick={() => load(true)}>
           <i class="icon-refresh-cw text-[16px] {loading ? 'animate-spin' : ''}"></i>
         </button>
+        {#if !waiter}
         <button type="button" class="header-icon-btn" aria-label={t('pos.scan')} title={t('pos.scan')} onclick={() => searchEl?.focus()}>
           <i class="icon-scan-barcode text-[18px]"></i>
         </button>
+        {/if}
       </div>
 
       <div class="flex-1 min-h-0 overflow-y-auto p-3">
+        {#if waiter && accessibleOutlets.items.length && !fnb}
+          <p role="alert" class="mb-3 text-[13px] font-semibold text-[var(--color-danger-600)]">{t('errors.FNB_DISABLED')}</p>
+        {/if}
         {#if loadError}
           <p role="alert" class="text-[13px] text-[var(--color-danger-600)]">{t('pos.loadFailed')} {loadError}</p>
         {:else if !loading && rows.length === 0}
@@ -1765,6 +1800,7 @@
         {/if}
       </div>
 
+      {#if !waiter}
       <div class="shrink-0 flex items-center gap-2 p-2.5 bg-[var(--surface-card)] border-t border-[var(--border-subtle)]">
         <button type="button" class="grid place-items-center size-12 shrink-0 rounded-md text-white bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-700)] transition-colors" aria-label={t('pos.slots.button')} title={t('pos.slots.button')} onclick={() => (slotsOpen = true)}>
           <i class="icon-layout-grid text-[20px]"></i>
@@ -1779,11 +1815,15 @@
           />
         </label>
       </div>
+      {/if}
     </main>
 
     <!-- Kolom kanan: pelanggan, keranjang, total, bayar -->
     <section class="{mobileTab === 'cart' ? 'flex' : 'max-lg:hidden'} lg:flex max-lg:flex-1 flex-col min-h-0 overflow-y-auto lg:overflow-visible bg-[var(--surface-card)] lg:border-s border-[var(--border-subtle)]">
       <div class="flex items-center gap-2 p-3 shrink-0 border-b border-[var(--border-subtle)]">
+        {#if waiter}
+        <span class="grow text-[13px] font-bold">{t('pos.tabs.cart')}</span>
+        {:else}
         <button type="button" class="header-icon-btn" aria-label={t('pos.pickCustomer')} title={t('members.pos.choose')} onclick={() => (pickingMember = true)}><i class="icon-user text-[16px]"></i></button>
         {#if member}
           <!-- Foto member menggantikan tombol daftar nota pending selama member terpilih; klik = ganti/lepas member. -->
@@ -1822,6 +1862,7 @@
             <i class="icon-ticket-percent text-[15px]"></i>
             {#if vouchers.length}<span class="absolute -top-1 -end-1 min-w-4 h-4 px-1 grid place-items-center rounded-full bg-[var(--color-success-600)] text-[9.5px] font-bold leading-4 text-white">{vouchers.length}</span>{/if}
           </button>
+        {/if}
         {/if}
         {#if cart.length}
           <button type="button" class="header-icon-btn" aria-label={t('pos.clearCart')} title={t('pos.clearCart')} onclick={clearCart}>
@@ -1888,7 +1929,7 @@
                 {#if l.options?.length}<div class="text-[11.5px] text-[var(--text-secondary)]">{optionText(l)}</div>{/if}
                 <div class="text-[11px] text-[var(--text-tertiary)]">{t('pos.unitPrice', { price: money(toCents(fresh && quote?.lines[i] ? quote.lines[i].unit_price : l.price)) })} / {l.unit}</div>
               </div>
-              {#if !order}
+              {#if !order && !waiter}
               <button type="button" class="grid place-items-center size-7 rounded bg-[var(--surface-sunken)] text-[var(--text-secondary)]" aria-label={t('pos.override.button')} title={t('pos.override.button')} onclick={() => (editing = i)}>
                 <i class="icon-pencil text-[13px]"></i>
               </button>
@@ -1946,6 +1987,7 @@
 
       <!-- Biaya & pajak -->
       <div class="shrink-0 px-3 pt-2 space-y-1.5 border-t border-[var(--border-subtle)] text-[12px]">
+        {#if !waiter}
         <div class="flex items-center gap-2">
           <span class="w-28 shrink-0">{t('pos.otherCosts')}</span>
           {#if costs.length}
@@ -1957,6 +1999,7 @@
             <i class="icon-list-plus text-[14px]"></i>
           </button>
         </div>
+        {/if}
         {#if costs.length}
           <ul class="ms-[7.5rem] me-10 space-y-0.5 text-[11px] text-[var(--text-secondary)]">
             {#each costs as c, ci (ci)}
@@ -1996,6 +2039,13 @@
         </div>
       </div>
 
+      {#if waiter}
+      <div class="shrink-0 p-3 max-lg:sticky max-lg:bottom-0 max-lg:bg-[var(--surface-card)] max-lg:border-t max-lg:border-[var(--border-subtle)]">
+        <button type="button" class="h-12 w-full rounded text-[16px] font-extrabold text-white bg-[var(--color-primary-600)] disabled:opacity-60" disabled={orderSaveDisabled || !fnb} onclick={askOrder}>
+          <i class="icon-utensils me-1.5"></i>{t('pos.waiter.send')}{unsent.length ? ` (${unsent.length})` : ''}
+        </button>
+      </div>
+      {:else}
       <div class="shrink-0 grid {activeFnbService() && !editSale ? 'grid-cols-[80px_92px_1fr]' : 'grid-cols-[96px_1fr]'} gap-2 p-3 max-lg:sticky max-lg:bottom-0 max-lg:bg-[var(--surface-card)] max-lg:border-t max-lg:border-[var(--border-subtle)]">
         <button type="button" class="h-12 rounded text-[12px] font-bold bg-[var(--color-warning-500)] disabled:opacity-60" disabled={!cart.length || !!editSale || !!order} onclick={askHold}>
           <i class="icon-pause block mx-auto mb-0.5 text-[13px]"></i>{t('pos.pending')}
@@ -2009,6 +2059,7 @@
           <i class="{editSale ? 'icon-save' : 'icon-wallet'} me-1.5"></i>{editSale ? t('pos.edit.save') : t('pos.pay')} : {money(grand)}
         </button>
       </div>
+      {/if}
     </section>
   </div>
 
@@ -2490,7 +2541,7 @@
 {/if}
 
 {#if splitting && order}
-  <SplitBillModal order={{ id: order.id, title: orderTitle(order) }} tax={taxOn} extras={!!member || vouchers.length > 0 || costsCents > 0n || toCents(otherCost) > 0n} note={saleNote()} salesperson={salesperson?.id} onclose={splitClosed} />
+  <SplitBillModal {waiter} order={{ id: order.id, title: orderTitle(order) }} tax={taxOn} extras={!!member || vouchers.length > 0 || costsCents > 0n || toCents(otherCost) > 0n} note={saleNote()} salesperson={salesperson?.id} onclose={splitClosed} />
 {/if}
 
 {#if paying}
@@ -2702,7 +2753,7 @@
 {/if}
 
 {#if orderAsk}
-  <Modal title={t('pos.orders.save')} onclose={() => (orderAsk = false)}>
+  <Modal title={t(waiter ? 'pos.waiter.send' : 'pos.orders.save')} onclose={() => (orderAsk = false)}>
     <form onsubmit={(e) => { e.preventDefault(); void createOrder(); }} class="space-y-3">
       <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('pos.orders.service')}>
         {#each ['dine_in', 'takeaway'] as const as s (s)}
@@ -2721,10 +2772,10 @@
         {t('pos.orders.label')}
         <input class="mt-1 w-full h-10 rounded border border-[var(--border-default)] bg-[var(--surface-base)] px-2" maxlength={MAX_LABEL} bind:value={orderLabel} placeholder={t('pos.orders.labelPh')} use:focusOnMount />
       </label>
-      <p class="text-[12px] text-[var(--text-tertiary)]">{t('pos.orders.saveHint')}</p>
+      {#if !waiter}<p class="text-[12px] text-[var(--text-tertiary)]">{t('pos.orders.saveHint')}</p>{/if}
       <div class="flex justify-end gap-2">
         <button type="button" class="btn btn-sm" onclick={() => (orderAsk = false)}>{t('pos.pendingCancel')}</button>
-        <button type="submit" class="btn btn-primary btn-sm" disabled={orderBusy}>{t('pos.orders.save')}</button>
+        <button type="submit" class="btn btn-primary btn-sm" disabled={orderBusy}>{t(waiter ? 'pos.waiter.send' : 'pos.orders.save')}</button>
       </div>
     </form>
   </Modal>

@@ -155,6 +155,11 @@ export default {
   pendingLines: '{count} baris',
   pendingHint: 'Harga yang diubah dikembalikan ke harga normal saat dibuka; harga & stok dihitung ulang.',
   pay: 'BAYAR',
+  waiter: {
+    docTitle: 'Mode Pelayan | ACIRABA',
+    send: 'Kirim ke Dapur',
+    hint: 'Pilih meja, tambahkan menu, lalu kirim ke dapur. Pembayaran diterima di kasir.'
+  },
   orders: {
     title: 'Pesanan Terbuka',
     save: 'Simpan Pesanan',

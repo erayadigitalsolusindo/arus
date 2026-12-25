@@ -20,6 +20,7 @@
     extras,
     note,
     salesperson,
+    waiter = false,
     onclose
   }: {
     order: { id: string; title: string };
@@ -29,6 +30,8 @@
     extras: boolean;
     note: string;
     salesperson?: string;
+    /** Mode pelayan: atur dan cetak pembagian tanpa menerima pembayaran, diskon, atau membuka nota. */
+    waiter?: boolean;
     /** done = semua tagihan sudah dibayar. */
     onclose: (done: boolean) => void;
   } = $props();
@@ -182,9 +185,9 @@
         <section class="space-y-3 {tab === 'bills' ? '' : 'max-lg:hidden'}" aria-busy={busy}>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
             <label class="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" class="size-5" bind:checked={applyTax} disabled={split.locked} onchange={() => change()} />{t('pos.split.tax')}</label>
-            <label class="flex items-center gap-2"><span class="font-semibold">{t('pos.split.discount')}</span>
-              <MoneyInput bind:value={discount} oninput={() => change()} disabled={split.locked} placeholder="0" class="h-11 w-32 rounded border border-[var(--border-default)] bg-[var(--surface-base)] px-2 text-end tabular-nums outline-none focus:border-[var(--color-primary-500)] disabled:opacity-60" />
-            </label>
+            {#if !waiter || toCents(split.discount) > 0n}<label class="flex items-center gap-2"><span class="font-semibold">{t('pos.split.discount')}</span>
+              <MoneyInput bind:value={discount} oninput={() => change()} disabled={split.locked || waiter} placeholder="0" class="h-11 w-32 rounded border border-[var(--border-default)] bg-[var(--surface-base)] px-2 text-end tabular-nums outline-none focus:border-[var(--color-primary-500)] disabled:opacity-60" />
+            </label>{/if}
             {#if split.locked}<p class="w-full text-[12px] text-[var(--text-tertiary)]">{t('pos.split.locked')}</p>{/if}
           </div>
           {#if split.names.length > 1}
@@ -215,7 +218,7 @@
                       <button type="button" class="btn min-h-11" disabled={busy} onclick={() => bill(b, true)}><i class="icon-printer me-1"></i>{t('pos.split.billEach')}</button>
                     {/if}
                     <button type="button" class="btn min-h-11" disabled={busy} onclick={() => bill(b, false)}><i class="icon-printer me-1"></i>{t('pos.orders.bill')}</button>
-                    <button type="button" class="btn btn-primary min-h-11 min-w-24" disabled={busy} onclick={() => (paying = b)}><i class="icon-wallet me-1"></i>{t('pos.split.pay')}</button>
+                    {#if !waiter}<button type="button" class="btn btn-primary min-h-11 min-w-24" disabled={busy} onclick={() => (paying = b)}><i class="icon-wallet me-1"></i>{t('pos.split.pay')}</button>{/if}
                   </div>
                 {:else}
                   <p class="text-[12px] text-[var(--text-tertiary)]">{t('pos.split.empty')}</p>
@@ -234,7 +237,7 @@
                     <div class="font-mono text-[12px] text-[var(--text-secondary)]">{p.doc_no}</div>
                   </div>
                   <span class="text-[13.5px] font-bold tabular-nums">{money(p.total)}</span>
-                  <button type="button" class="btn min-h-11 shrink-0" onclick={() => (receiptsOf = p.sale_id)}>{t('pos.split.receipts')}</button>
+                  {#if !waiter}<button type="button" class="btn min-h-11 shrink-0" onclick={() => (receiptsOf = p.sale_id)}>{t('pos.split.receipts')}</button>{/if}
                 </li>
               {/each}
             </ul>

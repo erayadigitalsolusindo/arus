@@ -156,6 +156,11 @@ const pos: Messages['pos'] = {
   pendingLines: '{count} lines',
   pendingHint: 'Changed prices reset to normal when opened; prices & stock are recalculated.',
   pay: 'PAY',
+  waiter: {
+    docTitle: 'Waiter Mode | ACIRABA',
+    send: 'Send to Kitchen',
+    hint: 'Pick a table, add menu items, then send them to the kitchen. Payment is taken at the cashier.'
+  },
   orders: {
     title: 'Open Orders',
     save: 'Save Order',

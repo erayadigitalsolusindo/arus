@@ -76,6 +76,7 @@ export const nav: NavGroup[] = [
     titleKey: 'nav.group.sales',
     items: [
       { id: 'pos', labelKey: 'nav.pos', icon: 'monitor-smartphone', module: 'sales_orders', href: '/kasir' },
+      { id: 'waiter', labelKey: 'nav.waiter', icon: 'concierge-bell', module: 'waiter', href: '/pelayan' },
       { id: 'kitchen', labelKey: 'nav.kitchen', icon: 'chef-hat', module: 'kitchen', href: '/kitchen' },
       {
         id: 'salesOrders',
