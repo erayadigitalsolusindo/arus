@@ -356,7 +356,7 @@
 
         <!-- Pratinjau -->
         <aside class="space-y-4 lg:sticky lg:top-0 self-start">
-          <div class="mlabel !mb-0">{t('platform.plans.m.previewTitle')}</div>
+          <div class="mlabel">{t('platform.plans.m.previewTitle')}</div>
           <div class="pv">
             <div class="pv-top"></div>
             <div class="p-5 space-y-3.5">

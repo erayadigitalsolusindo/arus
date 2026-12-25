@@ -336,11 +336,11 @@
         <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5 border-b border-[var(--border-subtle)]">
           <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-tertiary)] me-1"><i class="icon-list-plus text-[14px] text-[var(--color-primary-600)]"></i>{t('stock.count.add.title')}</span>
           <div class="grow basis-56 max-w-sm"><Combobox bind:value={pickId} bind:label={pickLabel} search={searchItems} placeholder={t('stock.count.add.item')} /></div>
-          <div class="flex gap-1 basis-48 grow max-w-56">
+          <div class="flex gap-1 basis-56 grow">
             <div class="grow min-w-0"><Combobox bind:value={catId} bind:label={catLabel} search={searchCategories} placeholder={t('stock.count.add.pickCategory')} /></div>
             <button type="button" class="btn !text-[12px] shrink-0 !border !border-[var(--border-subtle)]" disabled={!catId || adding} onclick={() => { const c = catId; catId = ''; catLabel = ''; void add({ category_id: c }); }}>{t('stock.count.add.add')}</button>
           </div>
-          <div class="flex gap-1 basis-48 grow max-w-56">
+          <div class="flex gap-1 basis-56 grow">
             <div class="grow min-w-0"><Combobox bind:value={brandId} bind:label={brandLabel} search={searchBrands} placeholder={t('stock.count.add.pickBrand')} /></div>
             <button type="button" class="btn !text-[12px] shrink-0 !border !border-[var(--border-subtle)]" disabled={!brandId || adding} onclick={() => { const b = brandId; brandId = ''; brandLabel = ''; void add({ brand_id: b }); }}>{t('stock.count.add.add')}</button>
           </div>

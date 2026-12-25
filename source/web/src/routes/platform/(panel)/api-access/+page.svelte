@@ -750,7 +750,7 @@
         <span class="text-[var(--text-tertiary)] truncate">{rotating.tenant_name}</span>
       </div>
       <p class="text-[12.5px] text-[var(--text-secondary)]">{t('extapi.admin.cred.rotateText')}</p>
-      <div class="mlabel !mb-0">{t('extapi.admin.m.rotate.graceTitle')}</div>
+      <div class="mlabel">{t('extapi.admin.m.rotate.graceTitle')}</div>
       <div class="grid gap-2" role="radiogroup" aria-label={t('extapi.admin.m.rotate.graceTitle')}>
         {#each graceOptions as g (g.v)}
           <button type="button" role="radio" aria-checked={grace === g.v} class="gopt {grace === g.v ? 'on' : ''}" onclick={() => (grace = g.v)}>
@@ -819,7 +819,7 @@
 {#if confirmDlg}
   <Modal title={confirmDlg.title} onclose={() => (confirmDlg = null)}>
     <div class="space-y-4">
-      <div class="mhead !mb-0">
+      <div class="mhead">
         <span class="mhead-ico danger"><i class="icon-trash-2"></i></span>
         <p class="!text-[var(--text-primary)]">{confirmDlg.text}</p>
       </div>
@@ -952,7 +952,7 @@
 
         <!-- Pratinjau -->
         <aside class="space-y-4 lg:sticky lg:top-0 self-start">
-          <div class="mlabel !mb-0">{t('extapi.admin.m.brand.previewTitle')}</div>
+          <div class="mlabel">{t('extapi.admin.m.brand.previewTitle')}</div>
           <div class="preview-card">
             <div class="h-1.5" style="background:{brandForm.accent}"></div>
             <div class="p-4 space-y-3">
