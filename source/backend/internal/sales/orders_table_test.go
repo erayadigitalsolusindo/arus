@@ -154,7 +154,7 @@ func TestOrderMerge(t *testing.T) {
 	for name, err := range map[string]error{
 		"tambah":       second(e.svc.AddOrderLines(ctx, a, ob.ID, key(), []LineIn{line(teh, "1")})),
 		"bayar":        second(e.svc.PayOrder(ctx, a, ob.ID, key(), cash("100000"))),
-		"batal":        first(e.svc.CancelOrder(ctx, a, ob.ID, "salah pesan")),
+		"batal":        first(e.svc.CancelOrder(ctx, a, ob.ID, VoidInput{Reason: "salah pesan"})),
 		"pindah":       first(e.svc.MoveOrder(ctx, a, ob.ID, m2)),
 		"gabung balik": first(e.svc.MergeOrder(ctx, a, oa.ID, ob.ID)),
 	} {
@@ -245,10 +245,11 @@ func TestMoveAndMergeRaces(t *testing.T) {
 		}
 		return won
 	}
+	_, ap := e.editor(t)
 	clear := func(ids ...uuid.UUID) {
 		t.Helper()
 		for _, id := range ids {
-			if err := first(e.svc.CancelOrder(ctx, a, id, "uji selesai")); err != nil && !errors.Is(err, ErrOrderClosed) {
+			if err := first(e.svc.CancelOrder(ctx, a, id, VoidInput{Reason: "uji selesai", Approval: ap})); err != nil && !errors.Is(err, ErrOrderClosed) {
 				t.Fatal(err)
 			}
 		}

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 
+	"aciraba/internal/approval"
 	"aciraba/internal/authz"
 	"aciraba/internal/live"
 	pauth "aciraba/internal/platform/auth"
@@ -39,7 +40,7 @@ type env struct {
 func setup(t *testing.T) *env {
 	t.Helper()
 	d := testdb.Open(t)
-	e := &env{Env: d, Tenant: d.NewTenant(t), svc: NewService(d.App), sales: sales.NewService(d.App, nil), food: uuid.New(), geprek: uuid.New(), es: uuid.New()}
+	e := &env{Env: d, Tenant: d.NewTenant(t), svc: NewService(d.App), sales: sales.NewService(d.App, approval.NewService(d.App, nil, "uji-rahasia-uji-rahasia-uji-rahasia")), food: uuid.New(), geprek: uuid.New(), es: uuid.New()}
 	unit := uuid.New()
 	e.Exec(t, `UPDATE outlets SET fnb_enabled = true WHERE tenant_id = $1`, e.ID)
 	e.Exec(t, `INSERT INTO units (id, tenant_id, name) VALUES ($1, $2, 'Porsi')`, unit, e.ID)
@@ -52,6 +53,20 @@ func setup(t *testing.T) *env {
 
 func (e *env) at(outlet uuid.UUID, p authz.Permissions) authz.Actor {
 	return authz.Actor{TenantID: e.ID, UserID: e.User, OutletID: outlet, Name: "Uji", Perms: p, Outlets: map[uuid.UUID]bool{e.Outlet: true, e.Outlet2: true}}
+}
+
+// approval = penyetuju edit/batal nota ber-PIN.
+func (e *env) approval(t *testing.T) *sales.ApprovalIn {
+	t.Helper()
+	hash, err := pauth.HashPassword("sandi-uji")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := e.NewUser(t, e.Tenant, hash, `{"sale_edit":["approve"]}`, e.Outlet)
+	if err := approval.NewService(e.App, nil, "uji-rahasia-uji-rahasia-uji-rahasia").SetPin(context.Background(), authz.Actor{TenantID: e.ID, UserID: u}, "sandi-uji", "482915"); err != nil {
+		t.Fatal(err)
+	}
+	return &sales.ApprovalIn{UserID: u, PIN: "482915"}
 }
 
 func key() string { return uuid.NewString() }
@@ -198,7 +213,7 @@ func TestMergedPaidCancelled(t *testing.T) {
 	}
 
 	d := e.order(t, "D", e.es)
-	if _, err := e.sales.CancelOrder(ctx, e.cook, d.ID, "tamu pulang"); err != nil {
+	if _, err := e.sales.CancelOrder(ctx, e.cook, d.ID, sales.VoidInput{Reason: "tamu pulang", Approval: e.approval(t)}); err != nil {
 		t.Fatal(err)
 	}
 	if tk := e.board(t, e.cook); len(tk) != 1 || !tk[0].Cancelled {
@@ -268,6 +283,141 @@ func TestDirectSale(t *testing.T) {
 	e.Exec(t, `UPDATE outlets SET fnb_enabled = false WHERE id = $1`, e.Outlet)
 	if s, _, err = e.sales.Create(ctx, e.cook, key(), old); err != nil || s.QueueNo != 0 || e.Num(t, `SELECT count(*) FROM fnb_orders WHERE tenant_id = $1`, e.ID) != n {
 		t.Errorf("ritel membuat pesanan: %v %d", err, s.QueueNo)
+	}
+}
+
+// Batal item: sebagian tetap dimasak dengan jumlah baru, seluruhnya merah sampai dapur menekan Mengerti.
+func TestItemCancelOnBoard(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	o, _, err := e.sales.CreateOrder(ctx, e.cook, key(), sales.OrderInput{ServiceType: "dine_in", Lines: []sales.LineIn{{ItemID: e.geprek, Qty: "3"}, {ItemID: e.es, Qty: "1"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap := e.approval(t)
+	line, es := *o.Quote.Lines[0].LineID, *o.Quote.Lines[1].LineID
+	cancel := func(qty, from string) error {
+		_, _, err := e.sales.CancelItem(ctx, e.cook, o.ID, key(), sales.CancelItemInput{LineID: line, Qty: json.Number(qty), FromQty: json.Number(from), Reason: "tamu berubah", Approval: ap})
+		return err
+	}
+	e.set(t, "new", "cooking", 1, line)
+	if err := cancel("1", "3"); err != nil {
+		t.Fatal(err)
+	}
+	if l := e.board(t, e.cook)[0].Lines[0]; l.Qty != "2" || l.CancelledQty != "1" || l.Cancelled || l.Status != "cooking" {
+		t.Fatalf("batal sebagian: %+v", l)
+	}
+	e.set(t, "", "cancelled", 0, line) // masih harus dimasak: tidak bisa disingkirkan
+	if err := cancel("2", "2"); err != nil {
+		t.Fatal(err)
+	}
+	tk := e.board(t, e.cook)[0]
+	if l := tk.Lines[0]; l.Qty != "3" || !l.Cancelled || tk.Cancelled || tk.Lines[1].Cancelled {
+		t.Fatalf("batal seluruhnya: %+v", tk)
+	}
+	e.set(t, "cooking", "ready", 0, line) // tidak dilanjutkan
+	e.set(t, "", "cancelled", 1, line, es)
+	if tk := e.board(t, e.cook); len(tk) != 1 || len(tk[0].Lines) != 1 || tk[0].Lines[0].ID != es {
+		t.Fatalf("setelah Mengerti: %+v", tk)
+	}
+
+	// Batal vs ubah status serentak: status di audit = status sebenarnya saat dibatalkan, dan sesudahnya tidak berubah lagi.
+	for range 6 {
+		o := e.order(t, "", e.geprek, e.es)
+		line = *o.Quote.Lines[0].LineID
+		var moved int64
+		errs := testdb.Race(2, func(i int) (err error) {
+			if i == 0 {
+				moved, err = e.svc.SetStatus(ctx, e.cook, StatusInput{LineIDs: []uuid.UUID{line}, From: "new", To: "cooking"})
+				return err
+			}
+			_, _, err = e.sales.CancelItem(ctx, e.cook, o.ID, key(), sales.CancelItemInput{LineID: line, Qty: json.Number(o.Quote.Lines[0].Qty), FromQty: json.Number(o.Quote.Lines[0].Qty), Reason: "tamu berubah", Approval: ap})
+			return err
+		})
+		if err := errors.Join(errs...); err != nil {
+			t.Fatal(err)
+		}
+		want := map[int64]string{0: "new", 1: "cooking"}[moved]
+		if got := e.Num(t, `SELECT details->>'kitchen_status' FROM audit_log WHERE tenant_id = $1 AND entity_id = $2 AND action = 'fnb_order.item_cancel'`, e.ID, o.ID.String()); got != want {
+			t.Fatalf("status di audit %q, ingin %q", got, want)
+		}
+		if got := e.Num(t, `SELECT status FROM fnb_order_line_status WHERE line_id = $1`, line); got != want {
+			t.Fatalf("status akhir %q, ingin %q", got, want)
+		}
+	}
+}
+
+func TestSoldOut(t *testing.T) {
+	e, other := setup(t), setup(t)
+	ctx := context.Background()
+	branch := e.at(e.Outlet2, authz.Permissions{All: true})
+	for range 2 { // kedua kalinya tidak berefek
+		if err := e.svc.SetSoldOut(ctx, e.cook, e.geprek, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sold := func(a authz.Actor) int {
+		t.Helper()
+		b, err := e.svc.Board(ctx, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(b.SoldOut)
+	}
+	if sold(e.cook) != 1 || sold(branch) != 0 || sold(other.cook) != 0 {
+		t.Fatal("penanda habis harus hanya di outlet yang menandai")
+	}
+	if m, err := e.svc.Menus(ctx, e.cook, ""); err != nil || len(m) != 2 || m[0].ID != e.geprek || !m[0].SoldOut || m[1].SoldOut {
+		t.Fatalf("daftar menu: %v %+v", err, m)
+	}
+	if m, err := e.svc.Menus(ctx, branch, "GEP"); err != nil || len(m) != 1 || m[0].SoldOut {
+		t.Fatalf("cari menu di cabang: %v %+v", err, m)
+	}
+	if err := e.svc.SetSoldOut(ctx, other.cook, e.geprek, true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("menandai barang tenant lain: %v", err)
+	}
+	e.Exec(t, `UPDATE outlets SET fnb_enabled = false WHERE id = $1`, e.Outlet2)
+	if err := e.svc.SetSoldOut(ctx, branch, e.geprek, true); !errors.Is(err, ErrFnbDisabled) {
+		t.Errorf("menandai di outlet ritel: %v", err)
+	}
+	if e.Num(t, `SELECT count(*) FROM items WHERE tenant_id = $1 AND active`, e.ID) != "2" {
+		t.Error("barang ikut terarsip")
+	}
+
+	// RLS: tanpa filter tenant pun tidak terlihat, tidak terhapus, dan tidak bisa ditulis untuk tenant lain.
+	if err := db.WithTenant(ctx, e.App, other.ID, func(tx pgx.Tx) error {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM fnb_sold_out`).Scan(&n); err != nil || n != 0 {
+			t.Errorf("tenant lain melihat %d penanda (%v)", n, err)
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM fnb_sold_out`)
+		if tag.RowsAffected() != 0 {
+			t.Error("tenant lain menghapus penanda")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, row := range map[string][3]uuid.UUID{
+		"baris tenant lain":  {e.ID, e.Outlet, e.es},
+		"outlet tenant lain": {other.ID, e.Outlet, other.es},
+		"barang tenant lain": {other.ID, other.Outlet, e.es},
+	} {
+		if err := db.WithTenant(ctx, e.App, other.ID, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO fnb_sold_out (tenant_id, outlet_id, item_id) VALUES ($1, $2, $3)`, row[0], row[1], row[2])
+			return err
+		}); err == nil {
+			t.Errorf("DB menerima %s", name)
+		}
+	}
+
+	for range 2 {
+		if err := e.svc.SetSoldOut(ctx, e.cook, e.geprek, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sold(e.cook) != 0 || e.Num(t, `SELECT string_agg(action, ',' ORDER BY created_at) FROM audit_log WHERE tenant_id = $1 AND entity = 'fnb_menu'`, e.ID) != "fnb_menu.sold_out,fnb_menu.available" {
+		t.Error("buka lagi atau auditnya salah")
 	}
 }
 
@@ -460,6 +610,11 @@ func TestRoutes(t *testing.T) {
 		{"kasir mengantar", cashier, "POST", "/lines/status", move("ready", "served"), 200},
 		{"kasir urung mengantar", cashier, "POST", "/lines/status", move("served", "ready"), 200},
 		{"kasir memundurkan ke dapur", cashier, "POST", "/lines/status", move("ready", "cooking"), 403},
+		{"dapur menandai habis", cook, "PUT", "/sold-out/" + e.es.String(), `{"sold_out":true}`, 204},
+		{"kasir membuka lagi", cashier, "PUT", "/sold-out/" + e.es.String(), `{"sold_out":false}`, 204},
+		{"hanya lihat menandai habis", viewer, "PUT", "/sold-out/" + e.es.String(), `{"sold_out":true}`, 403},
+		{"dapur mencari menu", cook, "GET", "/menus?q=es", "", 200},
+		{"tanpa izin mencari menu", none, "GET", "/menus", "", 403},
 		{"dapur melihat stasiun", cook, "GET", "/stations", "", 200},
 		{"dapur membuat stasiun", cook, "POST", "/stations", `{"name":"Bar"}`, 403},
 	} {

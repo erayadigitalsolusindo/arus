@@ -24,9 +24,10 @@ import (
 )
 
 var (
-	ErrNotFound  = errors.New("data dapur tidak ditemukan")
-	ErrNameTaken = errors.New("nama stasiun sudah dipakai di outlet ini")
-	ErrForbidden = errors.New("hanya petugas dapur yang boleh mengubah status ini")
+	ErrNotFound    = errors.New("data dapur tidak ditemukan")
+	ErrNameTaken   = errors.New("nama stasiun sudah dipakai di outlet ini")
+	ErrFnbDisabled = errors.New("Mode Restoran tidak aktif di outlet ini")
+	ErrForbidden   = errors.New("hanya petugas dapur yang boleh mengubah status ini")
 )
 
 const (
@@ -37,7 +38,7 @@ const (
 // steps = urutan status; hanya boleh maju atau mundur satu langkah (mundur = salah tekan).
 var steps = []string{"new", "cooking", "ready", "served"}
 
-// stopped = pembatalan pesanan sudah diketahui dapur; bukan langkah, dan hanya berlaku untuk pesanan yang batal.
+// stopped = pembatalan sudah diketahui dapur; bukan langkah, dan hanya berlaku untuk pesanan atau item yang batal seluruhnya.
 const stopped = "cancelled"
 
 type FieldErrors map[string]string
@@ -49,13 +50,17 @@ type Service struct{ pool *pgxpool.Pool }
 func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 type Line struct {
-	ID      uuid.UUID `json:"id"`
-	Name    string    `json:"name"`
-	Unit    string    `json:"unit"`
-	Qty     string    `json:"qty"`
-	Options []string  `json:"options"`
-	Note    string    `json:"note"`
-	Status  string    `json:"status"`
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Unit string    `json:"unit"`
+	Qty  string    `json:"qty"` // yang harus dimasak; batal seluruhnya = jumlah yang tadinya dipesan
+	// CancelledQty = bagian yang dibatalkan dari baris yang masih dimasak (batal sebagian).
+	CancelledQty string `json:"cancelled_qty,omitempty"`
+	// Cancelled = seluruh baris batal (item atau pesanannya): berhenti memasak.
+	Cancelled bool     `json:"cancelled"`
+	Options   []string `json:"options"`
+	Note      string   `json:"note"`
+	Status    string   `json:"status"`
 	// StationID kosong = kategorinya belum diarahkan: tampil di semua stasiun.
 	StationID *uuid.UUID `json:"station_id"`
 	ReadyAt   *time.Time `json:"ready_at,omitempty"`
@@ -76,15 +81,22 @@ type Ticket struct {
 }
 
 type Board struct {
-	Now     time.Time `json:"now"` // jam server: lama menunggu tidak bergantung pada jam perangkat
-	Tickets []Ticket  `json:"tickets"`
+	Now     time.Time   `json:"now"` // jam server: lama menunggu tidak bergantung pada jam perangkat
+	Tickets []Ticket    `json:"tickets"`
+	SoldOut []uuid.UUID `json:"sold_out"` // menu habis di outlet ini
 }
 
 // Board = tiket yang belum selesai di outlet aktif, terlama dulu.
 func (s *Service) Board(ctx context.Context, a authz.Actor) (Board, error) {
-	out := Board{Now: time.Now(), Tickets: []Ticket{}}
+	out := Board{Now: time.Now(), Tickets: []Ticket{}, SoldOut: []uuid.UUID{}}
 	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
-		rows, err := gen.New(tx).KitchenLines(ctx, gen.KitchenLinesParams{TenantID: a.TenantID, OutletID: a.OutletID})
+		q := gen.New(tx)
+		sold, err := q.KitchenSoldOut(ctx, gen.KitchenSoldOutParams{TenantID: a.TenantID, OutletID: a.OutletID})
+		if err != nil {
+			return err
+		}
+		out.SoldOut = append(out.SoldOut, sold...)
+		rows, err := q.KitchenLines(ctx, gen.KitchenLinesParams{TenantID: a.TenantID, OutletID: a.OutletID})
 		if err != nil {
 			return err
 		}
@@ -95,7 +107,12 @@ func (s *Service) Board(ctx context.Context, a authz.Actor) (Board, error) {
 					TableName: r.TableName, Label: r.Label, SentAt: r.SentAt.Time, Cancelled: r.Cancelled})
 				n++
 			}
-			l := Line{ID: r.ID, Name: r.Name, Unit: r.UnitName, Qty: r.Qty.String(), Options: []string{}, Note: r.Note, Status: r.Status}
+			l := Line{ID: r.ID, Name: r.Name, Unit: r.UnitName, Qty: r.Qty.String(), Options: []string{}, Note: r.Note, Status: r.Status, Cancelled: r.Cancelled}
+			if left := r.Qty.Sub(r.CancelledQty); !left.IsPositive() {
+				l.Cancelled = true
+			} else if r.CancelledQty.IsPositive() {
+				l.Qty, l.CancelledQty = left.String(), r.CancelledQty.String()
+			}
 			for _, o := range menuoption.Parse(r.Options) {
 				l.Options = append(l.Options, o.Name)
 			}
@@ -148,6 +165,10 @@ func (s *Service) SetStatus(ctx context.Context, a authz.Actor, in StatusInput) 
 	var changed int64
 	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
 		q := gen.New(tx)
+		// Dikunci sebelum batal/tidaknya dibaca: pembatalan yang serentak sudah selesai atau menunggu kita.
+		if _, err := q.KitchenLockStatus(ctx, gen.KitchenLockStatusParams{TenantID: a.TenantID, LineIds: ids}); err != nil {
+			return err
+		}
 		rows, err := q.KitchenLineOrders(ctx, gen.KitchenLineOrdersParams{TenantID: a.TenantID, OutletID: a.OutletID, LineIds: ids})
 		if err != nil {
 			return err
@@ -172,6 +193,60 @@ func (s *Service) SetStatus(ctx context.Context, a authz.Actor, in StatusInput) 
 		return nil
 	})
 	return changed, err
+}
+
+// ---- Menu habis ----
+
+type Menu struct {
+	ID      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	SoldOut bool      `json:"sold_out"`
+}
+
+// Menus mencari menu untuk ditandai habis (yang habis di atas; paling banyak 100).
+func (s *Service) Menus(ctx context.Context, a authz.Actor, search string) ([]Menu, error) {
+	out := []Menu{}
+	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		rows, err := gen.New(tx).KitchenMenus(ctx, gen.KitchenMenusParams{TenantID: a.TenantID, OutletID: a.OutletID, Search: search})
+		for _, r := range rows {
+			out = append(out, Menu(r))
+		}
+		return err
+	})
+	return out, err
+}
+
+// SetSoldOut menandai menu habis di outlet aktif atau membukanya lagi. Berlaku sampai dibuka sendiri oleh petugas; aman diulang.
+func (s *Service) SetSoldOut(ctx context.Context, a authz.Actor, item uuid.UUID, soldOut bool) error {
+	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		q := gen.New(tx)
+		m, err := q.KitchenMenuGet(ctx, gen.KitchenMenuGetParams{TenantID: a.TenantID, OutletID: a.OutletID, ItemID: item})
+		if err != nil {
+			return err
+		}
+		if !m.FnbEnabled {
+			return ErrFnbDisabled
+		}
+		var changed int64
+		action := audit.ActionFnbMenuAvailable
+		if soldOut {
+			if !m.Active {
+				return ErrNotFound
+			}
+			action = audit.ActionFnbMenuSoldOut
+			changed, err = q.KitchenSoldOutSet(ctx, gen.KitchenSoldOutSetParams{TenantID: a.TenantID, OutletID: a.OutletID, ItemID: item})
+		} else {
+			changed, err = q.KitchenSoldOutClear(ctx, gen.KitchenSoldOutClearParams{TenantID: a.TenantID, OutletID: a.OutletID, ItemID: item})
+		}
+		if err != nil || changed == 0 {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: action, Entity: audit.EntityFnbMenu, EntityID: item.String(), Details: map[string]any{"name": m.Name}})
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // ---- Stasiun ----

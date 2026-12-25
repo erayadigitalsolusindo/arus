@@ -38,7 +38,10 @@ func (h *Handler) Routes(r chi.Router) {
 		view := authz.RequireAny([2]string{Module, authz.ActView}, cashier)
 		r.With(view).Get("/tickets", h.Tickets)
 		r.With(view).Get("/stream", func(w http.ResponseWriter, r *http.Request) { h.hub.Serve(w, r, "kitchen") })
-		r.With(authz.RequireAny([2]string{Module, authz.ActUpdate}, cashier)).Post("/lines/status", h.SetStatus)
+		r.With(view).Get("/menus", h.Menus)
+		update := authz.RequireAny([2]string{Module, authz.ActUpdate}, cashier)
+		r.With(update).Put("/sold-out/{id}", h.SetSoldOut)
+		r.With(update).Post("/lines/status", h.SetStatus)
 		r.With(authz.RequireAny([2]string{Module, authz.ActView}, [2]string{"outlets", authz.ActView})).Get("/stations", h.Stations)
 		r.With(manage).Post("/stations", h.SaveStation)
 		r.With(manage).Put("/stations/{id}", h.SaveStation)
@@ -80,6 +83,35 @@ func (h *Handler) SetStatus(w http.ResponseWriter, r *http.Request) {
 		h.changed(r)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]int64{"changed": n})
+}
+
+func (h *Handler) Menus(w http.ResponseWriter, r *http.Request) {
+	list, err := h.svc.Menus(r.Context(), actor(r), r.URL.Query().Get("q"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"data": list})
+}
+
+// SetSoldOut: {id} = barang; {"sold_out": true} = habis, false = tersedia lagi.
+func (h *Handler) SetSoldOut(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		SoldOut bool `json:"sold_out"`
+	}
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.svc.SetSoldOut(r.Context(), actor(r), id, req.SoldOut); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.changed(r)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) Stations(w http.ResponseWriter, r *http.Request) {
@@ -152,6 +184,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Data tidak ditemukan.")
 	case errors.Is(err, ErrNameTaken):
 		httpx.Error(w, http.StatusConflict, "STATION_NAME_TAKEN", "Nama stasiun sudah dipakai di outlet ini, mungkin oleh stasiun yang diarsipkan.")
+	case errors.Is(err, ErrFnbDisabled):
+		httpx.Error(w, http.StatusConflict, "FNB_DISABLED", "Mode Restoran tidak aktif di outlet ini.")
 	case errors.Is(err, ErrForbidden):
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Anda tidak memiliki izin untuk tindakan ini.")
 	default:

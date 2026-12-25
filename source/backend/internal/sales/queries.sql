@@ -8,7 +8,8 @@ FROM outlets WHERE tenant_id = $1 AND id = $2;
 SELECT i.id, i.sku, i.name, i.kind, i.active, i.sell_below_cost, i.allow_negative_stock, coalesce(oc.avg_cost, i.avg_cost)::numeric AS avg_cost, i.sell_price,
        i.unit_id, u.name AS unit_name, op.sell_price AS outlet_price,
        coalesce(sb.qty, 0)::numeric AS stock_display,
-       i.owner_id, coalesce(ow.commission_pct, 0)::numeric AS owner_commission_pct
+       i.owner_id, coalesce(ow.commission_pct, 0)::numeric AS owner_commission_pct,
+       EXISTS (SELECT 1 FROM fnb_sold_out so WHERE so.tenant_id = i.tenant_id AND so.outlet_id = @outlet_id AND so.item_id = i.id) AS sold_out
 FROM items i
 JOIN units u ON u.tenant_id = i.tenant_id AND u.id = i.unit_id
 LEFT JOIN item_owners ow ON ow.tenant_id = i.tenant_id AND ow.id = i.owner_id
@@ -396,16 +397,20 @@ ORDER BY o.created_at, o.id;
 
 -- name: FnbOrderLines :many
 -- Isi beberapa pesanan sekaligus, termasuk pesanan yang digabung ke dalamnya (berantai). root_id = pesanan yang diminta.
+-- qty = yang masih berlaku (dipesan dikurangi batal item; 0 = batal seluruhnya).
 -- Urutannya tidak berubah saat pesanan ditutup: hash bayar memakai urutan ini.
 WITH RECURSIVE parts AS (
     SELECT o.id AS root_id, o.id, o.closed_at FROM fnb_orders o WHERE o.tenant_id = @tenant_id AND o.id = ANY (@order_ids::uuid[])
     UNION ALL
     SELECT p.root_id, c.id, c.closed_at FROM parts p JOIN fnb_orders c ON c.tenant_id = @tenant_id AND c.merged_into = p.id
 )
-SELECT p.root_id, l.order_id, l.batch_no, l.item_id, l.unit_id, l.qty, l.note, l.options, i.name
+SELECT p.root_id, l.id, l.order_id, l.batch_no, l.item_id, l.unit_id, (l.qty - coalesce(c.qty, 0))::numeric AS qty, l.note, l.options, i.name,
+       coalesce(iu.factor, 1)::numeric AS factor
 FROM parts p
 JOIN fnb_order_lines l ON l.tenant_id = @tenant_id AND l.order_id = p.id
 JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
+LEFT JOIN item_units iu ON iu.tenant_id = l.tenant_id AND iu.item_id = l.item_id AND iu.unit_id = l.unit_id
+LEFT JOIN LATERAL (SELECT sum(x.qty) AS qty FROM fnb_order_line_cancels x WHERE x.tenant_id = l.tenant_id AND x.line_id = l.id) c ON true
 ORDER BY p.root_id, (l.order_id = p.root_id) DESC, p.closed_at, l.order_id, l.batch_no, l.position;
 
 -- name: FnbOrderBatchByKey :one
@@ -419,6 +424,23 @@ ON CONFLICT (tenant_id, idempotency_key) DO NOTHING;
 -- name: FnbOrderLineInsert :exec
 INSERT INTO fnb_order_lines (tenant_id, order_id, batch_no, position, item_id, unit_id, qty, note, options)
 VALUES (@tenant_id, @order_id, @batch_no, @position, @item_id, @unit_id, @qty, @note, @options);
+
+-- name: FnbCancelByKey :one
+SELECT request_hash FROM fnb_order_line_cancels WHERE tenant_id = $1 AND idempotency_key = $2;
+
+-- name: FnbCancelInsert :execrows
+INSERT INTO fnb_order_line_cancels (tenant_id, line_id, qty, reason, idempotency_key, request_hash, cancelled_by, approved_by)
+VALUES (@tenant_id, @line_id, @qty, @reason, @idempotency_key, @request_hash, sqlc.narg('cancelled_by'), @approved_by)
+ON CONFLICT (tenant_id, idempotency_key) DO NOTHING;
+
+-- name: FnbCancels :many
+SELECT c.line_id, i.name, c.qty, c.reason, c.created_at, coalesce(u.name, '')::text AS cancelled_by, ap.name AS approved_by
+FROM fnb_order_line_cancels c
+JOIN fnb_order_lines l ON l.tenant_id = c.tenant_id AND l.id = c.line_id
+JOIN items i ON i.tenant_id = c.tenant_id AND i.id = l.item_id
+JOIN users ap ON ap.tenant_id = c.tenant_id AND ap.id = c.approved_by
+LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.cancelled_by
+WHERE c.tenant_id = @tenant_id AND c.line_id = ANY (@line_ids::uuid[]) ORDER BY c.created_at, c.id;
 
 -- name: FnbOrderMarkPaid :exec
 UPDATE fnb_orders SET status = 'paid', sale_id = @sale_id, closed_at = now() WHERE tenant_id = @tenant_id AND id = @id;

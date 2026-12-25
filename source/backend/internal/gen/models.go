@@ -394,6 +394,19 @@ type FnbOrderLine struct {
 	Options  []byte
 }
 
+type FnbOrderLineCancel struct {
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	LineID         uuid.UUID
+	Qty            decimal.Decimal
+	Reason         string
+	IdempotencyKey string
+	RequestHash    string
+	CancelledBy    pgtype.UUID
+	ApprovedBy     uuid.UUID
+	CreatedAt      pgtype.Timestamptz
+}
+
 type FnbOrderLineStatus struct {
 	TenantID  uuid.UUID
 	LineID    uuid.UUID
@@ -403,6 +416,13 @@ type FnbOrderLineStatus struct {
 	ServedAt  pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
 	UpdatedBy pgtype.UUID
+}
+
+type FnbSoldOut struct {
+	TenantID  uuid.UUID
+	OutletID  uuid.UUID
+	ItemID    uuid.UUID
+	CreatedAt pgtype.Timestamptz
 }
 
 type FnbStation struct {

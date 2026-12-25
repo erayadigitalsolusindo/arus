@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"aciraba/internal/approval"
 	"aciraba/internal/authz"
 	"aciraba/internal/menuoption"
 	"aciraba/internal/outlet"
@@ -99,7 +100,7 @@ func TestOrderLifecycle(t *testing.T) {
 	for name, err := range map[string]error{
 		"tambah": second(e.svc.AddOrderLines(ctx, a, o.ID, key(), []LineIn{line(teh, "1")})),
 		"bayar":  second(e.svc.PayOrder(ctx, a, o.ID, key(), cash("74000"))),
-		"batal":  first(e.svc.CancelOrder(ctx, a, o.ID, "salah pesan")),
+		"batal":  first(e.svc.CancelOrder(ctx, a, o.ID, VoidInput{Reason: "salah pesan"})),
 	} {
 		if !errors.Is(err, ErrOrderClosed) {
 			t.Errorf("%s pesanan lunas: %v", name, err)
@@ -317,8 +318,16 @@ func TestOrderCancel(t *testing.T) {
 	e, a, _, teh := fnbEnv(t)
 	ctx := context.Background()
 	o := e.order(t, a, line(teh, "2"))
-	fieldErr(t, first(e.svc.CancelOrder(ctx, a, o.ID, " ")), "reason", "REQUIRED")
-	got, err := e.svc.CancelOrder(ctx, a, o.ID, "tamu pulang")
+	_, ap := e.editor(t)
+	fieldErr(t, first(e.svc.CancelOrder(ctx, a, o.ID, VoidInput{Reason: " ", Approval: ap})), "reason", "REQUIRED")
+	// Tanpa PIN, batal seluruh pesanan akan menjadi jalan memutar batal item.
+	if err := first(e.svc.CancelOrder(ctx, a, o.ID, VoidInput{Reason: "tamu pulang"})); !errors.Is(err, approval.ErrPinRequired) {
+		t.Fatalf("batal tanpa PIN: %v", err)
+	}
+	if err := first(e.svc.CancelOrder(ctx, a, o.ID, VoidInput{Reason: "tamu pulang", Approval: &ApprovalIn{UserID: ap.UserID, PIN: "000111"}})); !errors.Is(err, approval.ErrInvalidPin) {
+		t.Fatalf("batal dengan PIN salah: %v", err)
+	}
+	got, err := e.svc.CancelOrder(ctx, a, o.ID, VoidInput{Reason: "tamu pulang", Approval: ap})
 	if err != nil || got.Status != "cancelled" || got.CancelReason != "tamu pulang" {
 		t.Fatalf("batal: %v %+v", err, got)
 	}
@@ -328,10 +337,11 @@ func TestOrderCancel(t *testing.T) {
 		t.Fatalf("audit: %v", err)
 	}
 	var d struct {
-		Reason string
-		Lines  []struct{ Name, Qty string }
+		Reason   string
+		Approver string
+		Lines    []struct{ Name, Qty, Kitchen_status string }
 	}
-	if err := json.Unmarshal(raw, &d); err != nil || d.Reason != "tamu pulang" || len(d.Lines) != 1 || d.Lines[0].Qty != "2" {
+	if err := json.Unmarshal(raw, &d); err != nil || d.Reason != "tamu pulang" || d.Approver != "SpvEdit" || d.Lines[0].Kitchen_status != "new" || len(d.Lines) != 1 || d.Lines[0].Qty != "2" {
 		t.Fatalf("rincian audit: %s %v", raw, err)
 	}
 	if err := second(e.svc.PayOrder(ctx, a, o.ID, key(), cash("16000"))); !errors.Is(err, ErrOrderClosed) {
@@ -347,6 +357,7 @@ func TestOrderBlocksDisablingFnbMode(t *testing.T) {
 	owner := a
 	owner.Perms.All = true
 	off := false
+	_, ap := e.editor(t)
 	disable := func() error {
 		_, err := outlets.Update(ctx, owner, e.outlet, outlet.Input{Name: "Pusat", Active: true, FnbEnabled: &off})
 		return err
@@ -358,7 +369,7 @@ func TestOrderBlocksDisablingFnbMode(t *testing.T) {
 	if _, err := outlets.Update(ctx, owner, e.outlet, outlet.Input{Name: "Pusat Baru", Active: true}); err != nil {
 		t.Fatalf("ubah nama saat ada pesanan: %v", err)
 	}
-	if err := first(e.svc.CancelOrder(ctx, a, o.ID, "uji selesai")); err != nil {
+	if err := first(e.svc.CancelOrder(ctx, a, o.ID, VoidInput{Reason: "uji selesai", Approval: ap})); err != nil {
 		t.Fatal(err)
 	}
 	for round := range 10 {
@@ -376,7 +387,7 @@ func TestOrderBlocksDisablingFnbMode(t *testing.T) {
 			t.Fatalf("putaran %d: matikan=%v pesan=%v", round, errs[0], errs[1])
 		}
 		if errs[1] == nil {
-			if err := first(e.svc.CancelOrder(ctx, a, id, "uji selesai")); err != nil {
+			if err := first(e.svc.CancelOrder(ctx, a, id, VoidInput{Reason: "uji selesai", Approval: ap})); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -399,7 +410,7 @@ func TestOrderOutletAndTenantIsolation(t *testing.T) {
 			"baca":   first(e.svc.GetOrder(ctx, x, o.ID)),
 			"tambah": second(e.svc.AddOrderLines(ctx, x, o.ID, key(), []LineIn{line(teh, "1")})),
 			"bayar":  second(e.svc.PayOrder(ctx, x, o.ID, key(), cash("8000"))),
-			"batal":  first(e.svc.CancelOrder(ctx, x, o.ID, "iseng saja")),
+			"batal":  first(e.svc.CancelOrder(ctx, x, o.ID, VoidInput{Reason: "iseng saja"})),
 		} {
 			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("%s %s: %v, ingin ErrNotFound", name, op, err)

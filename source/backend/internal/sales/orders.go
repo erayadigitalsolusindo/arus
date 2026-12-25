@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -31,6 +32,7 @@ var (
 	ErrFnbDisabled = errors.New("Mode Restoran tidak aktif di outlet ini")
 	ErrOrderClosed = errors.New("pesanan sudah dibayar, dibatalkan, atau digabung")
 	// Satu meja memuat paling banyak satu pesanan terbuka; rombongan yang bergabung memakai gabung meja.
+	ErrOrderChanged     = errors.New("jumlah item sudah berubah di perangkat lain")
 	ErrTableOccupied    = errors.New("meja sedang dipakai pesanan lain")
 	ErrTableUnavailable = errors.New("meja tidak ada atau sudah diarsipkan")
 )
@@ -63,8 +65,19 @@ type Order struct {
 	MergedInto *uuid.UUID `json:"merged_into,omitempty"`
 	// Total berjalan tanpa isian kasir; hanya di daftar. Kosong = harganya tidak bisa dihitung.
 	Total string `json:"total,omitempty"`
+	// Cancels = item yang dibatalkan (termasuk dari pesanan yang digabung ke dalamnya); tidak ikut Quote. Tidak ada di daftar.
+	Cancels []ItemCancel `json:"cancels,omitempty"`
 	// Quote = isi dan total pesanan yang masih terbuka (tidak ada di daftar).
 	Quote *Quote `json:"quote,omitempty"`
+}
+
+type ItemCancel struct {
+	Name       string    `json:"name"`
+	Qty        string    `json:"qty"`
+	Reason     string    `json:"reason"`
+	By         string    `json:"by"`
+	ApprovedBy string    `json:"approved_by"`
+	At         time.Time `json:"at"`
 }
 
 func orderHash(prefix string, n norm) string {
@@ -250,7 +263,9 @@ func (s *Service) MergeOrder(ctx context.Context, a authz.Actor, id, into uuid.U
 func auditLines(rows []gen.FnbOrderLinesRow) []map[string]string {
 	items := make([]map[string]string, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, map[string]string{"name": r.Name, "qty": r.Qty.String()})
+		if r.Qty.IsPositive() {
+			items = append(items, map[string]string{"name": r.Name, "qty": r.Qty.String()})
+		}
 	}
 	return items
 }
@@ -321,7 +336,8 @@ func lockOrder(ctx context.Context, q *gen.Queries, a authz.Actor, id uuid.UUID)
 	return o, err
 }
 
-// sentLines membaca item pesanan (termasuk dari pesanan yang digabung ke dalamnya) sebagai baris hitung.
+// sentLines membaca item pesanan (termasuk dari pesanan yang digabung ke dalamnya) sebagai baris hitung. Item yang batal
+// seluruhnya hanya ada di rows (Qty 0).
 func sentLines(ctx context.Context, q *gen.Queries, tenant, order uuid.UUID) ([]normLine, []gen.FnbOrderLinesRow, error) {
 	rows, err := q.FnbOrderLines(ctx, gen.FnbOrderLinesParams{TenantID: tenant, OrderIds: []uuid.UUID{order}})
 	if err != nil {
@@ -329,7 +345,9 @@ func sentLines(ctx context.Context, q *gen.Queries, tenant, order uuid.UUID) ([]
 	}
 	out := make([]normLine, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, sentLine(r))
+		if r.Qty.IsPositive() {
+			out = append(out, sentLine(r))
+		}
 	}
 	return out, rows, nil
 }
@@ -452,6 +470,9 @@ func (s *Service) OpenOrders(ctx context.Context, a authz.Actor) ([]Order, error
 		}
 		byOrder, itemIDs, seen := map[uuid.UUID][]normLine{}, []uuid.UUID{}, map[uuid.UUID]bool{}
 		for _, l := range lines {
+			if !l.Qty.IsPositive() { // batal seluruhnya
+				continue
+			}
 			byOrder[l.RootID] = append(byOrder[l.RootID], sentLine(l))
 			if !seen[l.ItemID] {
 				seen[l.ItemID] = true
@@ -523,20 +544,41 @@ func (s *Service) quoteOrder(ctx context.Context, a authz.Actor, id uuid.UUID, n
 		if err != nil {
 			return err
 		}
-		sent, _, err := sentLines(ctx, q, a.TenantID, id)
+		sent, rows, err := sentLines(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
 		}
 		out = Order{ID: o.ID, QueueNo: int(o.QueueNo), Day: o.Day.Time.Format("2006-01-02"), ServiceType: o.ServiceType, Label: o.Label, Status: o.Status,
 			CreatedAt: o.CreatedAt.Time, CancelReason: o.CancelReason, LineCount: len(sent),
 			SaleID: uuidPtr(o.SaleID), TableID: uuidPtr(o.TableID), TableName: o.TableName, MergedInto: uuidPtr(o.MergedInto)}
+		ids := make([]uuid.UUID, len(rows))
+		for i, r := range rows {
+			ids[i] = r.ID
+		}
+		cancels, err := q.FnbCancels(ctx, gen.FnbCancelsParams{TenantID: a.TenantID, LineIds: ids})
+		if err != nil {
+			return err
+		}
+		for _, c := range cancels {
+			out.Cancels = append(out.Cancels, ItemCancel{Name: c.Name, Qty: c.Qty.String(), Reason: c.Reason, By: c.CancelledBy, ApprovedBy: c.ApprovedBy, At: c.CreatedAt.Time})
+		}
 		if o.Status != "open" {
 			return nil
 		}
+		next := len(n.lines)
 		n.lines = append(n.lines, sent...)
 		quote, err := s.quoteTx(ctx, tx, a, n, nil, uuid.Nil)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows { // urutan sama dengan sent
+			if r.Qty.IsPositive() {
+				quote.Lines[next].LineID = &r.ID
+				next++
+			}
+		}
 		out.Quote = &quote
-		return err
+		return nil
 	})
 	if err != nil {
 		return Order{}, err
@@ -586,9 +628,119 @@ func (s *Service) PayOrder(ctx context.Context, a authz.Actor, id uuid.UUID, key
 	})
 }
 
-// CancelOrder membatalkan pesanan terbuka dengan alasan (tercatat di audit beserta itemnya).
-func (s *Service) CancelOrder(ctx context.Context, a authz.Actor, id uuid.UUID, reason string) (Order, error) {
-	reason, f := cleanReason(reason)
+// CancelItemInput = batal satu baris pesanan, seluruhnya atau sebagian. FromQty = jumlah yang dilihat pembatal: bila sudah
+// berubah (perangkat lain membatalkan lebih dulu) ditolak, jadi item yang sama tidak batal dua kali.
+type CancelItemInput struct {
+	LineID   uuid.UUID   `json:"line_id"`
+	Qty      json.Number `json:"qty"`
+	FromQty  json.Number `json:"from_qty"`
+	Reason   string      `json:"reason"`
+	Approval *ApprovalIn `json:"approval"`
+}
+
+// CancelItem membatalkan item pesanan terbuka dengan alasan + PIN penyetuju. Item terakhir yang batal ikut membatalkan
+// pesanannya, supaya tidak ada pesanan kosong yang menahan meja atau menjadi nota nol.
+func (s *Service) CancelItem(ctx context.Context, a authz.Actor, id uuid.UUID, key string, in CancelItemInput) (Order, bool, error) {
+	if !idemKeyPattern.MatchString(key) {
+		return Order{}, false, ErrKeyRequired
+	}
+	reason, f := cleanReason(in.Reason)
+	if f == nil {
+		f = FieldErrors{}
+	}
+	qty, code := parseDec(in.Qty, 3, true)
+	if code != "" || !qty.IsPositive() {
+		f["qty"] = sanitize.Invalid
+	}
+	from, code := parseDec(in.FromQty, 3, true)
+	if code != "" || qty.GreaterThan(from) {
+		f["from_qty"] = sanitize.Invalid
+	}
+	if len(f) > 0 {
+		return Order{}, false, f
+	}
+	sum := sha256.Sum256([]byte("order_item_cancel|" + id.String() + "|" + in.LineID.String() + "|" + qty.String() + "|" + from.String() + "|" + reason))
+	h := hex.EncodeToString(sum[:])
+	return s.commitOrder(ctx, a, func(tx pgx.Tx) (uuid.UUID, error) {
+		q := gen.New(tx)
+		o, err := lockOrder(ctx, q, a, id)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		used, err := q.FnbCancelByKey(ctx, gen.FnbCancelByKeyParams{TenantID: a.TenantID, IdempotencyKey: key})
+		switch {
+		case err == nil && used == h:
+			return uuid.Nil, replay{id}
+		case err == nil:
+			return uuid.Nil, ErrKeyMismatch
+		case !errors.Is(err, pgx.ErrNoRows):
+			return uuid.Nil, err
+		}
+		if o.Status != "open" {
+			return uuid.Nil, ErrOrderClosed
+		}
+		sent, rows, err := sentLines(ctx, q, a.TenantID, id)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		i := slices.IndexFunc(rows, func(r gen.FnbOrderLinesRow) bool { return r.ID == in.LineID })
+		if i < 0 {
+			return uuid.Nil, ErrNotFound
+		}
+		l := rows[i]
+		if !l.Qty.Equal(from) {
+			return uuid.Nil, ErrOrderChanged
+		}
+		left := l.Qty.Sub(qty)
+		if base := left.Mul(l.Factor); !base.Equal(base.Round(3)) { // sisanya tidak bisa dicatat di stok, jadi tidak bisa dibayar
+			return uuid.Nil, FieldErrors{"qty": sanitize.Invalid}
+		}
+		ap, err := s.approveEdit(ctx, tx, a, a.OutletID, in.Approval)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		kitchen, err := lockKitchen(ctx, q, a.TenantID, []gen.FnbOrderLinesRow{l})
+		if err != nil {
+			return uuid.Nil, err
+		}
+		added, err := q.FnbCancelInsert(ctx, gen.FnbCancelInsertParams{TenantID: a.TenantID, LineID: l.ID, Qty: qty, Reason: reason, IdempotencyKey: key, RequestHash: h,
+			CancelledBy: pgtype.UUID{Bytes: a.UserID, Valid: a.UserID != uuid.Nil}, ApprovedBy: ap.ID})
+		if err != nil {
+			return uuid.Nil, err
+		}
+		if added == 0 { // kunci yang sama baru saja dipakai untuk pesanan lain
+			return uuid.Nil, ErrKeyMismatch
+		}
+		last := left.IsZero() && len(sent) == 1
+		if last {
+			if err := q.FnbOrderCancel(ctx, gen.FnbOrderCancelParams{TenantID: a.TenantID, ID: id, Reason: pgtype.Text{String: reason, Valid: true}}); err != nil {
+				return uuid.Nil, err
+			}
+		}
+		return id, audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: audit.ActionFnbItemCancel, Entity: audit.EntityFnbOrder, EntityID: id.String(),
+			Details: map[string]any{"queue_no": o.QueueNo, "day": o.Day.Time.Format("2006-01-02"), "label": o.Label, "name": l.Name, "qty": qty.String(), "from_qty": from.String(),
+				"kitchen_status": kitchen[l.ID], "reason": reason, "approver_id": ap.ID.String(), "approver": ap.Name, "order_cancelled": last}})
+	})
+}
+
+// lockKitchen mengunci status dapur baris-baris itu sampai transaksi selesai (dapur yang menekan status antre) dan membacanya.
+func lockKitchen(ctx context.Context, q *gen.Queries, tenant uuid.UUID, lines []gen.FnbOrderLinesRow) (map[uuid.UUID]string, error) {
+	ids := make([]uuid.UUID, len(lines))
+	for i, l := range lines {
+		ids[i] = l.ID
+	}
+	rows, err := q.KitchenLockStatus(ctx, gen.KitchenLockStatusParams{TenantID: tenant, LineIds: ids})
+	out := make(map[uuid.UUID]string, len(rows))
+	for _, r := range rows {
+		out[r.LineID] = r.Status
+	}
+	return out, err
+}
+
+// CancelOrder membatalkan pesanan terbuka dengan alasan + PIN penyetuju (tercatat di audit beserta itemnya). Semua item
+// tersimpan sudah masuk dapur, jadi tanpa PIN ini menjadi jalan memutar batal item.
+func (s *Service) CancelOrder(ctx context.Context, a authz.Actor, id uuid.UUID, in VoidInput) (Order, error) {
+	reason, f := cleanReason(in.Reason)
 	if len(f) > 0 {
 		return Order{}, f
 	}
@@ -605,11 +757,24 @@ func (s *Service) CancelOrder(ctx context.Context, a authz.Actor, id uuid.UUID, 
 		if err != nil {
 			return uuid.Nil, err
 		}
+		ap, err := s.approveEdit(ctx, tx, a, a.OutletID, in.Approval)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		rows = slices.DeleteFunc(rows, func(r gen.FnbOrderLinesRow) bool { return !r.Qty.IsPositive() })
+		kitchen, err := lockKitchen(ctx, q, a.TenantID, rows)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		lines := auditLines(rows)
+		for i, r := range rows {
+			lines[i]["kitchen_status"] = kitchen[r.ID]
+		}
 		if err := q.FnbOrderCancel(ctx, gen.FnbOrderCancelParams{TenantID: a.TenantID, ID: id, Reason: pgtype.Text{String: reason, Valid: true}}); err != nil {
 			return uuid.Nil, err
 		}
 		return id, audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: audit.ActionFnbOrderCancel, Entity: audit.EntityFnbOrder, EntityID: id.String(),
-			Details: map[string]any{"queue_no": o.QueueNo, "day": o.Day.Time.Format("2006-01-02"), "label": o.Label, "reason": reason, "lines": auditLines(rows)}})
+			Details: map[string]any{"queue_no": o.QueueNo, "day": o.Day.Time.Format("2006-01-02"), "label": o.Label, "reason": reason, "lines": lines, "approver_id": ap.ID.String(), "approver": ap.Name}})
 	})
 	return o, err
 }

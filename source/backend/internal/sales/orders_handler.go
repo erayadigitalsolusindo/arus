@@ -11,7 +11,8 @@ import (
 )
 
 // OrderRoutes: /orders — pesanan terbuka Mode Restoran di outlet aktif. Izin mengikuti nota (sales_orders): membuat, menambah,
-// memindah/menggabung meja, dan membayar = create; membatalkan = delete, sama seperti batal nota.
+// memindah/menggabung meja, membayar, dan batal item = create; membatalkan pesanan = delete, sama seperti batal nota. Kedua
+// pembatalan selalu butuh PIN penyetuju edit nota (sale_edit).
 func (h *Handler) OrderRoutes(r chi.Router) {
 	r.Route("/orders", func(r chi.Router) {
 		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
@@ -24,6 +25,7 @@ func (h *Handler) OrderRoutes(r chi.Router) {
 		r.With(create).Post("/{id}/pay", h.PayOrder)
 		r.With(create).Post("/{id}/move", h.MoveOrder)
 		r.With(create).Post("/{id}/merge", h.MergeOrder)
+		r.With(create).Post("/{id}/items/cancel", h.CancelItem)
 		r.With(authz.Require(Module, authz.ActDelete)).Post("/{id}/cancel", h.CancelOrder)
 	})
 }
@@ -168,18 +170,33 @@ func (h *Handler) PayOrder(w http.ResponseWriter, r *http.Request) {
 	h.saved(w, r, sale, replayed, err)
 }
 
+// CancelItem: header Idempotency-Key wajib, karena batal sebagian yang dikirim ulang tidak boleh mengurangi dua kali.
+func (h *Handler) CancelItem(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req CancelItemInput
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	o, replayed, err := h.svc.CancelItem(r.Context(), actor(r), id, r.Header.Get("Idempotency-Key"), req)
+	if err == nil {
+		h.orderChanged(actor(r), actor(r).OutletID)
+	}
+	h.saved(w, r, o, replayed, err)
+}
+
 func (h *Handler) CancelOrder(w http.ResponseWriter, r *http.Request) {
 	id, ok := saleReturnPathID(w, r)
 	if !ok {
 		return
 	}
-	var req struct {
-		Reason string `json:"reason"`
-	}
+	var req VoidInput
 	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	o, err := h.svc.CancelOrder(r.Context(), actor(r), id, req.Reason)
+	o, err := h.svc.CancelOrder(r.Context(), actor(r), id, req)
 	if err != nil {
 		h.fail(w, r, err)
 		return

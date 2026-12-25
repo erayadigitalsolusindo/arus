@@ -177,12 +177,17 @@ const (
 	EntityFnbOrder       = "fnb_order"
 	ActionFnbOrderCreate = "fnb_order.create"
 	ActionFnbOrderCancel = "fnb_order.cancel"
+	ActionFnbItemCancel  = "fnb_order.item_cancel"
 	ActionFnbOrderMove   = "fnb_order.move"
 	ActionFnbOrderMerge  = "fnb_order.merge"
 
 	EntityFnbTable       = "fnb_table"
 	ActionFnbTableCreate = "fnb_table.create"
 	ActionFnbTableUpdate = "fnb_table.update"
+
+	EntityFnbMenu          = "fnb_menu"
+	ActionFnbMenuSoldOut   = "fnb_menu.sold_out"
+	ActionFnbMenuAvailable = "fnb_menu.available"
 
 	EntityFnbStation       = "fnb_station"
 	ActionFnbStationCreate = "fnb_station.create"

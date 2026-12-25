@@ -64,6 +64,7 @@ const (
 	codeDiscountOver  = "DISCOUNT_TOO_HIGH"
 	codeUnitUnknown   = "UNIT_UNKNOWN"
 	codeItemMissing   = "ITEM_UNAVAILABLE"
+	codeSoldOut       = "SOLD_OUT"
 	codePaymentShort  = "PAYMENT_SHORT"
 	codeNonCashOver   = "NON_CASH_OVER"
 	codeTooMany       = "TOO_MANY"
@@ -206,13 +207,15 @@ type Line struct {
 	Discount  string    `json:"discount"`
 	LineTotal string    `json:"line_total"`
 	Note      string    `json:"note"`
-	// Hanya pada quote: Issue = STOCK_INSUFFICIENT | BELOW_COST (baris tak boleh dibayar); Available = stok display
+	// Hanya pada quote: Issue = SOLD_OUT | STOCK_INSUFFICIENT | BELOW_COST (baris tak boleh dibayar); Available = stok display
 	// yang tersisa (satuan dasar) untuk barang berstok yang tak boleh minus.
 	// ListPrice = harga hasil hitung server sebelum diubah; PriceOverride = harga baris ini diubah dengan persetujuan.
 	ListPrice     string `json:"list_price,omitempty"`
 	PriceOverride bool   `json:"price_override,omitempty"`
 	Issue         string `json:"issue,omitempty"`
 	Available     string `json:"available,omitempty"`
+	// LineID = baris pesanan terbuka yang sudah tersimpan (sasaran batal item); hanya di quote pesanan.
+	LineID *uuid.UUID `json:"line_id,omitempty"`
 	// Options = salinan pilihan menu; harganya sudah termasuk di UnitPrice.
 	Options []menuoption.Selected `json:"options,omitempty"`
 }
@@ -646,6 +649,8 @@ type itemInfo struct {
 	tiers []item.Tier
 	alts  map[uuid.UUID]gen.SalesAltUnitsRow
 	opts  []menuoption.Group // pilihan menu yang berlaku (kosong di outlet tanpa Mode Restoran)
+	// soldOut = ditandai habis di outlet ini (selalu false tanpa Mode Restoran).
+	soldOut bool
 }
 
 type calcLine struct {
@@ -696,7 +701,7 @@ func (s *Service) loadInfo(ctx context.Context, q *gen.Queries, a authz.Actor, i
 	}
 	out := make(map[uuid.UUID]*itemInfo, len(rows))
 	for _, r := range rows {
-		info := &itemInfo{row: r, base: r.SellPrice, alts: map[uuid.UUID]gen.SalesAltUnitsRow{}}
+		info := &itemInfo{row: r, soldOut: fnb && r.SoldOut, base: r.SellPrice, alts: map[uuid.UUID]gen.SalesAltUnitsRow{}}
 		if p, ok := numToDec(r.OutletPrice); ok {
 			info.base = p
 		}
@@ -832,7 +837,11 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 		}
 		cl.total = gross.Sub(cl.discount)
 		cl.commission, cl.ownerShare = splitOwnerShare(info.row.OwnerID.Valid, cl.total, info.row.OwnerCommissionPct)
-		if !info.row.SellBelowCost && cl.total.LessThan(cl.unitCost.Mul(cl.qty).Round(2)) {
+		// Menu habis hanya menahan pesanan baru: yang sudah dipesan (sent), baris asli nota yang diedit, dan nota offline (barangnya
+		// sudah diserahkan) tetap jalan.
+		if info.soldOut && !n.offline && n.lines[i].sent == nil && (kept == nil || cl.qty.GreaterThan(kept.Qty)) {
+			cl.issue = codeSoldOut
+		} else if !info.row.SellBelowCost && cl.total.LessThan(cl.unitCost.Mul(cl.qty).Round(2)) {
 			cl.issue = codeBelowCost // Create menolaknya; quote hanya menandai agar kasir bisa memperbaiki
 		}
 		t.subtotal = t.subtotal.Add(cl.total)
@@ -1118,8 +1127,8 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 		return fe
 	}
 	for i, l := range lines {
-		if l.issue == codeBelowCost {
-			return FieldErrors{fmt.Sprintf("lines.%d.item_id", i): codeBelowCost}
+		if l.issue == codeBelowCost || l.issue == codeSoldOut {
+			return FieldErrors{fmt.Sprintf("lines.%d.item_id", i): l.issue}
 		}
 	}
 	var approver approval.Approver
