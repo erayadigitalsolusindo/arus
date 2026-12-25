@@ -298,6 +298,7 @@
             <th class="px-3 py-3 text-start font-semibold" scope="col">{t(`${D}.member`)}</th>
             <th class="px-3 py-3 text-end font-semibold" scope="col">{t(`${D}.subtotal`)}</th>
             <th class="px-3 py-3 text-end font-semibold" scope="col">{t(`${D}.discount`)}</th>
+            <th class="px-3 py-3 text-end font-semibold" scope="col">{t('reports.serviceCharge')}</th>
             <th class="px-3 py-3 text-end font-semibold" scope="col">{t(`${D}.tax`)}</th>
             <th class="px-3 py-3 text-end font-semibold" scope="col">{t(`${D}.total`)}</th>
             <th class="px-3 py-3 text-end font-semibold" scope="col">{t(`${D}.receivable`)}</th>
@@ -320,6 +321,7 @@
               <td class="px-3 py-2">{r.member_name}</td>
               <td class="px-3 py-2 text-end tabular-nums">{money(r.subtotal)}</td>
               <td class="px-3 py-2 text-end tabular-nums">{money(r.discount)}</td>
+              <td class="px-3 py-2 text-end tabular-nums">{money(r.service_charge)}</td>
               <td class="px-3 py-2 text-end tabular-nums">{money(Number(r.tax_store) + Number(r.tax_gov))}</td>
               <td class="px-3 py-2 text-end tabular-nums font-semibold">{money(r.total)}</td>
               <td class="px-3 py-2 text-end tabular-nums">{money(r.receivable)}</td>
@@ -333,7 +335,7 @@
             </tr>
           {:else}
             <tr>
-              <td colspan="10" class="px-4 py-14 text-center text-[13px] text-[var(--text-tertiary)]">
+              <td colspan="11" class="px-4 py-14 text-center text-[13px] text-[var(--text-tertiary)]">
                 {loading ? '…' : t(`${D}.noData`)}
               </td>
             </tr>

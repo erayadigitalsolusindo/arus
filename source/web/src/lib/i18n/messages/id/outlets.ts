@@ -38,7 +38,7 @@ Ulangi per barang: {each items} … {/each} (juga {each payments}).
 
 Toko: {store.name} {store.outlet} {store.code} {store.address} {store.phone} {store.header} {store.footer}
 Nota: {doc_no} {queue_no} {date} {cashier} {member} {salesperson} {note} {status} {copy}
-Angka: {subtotal} {discount} {tax_store} {tax_gov} {other_cost} {surcharge} {total} {paid} {change} {receivable} {saved} {points_earned}
+Angka: {subtotal} {discount} {service_charge} {tax_store} {tax_gov} {other_cost} {surcharge} {total} {paid} {change} {receivable} {saved} {points_earned}
 Per barang: {item.name} {item.sku} {item.qty} {item.unit} {item.price} {item.total} {item.discount} {item.options}
 Per pembayaran: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.total} (kode unik QRIS dan total bayar)`,
     open: 'Desain struk',
@@ -112,7 +112,10 @@ Per pembayaran: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.total} (kode
     off: 'Mati',
     service: 'Pola layanan',
     payLater: 'Makan dulu, bayar nanti',
-    payFirst: 'Bayar dulu'
+    payFirst: 'Bayar dulu',
+    servicePct: 'Biaya layanan (%)',
+    serviceTaxable: 'Biaya layanan ikut dikenai pajak',
+    serviceHint: 'Dihitung dari belanja setelah diskon, hanya untuk makan di tempat. Isi 0 bila tidak ada. Nota yang sudah dibayar tidak berubah.'
   },
   tables: {
     docTitle: 'Meja | ACIRABA',

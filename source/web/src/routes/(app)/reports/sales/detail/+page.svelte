@@ -449,6 +449,10 @@
                         <span class="tabular-nums">{money(s.discount)}</span>
                       </div>
                       <div class="flex items-baseline justify-between gap-6 py-0.5">
+                        <span class="text-[var(--text-tertiary)]">{t('reports.serviceCharge')}</span>
+                        <span class="tabular-nums">{money(s.service_charge)}</span>
+                      </div>
+                      <div class="flex items-baseline justify-between gap-6 py-0.5">
                         <span class="text-[var(--text-tertiary)]">{t('reports.taxStore')}</span>
                         <span class="tabular-nums">{money(s.tax_store)}</span>
                       </div>
@@ -502,6 +506,10 @@
           <div class="flex items-baseline justify-between gap-6 py-1">
             <span class="text-[var(--text-tertiary)]">{t('reports.discount')}</span>
             <span class="tabular-nums">{money(dayModal.discount)}</span>
+          </div>
+          <div class="flex items-baseline justify-between gap-6 py-1">
+            <span class="text-[var(--text-tertiary)]">{t('reports.serviceCharge')}</span>
+            <span class="tabular-nums">{money(dayModal.service_charge)}</span>
           </div>
           <div class="flex items-baseline justify-between gap-6 py-1">
             <span class="text-[var(--text-tertiary)]">{t('reports.taxStore')}</span>

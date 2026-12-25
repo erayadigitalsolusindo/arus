@@ -125,6 +125,8 @@ const sales: Messages['sales'] = {
       points: 'ポイント交換',
       pointsDetail: '{points} ポイント交換',
       afterDiscount: '課税ベース',
+      serviceBase: 'サービス料の対象額',
+      service: 'サービス料 ({pct}%)',
       taxStore: '店舗税 ({pct}%)',
       taxGov: '国税 ({pct}%)',
       otherCost: 'その他費用',
@@ -215,6 +217,7 @@ const sales: Messages['sales'] = {
       summary: {
         subtotal: '行値引後の商品金額',
         discount: '割り当てられた伝票値引',
+        service: 'サービス料',
         tax: '伝票の消費税',
         surcharge: '顧客負担の決済手数料',
         total: '返品額',

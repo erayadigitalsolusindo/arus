@@ -17,6 +17,7 @@ export type DayRow = {
 	void_count: number;
 	subtotal: string;
 	discount: string;
+	service_charge: string;
 	tax_store: string;
 	tax_gov: string;
 	total: string;
@@ -95,6 +96,7 @@ export type DetailSale = {
 	salesperson_name: string;
 	subtotal: string;
 	discount: string;
+	service_charge: string;
 	tax_store: string;
 	tax_gov: string;
 	other_cost: string;
@@ -113,6 +115,7 @@ export type DetailDay = {
 	void_count: number;
 	subtotal: string;
 	discount: string;
+	service_charge: string;
 	tax_store: string;
 	tax_gov: string;
 	total: string;
@@ -126,6 +129,7 @@ export type DetailSummary = {
 	void_count: number;
 	subtotal: string;
 	discount: string;
+	service_charge: string;
 	tax_store: string;
 	tax_gov: string;
 	total: string;
@@ -204,6 +208,7 @@ export type InvoiceRow = {
 	salesperson_name: string;
 	subtotal: string;
 	discount: string;
+	service_charge: string;
 	tax_store: string;
 	tax_gov: string;
 	other_cost: string;

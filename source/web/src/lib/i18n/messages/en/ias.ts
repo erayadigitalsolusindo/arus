@@ -79,6 +79,7 @@ const ias: Messages['ias'] = {
   role: {
     sales_revenue: 'Sales',
     other_income: 'Other income',
+    service_income: 'Service charge income (empty = goes to Other income)',
     receivable: 'Accounts receivable',
     cogs: 'Cost of goods sold',
     inventory: 'Inventory',

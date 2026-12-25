@@ -63,6 +63,7 @@ export type Sale = {
   credit?: SaleCredit;
   subtotal: string;
   discount: string;
+  service_charge: string;
   tax_store: string;
   tax_gov: string;
   other_cost: string;
@@ -76,6 +77,7 @@ export type Sale = {
   vouchers: { code: string; name: string; kind: string; value: string; amount: string }[];
   /** Rincian biaya lain-lain (kosong bila nota hanya punya satu angka); other_cost tetap totalnya. */
   other_costs: { name: string; amount: string }[];
+  service_pct: string;
   tax_store_pct: string;
   tax_gov_pct: string;
   salesperson?: { id: string; name: string };
@@ -95,8 +97,10 @@ export type Quote = {
   lines: { /** Hanya baris yang sudah tersimpan di pesanan. */ line_id?: string; item_id: string; unit_id: string; sku: string; name: string; unit: string; note: string; options?: SaleLineOption[]; unit_price: string; list_price?: string; price_override?: boolean; line_total: string; discount: string; qty: string; issue?: 'STOCK_INSUFFICIENT' | 'BELOW_COST' | 'SOLD_OUT'; available?: string }[];
   subtotal: string;
   discount: string;
+  service_pct: string;
   tax_store_pct: string;
   tax_gov_pct: string;
+  service_charge: string;
   tax_store: string;
   tax_gov: string;
   other_cost: string;
@@ -161,6 +165,7 @@ export type SaleAllRow = {
   points_redeemed: number;
   points_earned: number;
   price_overrides: number;
+  service_charge: string;
   tax_store: string;
   tax_gov: string;
   other_cost: string;
@@ -224,6 +229,7 @@ export type SaleDetail = Omit<Sale, 'lines'> & {
   outlet: { id: string; code: string; name: string };
   approved_by?: string;
   salesperson?: { id: string; name: string };
+  service_pct: string;
   tax_store_pct: string;
   tax_gov_pct: string;
   line_discount: string;
@@ -250,7 +256,7 @@ export type Approval = { user_id: string; pin: string };
 
 /** Model struk dari server (FR-POS-15): identitas toko + nota. Klien hanya menata letak. */
 export type ReceiptStore = { tenant_name: string; outlet_code: string; outlet_name: string; address: string; phone: string; header: string; footer: string; /** Desain struk outlet (mentah; dinormalkan di lib/pos/receiptStyle.ts) + logo "LxT:base64". */ style?: unknown; logo?: string; /** Template struk bertag; kosong = desain blok. */ template?: string };
-export type Receipt = { store: ReceiptStore; sale: Sale; local_time: string; reprints: number };
+export type Receipt = { store: ReceiptStore; sale: Sale; local_time: string; reprints: number; /** Tagihan sementara: belum dibayar, tanpa nomor nota. */ bill?: boolean; table_name?: string };
 
 export const sales = {
   /** Edit nota = revisi baru (nomor sama + -R2…). Idempotency-Key per percobaan simpan, seperti nota baru. */

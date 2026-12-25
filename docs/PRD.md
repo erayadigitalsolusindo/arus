@@ -338,6 +338,8 @@ Berlaku untuk **kasir web dan Kasir Mobile**.
 
 Di kedua cara, biaya layanan ditambahkan ke TOTAL NOTA dan tidak menghasilkan poin. Biaya layanan dihitung dari hasil langkah 6, yaitu setelah diskon, kupon, dan poin (keputusan 2026-12-25). Contoh belanja Rp100.000, layanan 5%, pajak 10%: kena pajak = 100.000 + 5.000 + 10.500 = **Rp115.500**; tidak kena pajak = 100.000 + 5.000 + 10.000 = **Rp115.000**. Nota ritel tidak berubah.
 
+Berlaku hanya untuk nota **makan di tempat**; bawa pulang dan penjualan tanpa jenis layanan (mis. ARUS Mobile sebelum 11.10) tidak dikenai (bawaan teknis 2026-12-25, dapat diubah pemilik produk). Retur mengembalikan biaya layanan sebanding dengan nilai barang yang diretur.
+
 Nota yang setelah potongan/kupon/tukar poin jatuh di bawah HPP ditolak (kecuali barang "boleh di bawah HPP").
 
 **Kriteria penerimaan:**
@@ -424,7 +426,7 @@ Mode F&B dinyalakan **per outlet**; kasir ritel tidak berubah. Pilot pertama = *
 | FR-RES-06 | **Pesanan terbuka** disimpan di server: item dapat ditambah bertahap dengan catatan per item, dari perangkat mana pun di outlet itu. Saat dibayar menjadi nota lewat aturan kasir yang sama (§7.4). Berbeda dari nota pending (FR-POS-09) yang lokal perangkat. | M | ◐ (web selesai 2026-12-25; mobile belum) |
 | FR-RES-07 | **Menu habis** ditandai/dibuka cepat per outlet; menu habis tidak dapat dipesan. | M | ✅ (web, 2026-12-25) |
 | FR-RES-08 | **Batal item** yang sudah masuk dapur wajib alasan + PIN penyetuju dan tercatat di audit. | M | ✅ (web, 2026-12-25) |
-| FR-RES-09 | **Biaya layanan (%)** per outlet dengan pengaturan kena pajak atau tidak (§7.4), dan cetak **tagihan sementara** yang jelas bertanda belum dibayar. | M | ○ |
+| FR-RES-09 | **Biaya layanan (%)** per outlet dengan pengaturan kena pajak atau tidak (§7.4), dan cetak **tagihan sementara** yang jelas bertanda belum dibayar. | M | ✅ (web, 2026-12-25) |
 | FR-RES-10 | **Split bill dengan nama bebas** (bukan member): per item, termasuk item dimakan bersama, dan bagi rata. Pajak, biaya layanan, dan diskon nota dibagi **sesuai porsi belanja**; bagian tiap orang dibulatkan ke rupiah penuh dan sisa pembulatan masuk ke pembayar terakhir (keputusan 2026-12-25). Tagihan yang sudah dibayar tidak dihitung ulang saat meja menambah pesanan. Meja menampilkan sudah dibayar dan sisa, dan selesai hanya saat sisa nol. Item terbayar terkunci. **Gabung dan pisah tagihan** (keputusan 2026-12-25): tiap item dapat diberi nama; selama belum dibayar, beberapa nama dapat digabung menjadi satu tagihan dan tagihan gabungan dapat dipisah lagi per nama, berulang kali. Satu tagihan yang dibayar = satu nota; struknya mengelompokkan item per nama. Satu nota boleh dibayar beberapa orang, termasuk dengan metode yang sama (pengecualian FR-POS-06). Setelah nota lunas, pemisahan hanya berupa **cetak struk per nama**: nota, stok, dan shift tidak berubah, dan struk memuat nomor nota asal (keputusan 2026-12-25). | M | ○ |
 | FR-RES-11 | Split bill nominal bebas. | C | ○ |
 | FR-RES-12 | **Bahan baku**: barang yang tidak tampil di kasir, dibeli dalam satuan beli (kg/karung/dus) yang dikonversi ke satuan dasar (gram/ml), dengan HPP yang cukup teliti untuk bahan murah. | S | ○ |

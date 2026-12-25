@@ -107,7 +107,7 @@ function receiptVars(rc: Receipt, copy: number) {
     doc_no: sale.doc_no, queue_no: sale.queue_no ? String(sale.queue_no) : '', date: rc.local_time, cashier: sale.cashier, member: sale.member?.name ?? '', salesperson: sale.salesperson?.name ?? '', note: sale.note,
     status: sale.status === 'void' ? t('pos.receipt.void') : sale.status === 'superseded' ? t('pos.receipt.superseded') : '',
     copy: copy > 0 ? t('pos.receipt.copy', { n: copy }) : '',
-    subtotal: money(sale.subtotal), discount: pos(sale.discount), tax_store: pos(sale.tax_store), tax_gov: pos(sale.tax_gov), other_cost: pos(sale.other_cost),
+    subtotal: money(sale.subtotal), discount: pos(sale.discount), service_charge: pos(sale.service_charge), tax_store: pos(sale.tax_store), tax_gov: pos(sale.tax_gov), other_cost: pos(sale.other_cost),
     surcharge: pos(sale.surcharge), total: money(sale.total), paid: money(sale.paid), change: money(sale.change), receivable: pos(sale.receivable),
     saved: saved > 0n ? amt(saved) : '', points_earned: sale.member && sale.points_earned > 0 ? String(sale.points_earned) : ''
   };
@@ -123,6 +123,8 @@ function receiptVars(rc: Receipt, copy: number) {
   });
   return { vars, rows: { items, payments } };
 }
+
+const BILL_DROP = ['doc_no', 'paid', 'change', 'receivable'];
 
 /** Susun struk menjadi baris teks sesuai desain outlet (store.style/logo). `copy` > 0 = cetak ulang ke-n (ditandai di struk). */
 export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[] {
@@ -158,7 +160,7 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
     info: () =>
       build((push, place) => {
         if (sale.queue_no) place(t('pos.orders.no', { no: sale.queue_no }), { bold: true });
-        push(lr(t('pos.receipt.no'), sale.doc_no, w));
+        if (!rc.bill) push(lr(t('pos.receipt.no'), sale.doc_no, w));
         push(lr(t('pos.receipt.date'), rc.local_time, w));
         push(lr(t('pos.receipt.cashier'), sale.cashier, w));
         if (sale.member) push(lr(t('pos.receipt.member'), sale.member.name, w));
@@ -197,6 +199,7 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
         if (manual > 0n) push(lr(t('pos.receipt.discount'), `-${amt(manual)}`, w));
         for (const v of sale.vouchers) push(lr(t('pos.receipt.voucher', { code: v.code }), `-${money(v.amount)}`, w));
         if (redeem > 0n) push(lr(t('pos.receipt.redeem', { points: sale.points_redeemed }), `-${amt(redeem)}`, w));
+        if (toCents(sale.service_charge) > 0n) push(lr(t('pos.receipt.service', { pct: qty(sale.service_pct) }), money(sale.service_charge), w));
         if (toCents(sale.tax_store) > 0n) push(lr(t('pos.receipt.taxStore', { pct: qty(sale.tax_store_pct) }), money(sale.tax_store), w));
         if (toCents(sale.tax_gov) > 0n) push(lr(t('pos.receipt.taxGov', { pct: qty(sale.tax_gov_pct) }), money(sale.tax_gov), w));
         if (sale.other_costs.length) for (const c of sale.other_costs) push(lr(c.name, money(c.amount), w));
@@ -224,7 +227,7 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
         if (toCents(sale.receivable) > 0n) {
           push(lr(t('pos.receipt.receivable'), money(sale.receivable), w), { bold: true });
           if (sale.credit?.due_date) push(lr(t('pos.receipt.due'), sale.credit.due_date.split('-').reverse().join('/'), w));
-        } else {
+        } else if (!rc.bill) {
           push(lr(t('pos.receipt.change'), money(sale.change), w), { bold: true });
         }
         const lineDisc = sale.lines.reduce((s, l) => s + toCents(l.discount), 0n);
@@ -246,9 +249,21 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
       })
   };
 
+  // Tanda BELUM DIBAYAR ditambahkan di luar desain outlet, jadi template buatan sendiri tidak bisa menghilangkannya.
+  const mark = (lines: ReceiptLine[]): ReceiptLine[] => {
+    if (!rc.bill) return lines;
+    const unpaid = { text: center(t('pos.receipt.unpaid'), w), bold: true };
+    const table = rc.table_name ? wrap(`${t('pos.receipt.table')}: ${rc.table_name}`, w).map((l) => ({ text: center(l, w), bold: true })) : [];
+    return [{ text: center(t('pos.receipt.bill'), w), bold: true }, unpaid, ...table, { text: '-'.repeat(w) }, ...lines, { text: '-'.repeat(w) }, unpaid];
+  };
+
   if (store.template?.trim()) {
     const { vars, rows } = receiptVars(rc, copy);
-    return renderTemplate(store.template, { w, rule, style: st, vars, rows, logo: blocks.logo, blocks, wrap, center, lr });
+    // Template lama belum mengenal {service_charge}: barisnya disisipkan sebelum total supaya angka di struk tetap berjumlah.
+    const tpl = vars.service_charge && !/\{(service_charge|@totals)\}/.test(store.template)
+      ? store.template.replace(/^.*\{total\}/m, (l) => `{lr}${t('pos.receipt.service', { pct: qty(sale.service_pct) })}|{service_charge}\n${l}`)
+      : store.template;
+    return mark(renderTemplate(tpl, { w, rule, style: st, vars, drop: rc.bill ? BILL_DROP : undefined, rows, logo: blocks.logo, blocks, wrap, center, lr }));
   }
 
   const out: ReceiptLine[] = [];
@@ -260,7 +275,7 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
     out.push(...lines);
     prev = b;
   }
-  return out;
+  return mark(out);
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

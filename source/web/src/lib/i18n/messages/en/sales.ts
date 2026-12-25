@@ -125,6 +125,8 @@ const sales: Messages['sales'] = {
       points: 'Points redeemed',
       pointsDetail: '{points} points redeemed',
       afterDiscount: 'Taxable base',
+      serviceBase: 'Service charge base',
+      service: 'Service charge ({pct}%)',
       taxStore: 'Store tax ({pct}%)',
       taxGov: 'Government tax ({pct}%)',
       otherCost: 'Other fees',
@@ -215,6 +217,7 @@ const sales: Messages['sales'] = {
       summary: {
         subtotal: 'Item value after line discounts',
         discount: 'Allocated sale discount',
+        service: 'Service charge',
         tax: 'Sale tax',
         surcharge: 'Customer-borne method fee',
         total: 'Return value',

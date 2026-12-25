@@ -79,7 +79,7 @@
   const METHOD_ICON: Record<string, string> = { cash: 'icon-banknote', debit: 'icon-credit-card', credit_card: 'icon-credit-card', ewallet: 'icon-wallet', transfer: 'icon-arrow-right' };
   const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   const inputClass = 'w-full field-control';
-  const taxAndFees = (r: SaleAllRow) => Number(r.tax_store) + Number(r.tax_gov) + Number(r.other_cost);
+  const taxAndFees = (r: SaleAllRow) => Number(r.service_charge) + Number(r.tax_store) + Number(r.tax_gov) + Number(r.other_cost);
   const totalDiscount = (r: SaleAllRow) => Number(r.discount) + Number(r.line_discount);
   const lossClass = 'text-[var(--color-danger-600,#dc2626)]';
   const profitClass = 'text-[var(--color-success-600,#16a34a)]';

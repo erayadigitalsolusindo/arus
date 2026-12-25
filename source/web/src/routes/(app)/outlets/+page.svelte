@@ -18,7 +18,7 @@
   const ZONES = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'] as const;
   const CODE_RE = /^[a-z0-9][a-z0-9_-]{1,19}$/;
 
-  type Field = 'code' | 'name' | 'timezone' | 'tax_store_pct' | 'tax_gov_pct' | 'address' | 'phone' | 'receipt_header' | 'receipt_footer' | 'latitude' | 'fnb_service';
+  type Field = 'code' | 'name' | 'timezone' | 'tax_store_pct' | 'tax_gov_pct' | 'address' | 'phone' | 'receipt_header' | 'receipt_footer' | 'latitude' | 'fnb_service' | 'service_pct';
   type Editor = {
     id: string | null;
     code: string;
@@ -35,6 +35,8 @@
     lng: string;
     fnbEnabled: boolean;
     fnbService: FnbService;
+    servicePct: string;
+    serviceTaxable: boolean;
     locating: boolean;
     saving: boolean;
     error: string;
@@ -64,12 +66,12 @@
   const canWrite = (o: Outlet | null) => (o ? can('outlets', 'update') : can('outlets', 'create'));
 
   function openNew() {
-    editor = { id: null, code: '', name: '', timezone: ZONES[0], taxStore: '0', taxGov: '0', active: true, address: '', phone: '', header: '', footer: '', lat: '', lng: '', fnbEnabled: false, fnbService: 'pay_later', locating: false, saving: false, error: '', errors: {} };
+    editor = { id: null, code: '', name: '', timezone: ZONES[0], taxStore: '0', taxGov: '0', active: true, address: '', phone: '', header: '', footer: '', lat: '', lng: '', fnbEnabled: false, fnbService: 'pay_later', servicePct: '0', serviceTaxable: true, locating: false, saving: false, error: '', errors: {} };
   }
 
   function openOutlet(o: Outlet) {
     editor = { id: o.id, code: o.code, name: o.name, timezone: o.timezone, taxStore: o.tax_store_pct, taxGov: o.tax_gov_pct, active: o.active,
-      address: o.address, phone: o.phone, header: o.receipt_header, footer: o.receipt_footer, lat: o.latitude?.toString() ?? '', lng: o.longitude?.toString() ?? '', fnbEnabled: o.fnb_enabled, fnbService: o.fnb_service, locating: false, saving: false, error: '', errors: {} };
+      address: o.address, phone: o.phone, header: o.receipt_header, footer: o.receipt_footer, lat: o.latitude?.toString() ?? '', lng: o.longitude?.toString() ?? '', fnbEnabled: o.fnb_enabled, fnbService: o.fnb_service, servicePct: o.service_pct, serviceTaxable: o.service_taxable, locating: false, saving: false, error: '', errors: {} };
   }
 
   /** Persen 0..100, maks 2 desimal; kosong dianggap 0. */
@@ -114,6 +116,8 @@
     if (!ed.id && !CODE_RE.test(ed.code.trim().toLowerCase())) next.code = fieldMessage('INVALID');
     const store = parsePct(ed.taxStore);
     const gov = parsePct(ed.taxGov);
+    const service = parsePct(ed.servicePct);
+    if (service === null) next.service_pct = fieldMessage('INVALID');
     if (store === null) next.tax_store_pct = fieldMessage('INVALID');
     if (gov === null) next.tax_gov_pct = fieldMessage('INVALID');
     // Koordinat: keduanya terisi (rentang valid) atau keduanya kosong.
@@ -131,7 +135,7 @@
       const body = {
         name: name.value, timezone: ed.timezone, tax_store_pct: store!, tax_gov_pct: gov!,
         address: ed.address, phone: ed.phone, receipt_header: ed.header, receipt_footer: ed.footer, latitude: lat, longitude: lng,
-        fnb_enabled: ed.fnbEnabled, fnb_service: ed.fnbService
+        fnb_enabled: ed.fnbEnabled, fnb_service: ed.fnbService, service_pct: service!, service_taxable: ed.serviceTaxable
       };
       if (ed.id) {
         await api.update(ed.id, { ...body, active: ed.active });
@@ -321,6 +325,16 @@
             <Select id="o-fnb-service" bind:value={ed.fnbService} disabled={ro} options={[{ value: 'pay_later', label: t('outlets.fnb.payLater') }, { value: 'pay_first', label: t('outlets.fnb.payFirst') }]} />
             {#if ed.errors.fnb_service}<p class="text-[11.5px] mt-1 text-[var(--color-danger-600)]">{ed.errors.fnb_service}</p>{/if}
           </div>
+          <div>
+            <label for="o-service-pct" class={labelClass}>{t('outlets.fnb.servicePct')}</label>
+            <MoneyInput id="o-service-pct" pad={false} class={inputClass} bind:value={ed.servicePct} disabled={ro} aria-invalid={!!ed.errors.service_pct} aria-describedby="o-service-hint" />
+            {#if ed.errors.service_pct}<p class="text-[11.5px] mt-1 text-[var(--color-danger-600)]">{ed.errors.service_pct}</p>{/if}
+            <p id="o-service-hint" class="text-[11px] mt-1 text-[var(--text-tertiary)]">{t('outlets.fnb.serviceHint')}</p>
+          </div>
+          <label class="flex items-center gap-2 text-[12.5px] font-medium cursor-pointer">
+            <input type="checkbox" class="size-4 rounded accent-[var(--color-primary-600)]" bind:checked={ed.serviceTaxable} disabled={ro} />
+            {t('outlets.fnb.serviceTaxable')}
+          </label>
         {/if}
       </fieldset>
 

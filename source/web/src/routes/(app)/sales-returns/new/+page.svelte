@@ -334,6 +334,7 @@
           <dl class="space-y-1.5 text-[13px]">
             <div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.subtotal')}</dt><dd class="tabular-nums">{quote ? money(quote.subtotal) : '—'}</dd></div>
             {#if quote && Number(quote.discount) > 0}<div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.discount')}</dt><dd class="tabular-nums">−{money(quote.discount)}</dd></div>{/if}
+            {#if quote && Number(quote.service_charge) > 0}<div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.service')}</dt><dd class="tabular-nums">{money(quote.service_charge)}</dd></div>{/if}
             <div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.tax')}</dt><dd class="tabular-nums">{quote ? money(quote.tax_amount) : '—'}</dd></div>
             {#if quote && Number(quote.surcharge) > 0}<div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.surcharge')}</dt><dd class="tabular-nums">{money(quote.surcharge)}</dd></div>{/if}
             <div class="flex justify-between gap-3 border-t border-[var(--border-subtle)] pt-1.5 text-[15px] font-bold"><dt>{t('sales.returnFlow.form.summary.total')}</dt><dd class="tabular-nums">{quote ? money(quote.total) : '—'}</dd></div>

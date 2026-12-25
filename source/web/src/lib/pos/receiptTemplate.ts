@@ -29,7 +29,7 @@ export const DEFAULT_TEMPLATE = `{logo}
 export const TEMPLATE_VARS = [
   'store.name', 'store.outlet', 'store.code', 'store.address', 'store.phone', 'store.header', 'store.footer',
   'doc_no', 'queue_no', 'date', 'cashier', 'member', 'salesperson', 'note', 'status', 'copy',
-  'subtotal', 'discount', 'tax_store', 'tax_gov', 'other_cost', 'surcharge', 'total', 'paid', 'change', 'receivable', 'saved', 'points_earned'
+  'subtotal', 'discount', 'service_charge', 'tax_store', 'tax_gov', 'other_cost', 'surcharge', 'total', 'paid', 'change', 'receivable', 'saved', 'points_earned'
 ] as const;
 export const ITEM_VARS = ['item.name', 'item.sku', 'item.qty', 'item.unit', 'item.price', 'item.total', 'item.discount', 'item.options'] as const;
 export const PAYMENT_VARS = ['pay.method', 'pay.amount', 'pay.ref', 'pay.code', 'pay.total'] as const;
@@ -48,6 +48,8 @@ export type TemplateCtx = {
   rule: string;
   style: ReceiptStyle;
   vars: Record<string, string>;
+  /** Baris yang memakai variabel ini dibuang (tagihan sementara: nomor nota dan pembayaran). */
+  drop?: readonly string[];
   rows: { items: Record<string, string>[]; payments: Record<string, string>[] };
   logo: () => ReceiptLine[];
   blocks: Record<(typeof TEMPLATE_BLOCKS)[number], () => ReceiptLine[]>;
@@ -99,11 +101,14 @@ export function renderTemplate(tpl: string, ctx: TemplateCtx): ReceiptLine[] {
       rest = rest.slice(m[0].length);
     }
     let missing = false;
+    let dropped = false;
     const text = rest.replace(VAR, (tag, key: string) => {
+      if (ctx.drop?.includes(key)) dropped = true;
       if (!(key in vars)) return tag;
       if (!vars[key]) missing = true;
       return vars[key];
     });
+    if (dropped) return;
     if (flags.has('opt') && (missing || !text.trim())) return;
 
     const bold = flags.has('bold') || flags.has('title');

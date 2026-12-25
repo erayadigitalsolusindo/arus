@@ -46,6 +46,7 @@ export type SaleReturnQuote = {
   lines: { position: number; item_id: string; sku: string; name: string; unit: string; qty: string; value: string }[];
   subtotal: string;
   discount: string;
+  service_charge: string;
   tax_amount: string;
   surcharge: string;
   total: string;
@@ -66,6 +67,7 @@ export type SaleReturnLine = {
   qty: string;
   value: string;
   discount: string;
+  service_charge: string;
   tax_amount: string;
   unit_cost: string;
 };
@@ -82,6 +84,7 @@ export type SaleReturn = {
   note: string;
   subtotal: string;
   discount: string;
+  service_charge: string;
   tax_amount: string;
   surcharge: string;
   total: string;

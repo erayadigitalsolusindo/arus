@@ -98,6 +98,7 @@
         <dl class="space-y-1.5 text-[13px]">
           <div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.subtotal')}</dt><dd class="tabular-nums">{money(record.subtotal)}</dd></div>
           {#if Number(record.discount) > 0}<div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.discount')}</dt><dd class="tabular-nums">−{money(record.discount)}</dd></div>{/if}
+          {#if Number(record.service_charge) > 0}<div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.service')}</dt><dd class="tabular-nums">{money(record.service_charge)}</dd></div>{/if}
           {#if Number(record.tax_amount) > 0}<div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.tax')}</dt><dd class="tabular-nums">{money(record.tax_amount)}</dd></div>{/if}
           {#if Number(record.surcharge) > 0}<div class="flex justify-between gap-3"><dt class="text-[var(--text-secondary)]">{t('sales.returnFlow.form.summary.surcharge')}</dt><dd class="tabular-nums">{money(record.surcharge)}</dd></div>{/if}
           <div class="flex justify-between gap-3 border-t border-[var(--border-subtle)] pt-1.5 font-bold"><dt>{t('sales.returnFlow.form.summary.total')}</dt><dd class="tabular-nums">{money(record.total)}</dd></div>

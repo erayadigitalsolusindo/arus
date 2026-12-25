@@ -200,6 +200,7 @@
                           {#each [
                             ['subtotal', d.subtotal, true],
                             ['discount', d.discount, Number(d.discount) > 0],
+                            ['serviceCharge', d.service_charge, Number(d.service_charge) > 0],
                             ['taxStore', d.tax_store, Number(d.tax_store) > 0],
                             ['taxGov', d.tax_gov, Number(d.tax_gov) > 0],
                             ['otherCost', d.other_cost, Number(d.other_cost) > 0]

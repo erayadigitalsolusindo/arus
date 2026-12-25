@@ -78,6 +78,7 @@ export default {
   role: {
     sales_revenue: 'Penjualan',
     other_income: 'Pendapatan lain',
+    service_income: 'Pendapatan biaya layanan (kosong = ikut Pendapatan lain)',
     receivable: 'Piutang usaha',
     cogs: 'Harga pokok penjualan',
     inventory: 'Persediaan',

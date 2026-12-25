@@ -162,7 +162,8 @@
       .map((a) => ({ id: a.code, name: `${a.code} · ${a.name}` }));
   };
   const groupLabel = (key: string) => tryT(`ias.group.${key}`) ?? key;
-  const unmapped = (g: MapGroup) => g.items.filter((m) => !picks[companyId]?.[m.key]).length;
+  // service_income boleh kosong: server memasukkannya ke Pendapatan lain, jadi bukan penghalang kirim.
+  const unmapped = (g: MapGroup) => g.items.filter((m) => m.key !== 'service_income' && !picks[companyId]?.[m.key]).length;
 
   // Hanya mengisi yang kosong; pilihan pengguna tidak ditimpa dan belum tersimpan sampai tombol simpan ditekan.
   let round = $state(0); // Combobox membaca label sekali saat dipasang: pasang ulang setelah diisi
@@ -404,7 +405,7 @@
           <div class="px-4 pb-4 space-y-4">
             {#if canEdit}
               <div class="flex flex-wrap items-center gap-3">
-                <button type="button" class="btn btn-outline !text-[12.5px]" disabled={!left} onclick={() => recommend(g)}><i class="icon-sparkles text-[13px]"></i>{t('ias.recommend')}</button>
+                <button type="button" class="btn btn-outline !text-[12.5px]" disabled={g.items.every((m) => picks[companyId]?.[m.key])} onclick={() => recommend(g)}><i class="icon-sparkles text-[13px]"></i>{t('ias.recommend')}</button>
                 <p class="text-[11.5px] text-[var(--text-tertiary)]">{t('ias.recommendHint')}</p>
               </div>
             {/if}

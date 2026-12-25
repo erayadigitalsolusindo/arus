@@ -8,7 +8,8 @@ Komentar `/* LEGACY */` di bawah hanya padanan istilah untuk membaca kode lama â
 
 ```
 tenants(id uuid pk, code text unique /*= legacy KODEUNIKMEMBER*/, name, ...)
-outlets(id, tenant_id fk, code /*= legacy KODEOUTLET/LOKASI*/, unique(tenant_id, code), tax_store_pct, tax_gov_pct)
+outlets(id, tenant_id fk, code /*= legacy KODEOUTLET/LOKASI*/, unique(tenant_id, code), tax_store_pct, tax_gov_pct,
+        service_pct, service_taxable /*biaya layanan, hanya Mode Restoran*/)
 users(id, tenant_id, username, password_hash, pin_hash, role_id, active, unique(tenant_id, username))
 roles(id, tenant_id, name, permissions jsonb)      -- legacy 01_tms_penggunaaplikasiha.JSONMENU
 items(id, tenant_id, sku /*= BARANG_ID*/, barcode, name, unit_id, category_id, brand_id, principal_id, supplier_id,
@@ -17,7 +18,8 @@ items(id, tenant_id, sku /*= BARANG_ID*/, barcode, name, unit_id, category_id, b
 item_prices / wholesale_tiers                      -- legacy HARGAJUAL, 01_tms_bestbuybaranggrosir(_new)
 customers(id, tenant_id, code /*MEMBER_ID*/, points numeric, points_divisor numeric /*MINIMALPOIN*/, ...)
 sales(id, tenant_id, outlet_id, doc_no, cashier_id, customer_id, sales_person_id, payment_type, status,
-      subtotal, discount, tax_store, tax_gov, other_cost, total, change, due_date, created_at,
+      subtotal, discount, service_pct, service_taxable, service_charge /*salinan saat dibayar*/,
+      tax_store, tax_gov, other_cost, total, change, due_date, created_at,
       unique(tenant_id, doc_no))
 sale_lines(id, sale_id fk, item_id fk, qty, unit_price, unit_cost /*snapshot HPP*/, discount, note, extras jsonb)
 sale_payments(id, sale_id fk, method enum(cash, debit, credit_card, ewallet, transfer, receivable), amount, ref_no, bank)

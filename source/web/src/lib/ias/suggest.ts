@@ -5,6 +5,7 @@ import type { IasAccount, MapItem } from './api.ts';
 const ROLE: Record<string, string[]> = {
   sales_revenue: ['Penjualan Barang', 'Penjualan'],
   other_income: ['Pendapatan Lain-lain', 'Pendapatan Lain'],
+  service_income: ['Pendapatan Jasa', 'Pendapatan Lain-lain', 'Pendapatan Lain'],
   receivable: ['Piutang Usaha'],
   cogs: ['HPP Barang Dagang', 'Harga Pokok Penjualan'],
   inventory: ['Persediaan Barang', 'Persediaan Barang Dagang'],

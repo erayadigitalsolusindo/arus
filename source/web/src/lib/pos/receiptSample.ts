@@ -31,7 +31,7 @@ export function sampleReceipt(store: ReceiptStore, kind: 'normal' | 'long'): Rec
     id: 'sample', doc_no: 'INV-0001', status: 'completed', cashier: 'Budi', created_at: '', outlet_id: '',
     note: kind === 'long' ? t('outlets.design.sampleNote') : '',
     lines, payments: [{ method_name: 'Tunai', amount: f(paid), ref_no: '', fee: '0', fee_bearer: 'store' }],
-    surcharge: '0', receivable: '0', subtotal: f(subtotal), discount: '0', tax_store: '0', tax_gov: f(tax), tax_gov_pct: '11', tax_store_pct: '0',
+    surcharge: '0', receivable: '0', subtotal: f(subtotal), discount: '0', service_charge: '0', service_pct: '0', tax_store: '0', tax_gov: f(tax), tax_gov_pct: '11', tax_store_pct: '0',
     other_cost: '0', other_costs: [], total: f(total), paid: f(paid), change: f(paid - total), points_earned: 0, points_redeemed: 0, redeem_amount: '0', vouchers: []
   } as unknown as Sale;
   return { store, sale, local_time: '02/12/2026 10:15', reprints: 0 };

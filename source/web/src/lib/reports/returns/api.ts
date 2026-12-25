@@ -13,6 +13,7 @@ export type ReturnLine = {
   unit_price: string;
   value: string;
   discount: string;
+  service_charge: string;
   tax_amount: string;
   net: string;
 };
@@ -33,6 +34,7 @@ export type ReturnRow = {
   void_reason: string;
   subtotal: string;
   discount: string;
+  service_charge: string;
   tax_amount: string;
   surcharge: string;
   total: string;
@@ -49,6 +51,7 @@ export type ReturnSummary = {
   void_count: number;
   subtotal: string;
   discount: string;
+  service_charge: string;
   tax_amount: string;
   surcharge: string;
   total: string;

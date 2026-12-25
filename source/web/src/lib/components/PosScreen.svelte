@@ -56,6 +56,7 @@
     const w = name.trim().split(/\s+/).filter(Boolean);
     return (w.length > 1 ? w[0]![0]! + w[1]![0]! : Array.from(w[0] ?? '').slice(0, 2).join('')).toUpperCase();
   }
+  import { loadReceiptSettings, printErrorMessage, printLines, receiptLines } from '#lib/pos/receipt.ts';
   import { setPosLayout, posPath, type PosLayout } from '#lib/pos/layout.ts';
 
   // modern = tiga kolom (/kasir); classic = layar bergaya aplikasi desktop (/kasirb). Logika & dialognya sama.
@@ -563,7 +564,8 @@
     ...(vouchers.length ? { voucher_codes: vouchers } : {}),
     ...(member ? { member_id: member.id, ...(redeemPoints > 0 ? { redeem_points: redeemPoints } : {}) } : {}),
     ...(withNote && saleNote() ? { note: saleNote() } : {}),
-    ...(forPay && activeFnbService() && !order && !editSale ? { service_type: orderService, ...(newTable && orderService === 'dine_in' ? { table_id: newTable.id } : {}) } : {})
+    // Jenis pesanan ikut di quote karena menentukan biaya layanan.
+    ...(activeFnbService() && !order && !editSale ? { service_type: orderService, ...(forPay && newTable && orderService === 'dine_in' ? { table_id: newTable.id } : {}) } : {})
   });
 
   // Persetujuan ubah harga: penyetuju + PIN hanya di memori halaman ini; dibuang saat nota selesai/keranjang dikosongkan.
@@ -723,6 +725,24 @@
   function askMerge() {
     if (unsent.length) return flash(t('pos.orders.mergeUnsaved'));
     ordersMode = 'merge';
+  }
+  /** Tagihan sementara: isinya dari server, hanya item yang sudah tersimpan di pesanan. */
+  async function printBill() {
+    if (!order || orderBusy) return;
+    if (unsent.length) return flash(t('pos.orders.billUnsaved'));
+    const title = orderTitle(order);
+    orderBusy = true;
+    try {
+      const rc = await orders.bill(order.id, buildSale());
+      const settings = loadReceiptSettings();
+      await printLines(receiptLines(rc, settings.paper), settings);
+      flash(t('pos.orders.billPrinted', { order: title }));
+    } catch (e) {
+      if (e instanceof ApiError) orderFailed(e);
+      else flash(printErrorMessage(e));
+    } finally {
+      orderBusy = false;
+    }
   }
   async function mergeOrder(into: Order) {
     if (!order || orderBusy) return;
@@ -960,6 +980,7 @@
   }
   const fresh = $derived(quote !== null && quoteFor === cartKey && !quoteError);
   const grand = $derived(quote ? toCents(quote.total) : 0n);
+  const serviceCharge = $derived(quote ? toCents(quote.service_charge) : 0n);
   const taxStore = $derived(quote ? toCents(quote.tax_store) : 0n);
   const taxGov = $derived(quote ? toCents(quote.tax_gov) : 0n);
   const issueTextOf = (r: Quote, i: number) => {
@@ -1483,6 +1504,7 @@
       <span class="min-w-32 grow truncate text-[13px] font-bold">{orderTitle(order)}</span>
       <div class="ms-auto flex shrink-0 gap-1.5">
         {#if order.service === 'dine_in'}<button type="button" class={btn} disabled={orderBusy} onclick={() => (ordersMode = 'move')}>{t('pos.orders.move')}</button>{/if}
+        <button type="button" class={btn} disabled={orderBusy} onclick={printBill}><i class="icon-printer"></i> {t('pos.orders.bill')}</button>
         <button type="button" class={btn} disabled={orderBusy} onclick={askMerge}>{t('pos.orders.merge')}</button>
         <button type="button" class={btn} disabled={orderBusy} onclick={leaveOrder}>{t('pos.orders.leave')}</button>
       </div>
@@ -1931,6 +1953,12 @@
             <output class="grow h-8 px-2 flex items-center justify-end tabular-nums rounded border border-[var(--border-default)] bg-[var(--surface-sunken)] text-[var(--color-success-600)] font-semibold" title={quote.vouchers.map((v) => v.code).join(', ')}>−{money(toCents(quote.voucher_amount))}</output>
           </div>
         {/if}
+        {#if serviceCharge > 0n && quote}
+          <div class="flex items-center gap-2">
+            <span class="w-28 shrink-0 leading-tight">{t('pos.serviceCharge')}<span class="block text-[10.5px] text-[var(--text-tertiary)]">{pct(quote.service_pct)}%</span></span>
+            <output class="grow h-8 px-2 flex items-center justify-end tabular-nums rounded border border-[var(--border-default)] bg-[var(--surface-sunken)]">{money(serviceCharge)}</output>
+          </div>
+        {/if}
         <label class="flex items-center gap-2">
           <span class="w-28 shrink-0 leading-tight">{t('pos.storeTax')}{#if outletTax}<span class="block text-[10.5px] text-[var(--text-tertiary)]">{pct(outletTax.tax_store_pct)}%</span>{/if}</span>
           <output class="grow h-8 px-2 flex items-center justify-end tabular-nums rounded border border-[var(--border-default)] bg-[var(--surface-sunken)]" title={t('pos.taxPreview')}>{money(taxStore)}</output>
@@ -2246,6 +2274,12 @@
           <p class="mt-1.5 text-[13px] font-semibold text-[var(--color-success-600)]" title={quote.vouchers.map((v) => v.code).join(', ')}>{t('vouchers.pos.row')} : −{money(toCents(quote.voucher_amount))}</p>
         {/if}
       </div>
+      {#if serviceCharge > 0n && quote}
+        <div class="min-w-[11rem] grow basis-[11rem]">
+          <div class="cl-label mb-1">{t('pos.serviceCharge')} · {pct(quote.service_pct)}%</div>
+          <output class="cl-field cl-readonly w-full text-end font-semibold tabular-nums">{money(serviceCharge)}</output>
+        </div>
+      {/if}
       <div class="min-w-[11rem] grow basis-[11rem]">
         <div class="cl-label mb-1">{t('pos.storeTax')}{#if outletTax} · {pct(outletTax.tax_store_pct)}%{/if}</div>
         <output class="cl-field cl-readonly w-full text-end font-semibold tabular-nums" title={t('pos.taxPreview')}>{money(taxStore)}</output>
@@ -2274,6 +2308,7 @@
         {/if}
         <button type="button" class="cl-btn" style="width:2.25rem;padding-inline:0" aria-label={t('pos.costs.button')} title={t('pos.costs.button')} onclick={openCosts}><i class="icon-list-plus"></i></button>
       </span>
+      {#if serviceCharge > 0n}<span class="flex items-center gap-1.5"><span class="cl-label">{t('pos.serviceCharge')}</span><output class="cl-field cl-readonly w-36 text-end font-semibold tabular-nums">{money(serviceCharge)}</output></span>{/if}
       <span class="flex items-center gap-1.5"><span class="cl-label">{t('pos.storeTax')}</span><output class="cl-field cl-readonly w-36 text-end font-semibold tabular-nums">{money(taxStore)}</output></span>
       <span class="flex items-center gap-1.5"><span class="cl-label">{t('pos.govTax')}</span><output class="cl-field cl-readonly w-36 text-end font-semibold tabular-nums">{money(taxGov)}</output></span>
       <span class="flex items-center gap-1.5">
@@ -2520,6 +2555,7 @@
               <tr><td colspan="5" class="px-2 pt-2 text-end text-[var(--text-secondary)]">{t('pos.subtotal')}</td><td class="px-2 pt-2 text-end">{money(toCents(quote.subtotal))}</td></tr>
               <tr><td colspan="5" class="px-2 text-end text-[var(--text-secondary)]">{t('pos.discount')}</td><td class="px-2 text-end">{money(toCents(quote.discount))}</td></tr>
               <tr><td colspan="5" class="px-2 text-end text-[var(--text-secondary)]">{t('pos.otherCosts')}</td><td class="px-2 text-end">{money(toCents(quote.other_cost))}</td></tr>
+              {#if serviceCharge > 0n}<tr><td colspan="5" class="px-2 text-end text-[var(--text-secondary)]">{t('pos.serviceCharge')} {pct(quote.service_pct)}%</td><td class="px-2 text-end">{money(serviceCharge)}</td></tr>{/if}
               <tr><td colspan="5" class="px-2 text-end text-[var(--text-secondary)]">{t('pos.storeTax')} + {t('pos.govTax')}</td><td class="px-2 text-end">{money(taxStore + taxGov)}</td></tr>
               <tr class="font-extrabold text-[14px]"><td colspan="5" class="px-2 py-2 text-end">{t('pos.payTotalLabel')}</td><td class="px-2 py-2 text-end text-[var(--color-danger-600)]">{money(grand)}</td></tr>
             </tfoot>

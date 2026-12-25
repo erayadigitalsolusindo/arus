@@ -1,7 +1,7 @@
 // Klien API pesanan terbuka Mode Restoran (FR-RES-02/06). Isi dan total pesanan selalu dari server.
 import { api } from '#lib/api/client.ts';
 import { outlets, type FnbTable } from '#lib/outlets/api.ts';
-import type { Quote, Sale, SaleInput, SaleLineInput } from '#lib/sales/api.ts';
+import type { Quote, Receipt, Sale, SaleInput, SaleLineInput } from '#lib/sales/api.ts';
 
 export type ServiceType = 'dine_in' | 'takeaway';
 type Approval = { user_id: string; pin: string };
@@ -35,6 +35,8 @@ export const orders = {
   add: (id: string, lines: SaleLineInput[], key: string) => post<Order>(`/orders/${id}/items`, { lines }, key),
   /** `lines` = item yang belum dikirim; tidak menyimpan apa pun. */
   quote: (id: string, input: Omit<SaleInput, 'payments'>) => post<Order>(`/orders/${id}/quote`, input),
+  /** Isi tagihan sementara (belum dibayar); tidak menyimpan apa pun dan `lines` harus kosong. */
+  bill: (id: string, input: Omit<SaleInput, 'payments'>) => post<Receipt>(`/orders/${id}/bill`, input),
   /** Item diambil server dari pesanan, jadi `lines` harus kosong. */
   pay: (id: string, input: SaleInput, key: string) => post<Sale>(`/orders/${id}/pay`, input, key),
   move: (id: string, tableId: string) => post<Order>(`/orders/${id}/move`, { table_id: tableId }),

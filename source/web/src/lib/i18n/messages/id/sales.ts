@@ -123,6 +123,8 @@ const sales = {
       points: 'Tukar poin',
       pointsDetail: '{points} poin ditukar',
       afterDiscount: 'Dasar pajak',
+      serviceBase: 'Dasar biaya layanan',
+      service: 'Biaya layanan ({pct}%)',
       taxStore: 'Pajak toko ({pct}%)',
       taxGov: 'Pajak negara ({pct}%)',
       otherCost: 'Biaya lain',
@@ -213,6 +215,7 @@ const sales = {
       summary: {
         subtotal: 'Nilai barang setelah potongan baris',
         discount: 'Alokasi potongan nota',
+        service: 'Biaya layanan',
         tax: 'Pajak nota',
         surcharge: 'Biaya metode ditagihkan',
         total: 'Nilai retur',

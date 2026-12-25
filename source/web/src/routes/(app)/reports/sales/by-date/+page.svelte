@@ -44,13 +44,14 @@
     return Number(rp) * 100 + Number((cn + '00').slice(0, 2));
   };
   const grand = $derived.by(() => {
-    const g = { sale_count: 0, void_count: 0, return_count: 0, subtotal: 0, discount: 0, tax_store: 0, tax_gov: 0, total: 0, paid: 0, receivable: 0, void_total: 0, return_total: 0, net_total: 0 };
+    const g = { sale_count: 0, void_count: 0, return_count: 0, subtotal: 0, discount: 0, service_charge: 0, tax_store: 0, tax_gov: 0, total: 0, paid: 0, receivable: 0, void_total: 0, return_total: 0, net_total: 0 };
     for (const d of result?.data ?? []) {
       g.sale_count += d.sale_count;
       g.void_count += d.void_count;
       g.return_count += d.return_count;
       g.subtotal += toCents(d.subtotal);
       g.discount += toCents(d.discount);
+      g.service_charge += toCents(d.service_charge);
       g.tax_store += toCents(d.tax_store);
       g.tax_gov += toCents(d.tax_gov);
       g.total += toCents(d.total);
@@ -295,6 +296,7 @@
             <th class="px-3 py-3 text-end font-semibold sticky top-0 bg-[var(--surface-sunken)]" scope="col">{t('reports.voidCount')}</th>
             <th class="px-3 py-3 text-end font-semibold sticky top-0 bg-[var(--surface-sunken)]" scope="col">{t('reports.subtotal')}</th>
             <th class="px-3 py-3 text-end font-semibold sticky top-0 bg-[var(--surface-sunken)]" scope="col">{t('reports.discount')}</th>
+            <th class="px-3 py-3 text-end font-semibold sticky top-0 bg-[var(--surface-sunken)]" scope="col">{t('reports.serviceCharge')}</th>
             <th class="px-3 py-3 text-end font-semibold sticky top-0 bg-[var(--surface-sunken)]" scope="col">{t('reports.taxStore')}</th>
             <th class="px-3 py-3 text-end font-semibold sticky top-0 bg-[var(--surface-sunken)]" scope="col">{t('reports.taxGov')}</th>
             <th class="px-3 py-3 text-end font-semibold sticky top-0 bg-[var(--surface-sunken)]" scope="col">{t('reports.total')}</th>
@@ -315,6 +317,7 @@
               <td class="px-3 py-2.5 text-end tabular-nums">{d.void_count}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{money(d.subtotal)}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{money(d.discount)}</td>
+              <td class="px-3 py-2.5 text-end tabular-nums">{money(d.service_charge)}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{money(d.tax_store)}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{money(d.tax_gov)}</td>
               <td class="px-3 py-2.5 text-end tabular-nums font-semibold">{money(d.total)}</td>
@@ -341,7 +344,7 @@
             </tr>
           {:else}
             <tr>
-              <td colspan="16" class="px-4 py-14 text-center text-[13px] text-[var(--text-tertiary)]">{loading ? '…' : t('reports.noData')}</td>
+              <td colspan="17" class="px-4 py-14 text-center text-[13px] text-[var(--text-tertiary)]">{loading ? '…' : t('reports.noData')}</td>
             </tr>
           {/each}
         </tbody>
@@ -353,6 +356,7 @@
               <td class="px-3 py-2.5 text-end tabular-nums">{grand.void_count}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{grandMoney(grand.subtotal)}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{grandMoney(grand.discount)}</td>
+              <td class="px-3 py-2.5 text-end tabular-nums">{grandMoney(grand.service_charge)}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{grandMoney(grand.tax_store)}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{grandMoney(grand.tax_gov)}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{grandMoney(grand.total)}</td>

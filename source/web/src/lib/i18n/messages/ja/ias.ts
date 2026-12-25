@@ -79,6 +79,7 @@ const ias: Messages['ias'] = {
   role: {
     sales_revenue: '売上高',
     other_income: 'その他の収益',
+    service_income: 'サービス料収入（空欄 = その他の収益に含める）',
     receivable: '売掛金',
     cogs: '売上原価',
     inventory: '棚卸資産',

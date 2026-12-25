@@ -202,7 +202,7 @@
   const thS = 'px-3 py-3 text-start font-semibold';
   const thE = 'px-3 py-3 text-end font-semibold';
   const voidBadge = 'ms-1 rounded px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide badge-danger';
-  const colCount = $derived(view === 'invoice' ? (sale ? 14 : 11) : sale ? 8 : 6);
+  const colCount = $derived(view === 'invoice' ? (sale ? 15 : 11) : sale ? 9 : 6);
 </script>
 
 <main class="p-4 lg:p-6 space-y-4 max-w-[1900px] mx-auto w-full">
@@ -312,6 +312,7 @@
               {#if sale}<th class={thS} scope="col">{t(`${C}.cashier`)}</th>{/if}
               <th class={thE} scope="col">{t(`${C}.subtotal`)}</th>
               {#if sale}<th class={thE} scope="col">{t(`${C}.discount`)}</th>{/if}
+              {#if sale}<th class={thE} scope="col">{t(`${C}.service`)}</th>{/if}
               <th class={thE} scope="col">{t(`${C}.tax`)}</th>
               {#if sale}<th class={thE} scope="col">{t(`${C}.surcharge`)}</th>{/if}
               <th class={thE} scope="col">{t(`${C}.total`)}</th>
@@ -326,6 +327,7 @@
               {#if sale}
                 <th class={thE} scope="col">{t(`${C}.value`)}</th>
                 <th class={thE} scope="col">{t(`${C}.discount`)}</th>
+                <th class={thE} scope="col">{t(`${C}.service`)}</th>
                 <th class={thE} scope="col">{t(`${C}.tax`)}</th>
               {:else}
                 <th class={thE} scope="col">{t(`${C}.price`)}</th>
@@ -348,6 +350,7 @@
                 {#if sale}<td class="px-3 py-2">{r.user_name}</td>{/if}
                 <td class="px-3 py-2 text-end tabular-nums">{money(r.subtotal)}</td>
                 {#if sale}<td class="px-3 py-2 text-end tabular-nums">{money(r.discount)}</td>{/if}
+                {#if sale}<td class="px-3 py-2 text-end tabular-nums">{money(r.service_charge)}</td>{/if}
                 <td class="px-3 py-2 text-end tabular-nums">{money(r.tax_amount)}</td>
                 {#if sale}<td class="px-3 py-2 text-end tabular-nums">{money(r.surcharge)}</td>{/if}
                 <td class="px-3 py-2 text-end tabular-nums font-semibold">{money(r.total)}</td>
@@ -397,6 +400,7 @@
                   {#if sale}
                     <td class="px-3 py-2 text-end tabular-nums">{money(l.value)}</td>
                     <td class="px-3 py-2 text-end tabular-nums">{money(l.discount)}</td>
+                    <td class="px-3 py-2 text-end tabular-nums">{money(l.service_charge)}</td>
                     <td class="px-3 py-2 text-end tabular-nums">{money(l.tax_amount)}</td>
                   {:else}
                     <td class="px-3 py-2 text-end tabular-nums">{money(l.unit_price)}</td>
@@ -415,6 +419,7 @@
               <td class="px-3 py-2.5" colspan={sale ? 5 : 4}>{t(`${C}.grandTotal`)}</td>
               <td class="px-3 py-2.5 text-end tabular-nums">{money(summary.subtotal)}</td>
               {#if sale}<td class="px-3 py-2.5 text-end tabular-nums">{money(summary.discount)}</td>{/if}
+              {#if sale}<td class="px-3 py-2.5 text-end tabular-nums">{money(summary.service_charge)}</td>{/if}
               <td class="px-3 py-2.5 text-end tabular-nums">{money(summary.tax_amount)}</td>
               {#if sale}<td class="px-3 py-2.5 text-end tabular-nums">{money(summary.surcharge)}</td>{/if}
               <td class="px-3 py-2.5 text-end tabular-nums">{money(summary.total)}</td>

@@ -40,7 +40,7 @@ const outlets: Messages['outlets'] = {
 
 店舗: {store.name} {store.outlet} {store.code} {store.address} {store.phone} {store.header} {store.footer}
 伝票: {doc_no} {queue_no} {date} {cashier} {member} {salesperson} {note} {status} {copy}
-金額: {subtotal} {discount} {tax_store} {tax_gov} {other_cost} {surcharge} {total} {paid} {change} {receivable} {saved} {points_earned}
+金額: {subtotal} {discount} {service_charge} {tax_store} {tax_gov} {other_cost} {surcharge} {total} {paid} {change} {receivable} {saved} {points_earned}
 商品別: {item.name} {item.sku} {item.qty} {item.unit} {item.price} {item.total} {item.discount} {item.options}
 支払別: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.total}（QRISユニークコードと支払合計）`,
     open: 'レシートデザイン',
@@ -114,7 +114,10 @@ const outlets: Messages['outlets'] = {
     off: 'オフ',
     service: '会計方式',
     payLater: '後払い（食後に会計）',
-    payFirst: '先払い'
+    payFirst: '先払い',
+    servicePct: 'サービス料 (%)',
+    serviceTaxable: 'サービス料に課税する',
+    serviceHint: '値引後の金額に対して計算し、店内飲食のみに適用します。不要な場合は 0 にしてください。支払い済みのレシートは変わりません。'
   },
   tables: {
     docTitle: 'テーブル | ACIRABA',
