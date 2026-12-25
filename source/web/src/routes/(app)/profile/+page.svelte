@@ -347,7 +347,7 @@
             <input bind:this={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" tabindex="-1" aria-hidden="true" onchange={(e) => pick('avatar', e)} />
           </div>
 
-          <div class="min-w-0 flex-1 sm:pb-1">
+          <div class="min-w-0 flex-1 sm:pt-2 sm:pb-1">
             <div class="flex flex-wrap items-center gap-2">
               <h1 class="font-display font-bold text-[22px] leading-tight truncate max-w-full">{profile.name}</h1>
               <span class="inline-flex items-center h-6 px-2.5 rounded-full text-[11.5px] font-semibold bg-[color-mix(in_oklab,var(--color-primary-600)_14%,transparent)] text-[var(--color-primary-600)]">{profile.role}</span>

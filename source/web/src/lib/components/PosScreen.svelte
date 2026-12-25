@@ -1696,7 +1696,7 @@
         {:else}
           <button type="button" class="header-icon-btn relative" aria-label={t('pos.pendingReceipt')} title={t('pos.pendingReceipt')} onclick={() => (pendingOpen = true)}>
             <i class="icon-list text-[16px]"></i>
-            {#if pending.length}<span class="absolute -top-1 -end-1 min-w-4 h-4 px-1 grid place-items-center rounded-full bg-[var(--color-warning-500)] text-black text-[10px] font-bold tabular-nums">{pending.length}</span>{/if}
+            {#if pending.length}<span class="absolute -top-1 -end-1 min-w-4 h-4 px-1 grid place-items-center rounded-full bg-[var(--color-warning-500)] text-[10px] font-bold tabular-nums">{pending.length}</span>{/if}
           </button>
         {/if}
         <div class="min-w-0 ps-1 leading-tight">
@@ -1892,7 +1892,7 @@
       </div>
 
       <div class="shrink-0 grid {activeFnbService() && !editSale ? 'grid-cols-[80px_92px_1fr]' : 'grid-cols-[96px_1fr]'} gap-2 p-3 max-lg:sticky max-lg:bottom-0 max-lg:bg-[var(--surface-card)] max-lg:border-t max-lg:border-[var(--border-subtle)]">
-        <button type="button" class="h-12 rounded text-[12px] font-bold bg-[var(--color-warning-500)] text-black disabled:opacity-60" disabled={!cart.length || !!editSale || !!order} onclick={askHold}>
+        <button type="button" class="h-12 rounded text-[12px] font-bold bg-[var(--color-warning-500)] disabled:opacity-60" disabled={!cart.length || !!editSale || !!order} onclick={askHold}>
           <i class="icon-pause block mx-auto mb-0.5 text-[13px]"></i>{t('pos.pending')}
         </button>
         {#if activeFnbService() && !editSale}
@@ -2236,7 +2236,7 @@
         {/if}
         <button type="button" class="cl-btn cl-btn-lg cl-btn-warning" disabled={!cart.length || !!editSale || !!order} onclick={askHold}><i class="icon-pause"></i> F7 - {t('pos.pending')}</button>
         <button type="button" class="cl-btn cl-btn-lg" onclick={() => (pendingOpen = true)}>
-          <i class="icon-list"></i> F8 - {t('pos.pendingReceipt')}{#if pending.length}<span class="ms-1 min-w-4 rounded-full bg-[var(--color-warning-500)] px-1 text-[10.5px] tabular-nums text-black">{pending.length}</span>{/if}
+          <i class="icon-list"></i> F8 - {t('pos.pendingReceipt')}{#if pending.length}<span class="ms-1 min-w-4 rounded-full bg-[var(--color-warning-500)] px-1 text-[10.5px] tabular-nums">{pending.length}</span>{/if}
         </button>
         <button type="button" class="cl-btn cl-btn-lg" onclick={() => (todayOpen = true)}><i class="icon-receipt"></i> F9 - {t('pos.shortcuts.today')}</button>
         <button type="button" class="cl-btn cl-btn-lg" onclick={() => load(true)}><i class="icon-refresh-cw {loading ? 'animate-spin' : ''}"></i> F5 - {t('pos.classic.refresh')}</button>

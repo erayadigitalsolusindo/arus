@@ -413,11 +413,11 @@
 
       {#if canWrite}
         <div class="absolute end-3 top-3 flex gap-2">
-          <button type="button" class="btn !text-[12px] !bg-white/90 !text-slate-800 backdrop-blur" disabled={coverBusy} onclick={() => fileInput?.click()}>
+          <button type="button" class="btn !text-[12px] !bg-white/90 backdrop-blur" disabled={coverBusy} onclick={() => fileInput?.click()}>
             <i class="icon-camera text-[14px]"></i><span class="hidden sm:inline">{hasCover ? t('members.cover.change') : t('members.cover.add')}</span>
           </button>
           {#if hasCover}
-            <button type="button" class="btn !text-[12px] !bg-white/90 !text-slate-800 backdrop-blur" disabled={coverBusy} onclick={removeCover} aria-label={t('members.cover.remove')} title={t('members.cover.remove')}>
+            <button type="button" class="btn !text-[12px] !bg-white/90 backdrop-blur" disabled={coverBusy} onclick={removeCover} aria-label={t('members.cover.remove')} title={t('members.cover.remove')}>
               <i class="icon-trash-2 text-[14px]"></i>
             </button>
           {/if}

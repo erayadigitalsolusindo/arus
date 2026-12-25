@@ -206,11 +206,11 @@
   const bucketOf = (b: Buckets) => [
     { id: 'bCurrent', v: b.current, tone: '' },
     { id: 'b1', v: b.d1_30, tone: 'text-amber-600' },
-    { id: 'b2', v: b.d31_60, tone: 'text-orange-600' },
+    { id: 'b2', v: b.d31_60, tone: 'text-[var(--color-orange)]' },
     { id: 'b3', v: b.d61_90, tone: 'text-red-600' },
-    { id: 'b4', v: b.over_90, tone: 'text-red-700 font-bold' }
+    { id: 'b4', v: b.over_90, tone: 'text-red-600 font-bold' }
   ];
-  const lateTone = (bucket: number) => ['', 'text-amber-600', 'text-orange-600', 'text-red-600', 'text-red-700 font-bold'][bucket] ?? '';
+  const lateTone = (bucket: number) => ['', 'text-amber-600', 'text-[var(--color-orange)]', 'text-red-600', 'text-red-600 font-bold'][bucket] ?? '';
   const typeLabel = (ty: LedgerRow['type']) => t(`${C}.${ty === 'invoice' ? 'typeInvoice' : ty === 'payment' ? 'typePayment' : 'typeReturn'}`);
 
   // Penyempit tipe untuk templat.
@@ -452,9 +452,9 @@
                   <td class="{tdE} font-semibold">{money(r.balance)}</td>
                   <td class={tdE}>{money(r.buckets.current)}</td>
                   <td class="{tdE} text-amber-600">{money(r.buckets.d1_30)}</td>
-                  <td class="{tdE} text-orange-600">{money(r.buckets.d31_60)}</td>
+                  <td class="{tdE} text-[var(--color-orange)]">{money(r.buckets.d31_60)}</td>
                   <td class="{tdE} text-red-600">{money(r.buckets.d61_90)}</td>
-                  <td class="{tdE} text-red-700">{money(r.buckets.over_90)}</td>
+                  <td class="{tdE} text-red-600">{money(r.buckets.over_90)}</td>
                   <td class={tdE}>{money(r.amount)}</td>
                   <td class={tdE}>{money(r.paid)}</td>
                   <td class="{tdS} whitespace-nowrap tabular-nums">{r.oldest_due ? formatDate(r.oldest_due) : '–'}</td>

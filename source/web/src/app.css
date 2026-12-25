@@ -1,16 +1,20 @@
 /* Build Tailwind v4 milik template Dreams Core (token, komponen, utilitas) — acuan visual. */
 @import './lib/styles/dreams/dreams-core.css';
 
-/* Utilitas tambahan untuk class baru yang belum ada di build template.
-   Hanya breakpoint yang didefinisikan (bukan seluruh tema bawaan) agar token warna template tidak tertimpa. */
+/* Utilitas untuk class yang belum ada di build template. Tema bawaan hanya jadi rujukan (tidak ditulis ke :root):
+   nilai template menang lewat var(), nilai bawaan dipakai bila template tidak punya. */
+@import 'tailwindcss/theme.css' theme(reference);
 @import 'tailwindcss/utilities.css' layer(utilities);
 
-@theme {
-  --breakpoint-sm: 40rem;
-  --breakpoint-md: 48rem;
-  --breakpoint-lg: 64rem;
-  --breakpoint-xl: 80rem;
-  --breakpoint-2xl: 96rem;
+@theme reference {
+  /* Bayangan ditulis Tailwind sebagai nilai, bukan var(): kosongkan agar shadow-sm..xl milik template tidak tertimpa. */
+  --shadow-*: initial;
+  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  /* Tanpa ini setiap class transition-* berubah dari seketika menjadi 150ms. */
+  --default-transition-*: initial;
+  /* Mode gelap template mengubah --color-white jadi warna permukaan gelap; teks dan garis fokus putih harus tetap putih. */
+  --text-color-white: #fff;
+  --outline-color-white: #fff;
 }
 
 /* Warna merek ACIRABA/ARUS: biru dari logo (#0445ab ikon, #094996 teks).
