@@ -11,7 +11,7 @@ const sales: Messages['sales'] = {
   emptySearch: 'フィルターに一致する伝票がありません。',
   loadMore: 'さらに読み込む',
   status: { label: 'ステータス', all: 'すべてのステータス', completed: '完了', void: '取消済' },
-  method: { label: '支払い方法', all: 'すべての方法', cash: '現金', debit: 'デビット / QRIS', credit_card: 'クレジットカード', ewallet: '電子マネー', transfer: '振込', deposit: '会員デポジット', supplier_credit: '仕入先クレジット' },
+  method: { label: '支払い方法', all: 'すべての方法', cash: '現金', debit: 'デビット / QRIS', credit_card: 'クレジットカード', ewallet: '電子マネー', transfer: '振込', deposit: '会員デポジット', supplier_credit: '仕入先クレジット', reservation: '予約前受金' },
   col: {
     time: '時刻',
     docNo: '伝票番号',

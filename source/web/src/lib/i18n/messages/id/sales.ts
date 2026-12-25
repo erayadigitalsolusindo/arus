@@ -9,7 +9,7 @@ const sales = {
   emptySearch: 'Tidak ada nota yang cocok dengan filter.',
   loadMore: 'Muat lebih banyak',
   status: { label: 'Status', all: 'Semua status', completed: 'Selesai', void: 'Dibatalkan' },
-  method: { label: 'Metode bayar', all: 'Semua metode', cash: 'Tunai', debit: 'Debit / QRIS', credit_card: 'Kartu kredit', ewallet: 'E-money', transfer: 'Transfer', deposit: 'Deposit member', supplier_credit: 'Kredit pemasok' },
+  method: { label: 'Metode bayar', all: 'Semua metode', cash: 'Tunai', debit: 'Debit / QRIS', credit_card: 'Kartu kredit', ewallet: 'E-money', transfer: 'Transfer', deposit: 'Deposit member', supplier_credit: 'Kredit pemasok', reservation: 'DP reservasi' },
   col: {
     time: 'Waktu',
     docNo: 'No. Nota',

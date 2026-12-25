@@ -118,6 +118,9 @@ Per payment: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.payer} {pay.tot
     servicePct: 'Service charge (%)',
     serviceTaxable: 'Service charge is taxed',
     serviceTakeaway: 'Also charge takeaway orders',
+    dpPolicy: 'Reservation deposit when a guest cancels or does not show up',
+    dpRefund: 'Refunded to the guest',
+    dpForfeit: 'Forfeited (becomes other income)',
     serviceHint: 'Calculated on the amount after discounts for dine-in orders. Enter 0 for none. Receipts already paid do not change.'
   },
   tables: {

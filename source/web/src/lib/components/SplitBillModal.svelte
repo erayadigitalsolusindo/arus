@@ -149,6 +149,7 @@
   <PayModal
     order={order.id}
     total={toCents(b.total.total)}
+    deposit={toCents(split?.deposit ?? '')}
     split={{ rev: b.rev, payers: b.shares.flatMap((s) => (s.name ? [{ name: s.name, total: toCents(s.total) }] : [])) }}
     build={() => ({ lines: [], apply_tax: false, ...(note ? { note } : {}), ...(salesperson ? { salesperson_id: salesperson } : {}) })}
     lineName={() => ''}
@@ -166,6 +167,7 @@
           </div>
         {/each}
       </div>
+      {#if split.deposit}<p class="mb-3 text-[13px] font-semibold text-[var(--color-success-600)]">{t('pos.reserve.splitHint', { amount: money(split.deposit) })}</p>{/if}
       {#if error}<p role="alert" class="mb-3 text-[13px] font-semibold text-[var(--color-danger-600)]">{error}</p>{/if}
       {#if extras}<p class="mb-3 text-[12.5px] text-[var(--color-warning-600)]">{t('pos.split.extras')}</p>{/if}
 

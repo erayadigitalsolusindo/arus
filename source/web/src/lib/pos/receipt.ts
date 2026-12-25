@@ -7,7 +7,7 @@
 import { formatDateTime, formatNumber, t } from '#lib/i18n/index.ts';
 import { errorMessage } from '#lib/i18n/errors.ts';
 import { sales, type Receipt } from '#lib/sales/api.ts';
-import { toCents } from '#lib/pos/money.ts';
+import { afterDeposit, toCents } from '#lib/pos/money.ts';
 import { escposReceipt, toBase64 } from '#lib/pos/escpos.ts';
 import { renderTemplate } from '#lib/pos/receiptTemplate.ts';
 import { logoDataUrl, logoForPaper, normalizeStyle, parseLogo, ruleChar, type Logo, type ReceiptBlock } from '#lib/pos/receiptStyle.ts';
@@ -124,6 +124,15 @@ function receiptVars(rc: Receipt, copy: number) {
   return { vars, rows: { items, payments } };
 }
 
+/** DP reservasi: sisa di tagihan sementara, atau kelebihan yang dikembalikan tunai di struk. */
+function depositLines(rc: Receipt, w: number): ReceiptLine[] {
+  const { sale } = rc;
+  if (rc.bill && rc.deposit) {
+    return [{ text: lr(t('pos.reserve.slipDp'), `-${money(rc.deposit)}`, w) }, { text: lr(t('pos.reserve.due'), amt(afterDeposit(toCents(sale.total), toCents(rc.deposit))), w), bold: true }];
+  }
+  return !rc.part && sale.deposit_refund ? [{ text: lr(t('pos.reserve.moves.REFUND'), money(sale.deposit_refund), w), bold: true }] : [];
+}
+
 const BILL_DROP = ['doc_no', 'paid', 'change', 'receivable'];
 
 /** Susun struk menjadi baris teks sesuai desain outlet (store.style/logo). `copy` > 0 = cetak ulang ke-n (ditandai di struk). */
@@ -234,6 +243,7 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
         } else if (!rc.bill) {
           push(lr(t('pos.receipt.change'), money(sale.change), w), { bold: true });
         }
+        depositLines(rc, w).forEach((l) => out.push(l));
         const lineDisc = sale.lines.reduce((s, l) => s + toCents(l.discount), 0n);
         const voucherCents = sale.vouchers.reduce((s, v) => s + toCents(v.amount), 0n);
         const redeem = toCents(sale.redeem_amount);
@@ -270,7 +280,8 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
     const tpl = vars.service_charge && !/\{(service_charge|@totals)\}/.test(store.template)
       ? store.template.replace(/^.*\{total\}/m, (l) => `{lr}${t('pos.receipt.service', { pct: qty(sale.service_pct) })}|{service_charge}\n${l}`)
       : store.template;
-    return mark(renderTemplate(tpl, { w, rule, style: st, vars, drop: rc.bill ? BILL_DROP : undefined, rows, logo: blocks.logo, blocks, wrap, center, lr }));
+    const extra = /\{@payments\}/.test(tpl) ? [] : depositLines(rc, w); // template buatan sendiri tidak mengenal DP
+    return mark(renderTemplate(tpl, { w, rule, style: st, vars, drop: rc.bill ? BILL_DROP : undefined, rows, logo: blocks.logo, blocks, wrap, center, lr }).concat(extra));
   }
 
   const out: ReceiptLine[] = [];

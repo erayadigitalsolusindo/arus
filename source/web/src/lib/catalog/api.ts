@@ -105,9 +105,9 @@ export const salespeopleLookup = {
 
 /** Penanggung biaya: toko (dipotong dari uang masuk) atau pelanggan (ditagihkan di atas total nota). */
 export type FeeBearer = 'store' | 'customer';
-export type PaymentKind = 'cash' | 'transfer' | 'debit' | 'credit_card' | 'ewallet' | 'deposit' | 'supplier_credit';
+export type PaymentKind = 'cash' | 'transfer' | 'debit' | 'credit_card' | 'ewallet' | 'deposit' | 'supplier_credit' | 'reservation';
 /** Jenis saldo titipan: satu metode sistem per tenant, tanpa biaya, tak bisa dibuat/diganti jenisnya. */
-export const isWalletKind = (k: PaymentKind) => k === 'deposit' || k === 'supplier_credit';
+export const isWalletKind = (k: PaymentKind) => k === 'deposit' || k === 'supplier_credit' || k === 'reservation';
 /** Konteks lookup: menentukan apakah Deposit Member / Kredit Pemasok ikut tampil (kosong = hanya metode biasa). */
 export type LookupFor = 'sale' | 'receivable' | 'sale_return' | 'payable' | 'purchase_return' | 'wallet';
 /** fee_pct (%) + fee_flat (Rp per transaksi) = biaya metode (MDR) yang ditanggung toko; "0.00" = tanpa biaya.

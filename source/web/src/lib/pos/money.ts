@@ -26,3 +26,6 @@ export function percentOf(cents: bigint, pct: string): bigint {
   const p = parseScaled(pct, 2); // persen ×100
   return (cents * p + 5000n) / 10000n;
 }
+
+/** Sisa yang ditagih setelah DP (sen); kelebihan DP dikembalikan, bukan ditagih. */
+export const afterDeposit = (total: bigint, deposit: bigint) => (total > deposit ? total - deposit : 0n);

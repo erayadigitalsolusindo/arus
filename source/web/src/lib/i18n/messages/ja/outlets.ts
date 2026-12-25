@@ -118,6 +118,9 @@ const outlets: Messages['outlets'] = {
     servicePct: 'サービス料 (%)',
     serviceTaxable: 'サービス料に課税する',
     serviceTakeaway: '持ち帰りにも適用する',
+    dpPolicy: 'お客様が取り消した場合や来店しない場合の予約前受金',
+    dpRefund: 'お客様に返金する',
+    dpForfeit: '没収する（その他の収入になる）',
     serviceHint: '値引後の金額に対して計算し、店内飲食の注文に適用します。不要な場合は 0 にしてください。支払い済みのレシートは変わりません。'
   },
   tables: {

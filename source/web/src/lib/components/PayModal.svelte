@@ -12,7 +12,7 @@
   import { activeFnbService } from '#lib/outlets/store.svelte.ts';
   import { approvals, type Approver } from '#lib/approval/api.ts';
   import { paymentMethodsLookup, type PaymentMethod } from '#lib/catalog/api.ts';
-  import { centsToNumber, toCents } from '#lib/pos/money.ts';
+  import { afterDeposit, centsToNumber, toCents } from '#lib/pos/money.ts';
   import { feeCents, feeLabel as feeChip, feeRate } from '#lib/pos/fee.ts';
   import { focusOnMount } from '#lib/focus.ts';
   import { loadReceiptSettings, printErrorMessage, printReceipt } from '#lib/pos/receipt.ts';
@@ -21,7 +21,8 @@
   import { payChime, speakPaid, loadVoiceKinds } from '#lib/pos/chime.ts';
 
   let {
-    total,
+    total: gross,
+    deposit = 0n,
     build,
     lineName,
     onclose,
@@ -43,6 +44,8 @@
     resume?: EraPayCharge;
     /** Total pratinjau (sen). Total resmi dihitung server; bila beda, server yang benar dan pembayaran divalidasi ulang. */
     total: bigint;
+    /** DP reservasi (sen): dipasang server sebagai pembayaran, jadi kasir hanya menagih sisanya. */
+    deposit?: bigint;
     /** Isi nota tanpa pembayaran. */
     build: () => Omit<SaleInput, 'payments'>;
     /** Nama baris keranjang ke-n (untuk pesan galat per baris). */
@@ -61,6 +64,10 @@
     credit?: Quote['credit'] | null;
   } = $props();
 
+  /** Yang masih harus dibayar tamu. */
+  const total = $derived(afterDeposit(gross, deposit));
+  const depositLeft = $derived(deposit > gross ? deposit - gross : 0n);
+
   // Jenis transaksi mengikuti layar legacy: F1 Tunai, F2 Kredit, F3 Non-tunai, F4 Split.
   type Mode = 'cash' | 'credit' | 'noncash' | 'split';
   type Field = { amount: string; ref: string; payer: string };
@@ -73,7 +80,15 @@
     { id: 'split', key: 'F4', label: 'pos.mode.split', enabled: true }
   ];
   const MODES = $derived(split ? ALL_MODES.filter((m) => m.id !== 'credit') : ALL_MODES);
-  const payers = $derived(split?.payers ?? []);
+  /** Bagian tiap nama setelah DP: memotong nama paling depan dulu, seperti DP memotong tagihan pertama. */
+  const payers = $derived.by(() => {
+    let left = deposit;
+    return (split?.payers ?? []).map((p) => {
+      const cut = p.total < left ? p.total : left;
+      left -= cut;
+      return { ...p, total: p.total - cut };
+    });
+  });
   const several = $derived(payers.length > 1);
   /** Metode yang tampil untuk tiap jenis transaksi (dari master Metode Pembayaran). Hanya yang tampil yang ikut dikirim. */
   const showFor = (list: PaymentMethod[], mode: Mode, pickedId = '', splitIds: { row: string; id: string }[] = []): Row[] => {
@@ -106,6 +121,8 @@
   let submitting = $state(false);
   let error = $state('');
   let done = $state<Sale | null>(null);
+  /** Bagian nota yang lunas dari DP: uangnya diterima dulu, bukan sekarang. */
+  const doneDeposit = $derived((done?.payments ?? []).reduce((n, p) => (p.method === 'reservation' ? n + toCents(p.amount) : n), 0n));
   let body = $state<HTMLElement>();
   // Satu kunci selama jendela ini terbuka: klik ganda / ulang setelah jaringan putus mengembalikan nota yang sama.
   const key = newIdempotencyKey();
@@ -307,7 +324,7 @@
 
   const canSubmit = $derived(
     methodsReady && !submitting && !nonCashOver && !depositOver && (!eraPending || (eraCanForce && eraForce && eraForceApproverId !== '' && /^[0-9]{6}$/.test(eraForcePin))) &&
-      (isCredit ? !!member && receivable > 0n && approvalOk : entered.length > 0 && paid >= total)
+      (isCredit ? !!member && receivable > 0n && approvalOk : (entered.length > 0 || (deposit > 0n && total === 0n)) && paid >= total)
   );
 
   function focusFirst() {
@@ -476,7 +493,8 @@
       {#if done.queue_no}<div class="text-[26px] font-extrabold">{t('pos.orders.no', { no: done.queue_no })}</div>{/if}
       <dl class="text-[13px] space-y-1 text-start max-w-xs mx-auto">
         <div class="flex justify-between"><dt>{t('pos.payTotal')}</dt><dd class="font-semibold tabular-nums">{money(toCents(done.total))}</dd></div>
-        <div class="flex justify-between"><dt>{t('pos.payPaid')}</dt><dd class="tabular-nums">{money(toCents(done.paid))}</dd></div>
+        {#if doneDeposit > 0n}<div class="flex justify-between"><dt>{t('pos.reserve.moves.USE')}</dt><dd class="tabular-nums">{money(doneDeposit)}</dd></div>{/if}
+        <div class="flex justify-between"><dt>{t('pos.payPaid')}</dt><dd class="tabular-nums">{money(toCents(done.paid) - doneDeposit)}</dd></div>
         {#if Number(done.surcharge) > 0}
           <div class="flex justify-between"><dt>{t('pos.surcharge')}</dt><dd class="tabular-nums">+{money(toCents(done.surcharge))}</dd></div>
           <div class="flex justify-between font-semibold"><dt>{t('pos.charged')}</dt><dd class="tabular-nums">{money(toCents(done.total) + toCents(done.surcharge))}</dd></div>
@@ -488,6 +506,9 @@
           {/if}
         {:else}
           <div class="flex justify-between text-[16px] font-extrabold text-[var(--color-success-600)]"><dt>{t('pos.paidChange')}</dt><dd class="tabular-nums">{money(toCents(done.change))}</dd></div>
+        {/if}
+        {#if done.deposit_refund}
+          <div class="flex justify-between gap-3 text-[16px] font-extrabold text-[var(--color-warning-600)]"><dt>{t('pos.reserve.moves.REFUND')}</dt><dd class="tabular-nums">{money(toCents(done.deposit_refund))}</dd></div>
         {/if}
       </dl>
       {#if done.member}
@@ -537,6 +558,13 @@
         <span class="text-[22px] sm:text-[28px] font-bold text-[var(--color-danger-600)]">{t('pos.payTotalLabel')}</span>
         <span class="font-mono text-[30px] sm:text-[40px] font-extrabold tabular-nums text-[var(--color-danger-600)]">{money(total)}</span>
       </div>
+      {#if deposit > 0n}
+        <dl class="space-y-0.5 rounded-lg bg-[var(--surface-sunken)] px-3 py-2 text-[13.5px]">
+          <div class="flex justify-between"><dt>{t('pos.payTotal')}</dt><dd class="tabular-nums">{money(gross)}</dd></div>
+          <div class="flex justify-between font-semibold text-[var(--color-success-600)]"><dt>{t('pos.reserve.moves.USE')}</dt><dd class="tabular-nums">-{money(deposit - depositLeft)}</dd></div>
+          {#if depositLeft > 0n}<div class="flex justify-between gap-3 font-semibold"><dt>{t(split ? 'pos.reserve.leftSplit' : 'pos.reserve.leftRefund')}</dt><dd class="tabular-nums">{money(depositLeft)}</dd></div>{/if}
+        </dl>
+      {/if}
 
       <div class="grid sm:grid-cols-[170px_minmax(0,1fr)] items-center gap-2">
         <div class="text-[16px] font-semibold">{t('pos.modeLabel')}</div>

@@ -116,6 +116,9 @@ Per pembayaran: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.payer} {pay.
     servicePct: 'Biaya layanan (%)',
     serviceTaxable: 'Biaya layanan ikut dikenai pajak',
     serviceTakeaway: 'Kenakan juga untuk bawa pulang',
+    dpPolicy: 'DP reservasi bila tamu batal atau tidak datang',
+    dpRefund: 'Dikembalikan ke tamu',
+    dpForfeit: 'Hangus (menjadi pendapatan lain)',
     serviceHint: 'Dihitung dari belanja setelah diskon untuk pesanan makan di tempat. Isi 0 bila tidak ada. Nota yang sudah dibayar tidak berubah.'
   },
   tables: {

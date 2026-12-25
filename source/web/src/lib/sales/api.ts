@@ -3,9 +3,9 @@
 import { api } from '#lib/api/client.ts';
 import type { ServiceType } from '#lib/orders/api.ts';
 
-export type PayMethod = 'cash' | 'debit' | 'credit_card' | 'ewallet' | 'transfer' | 'deposit';
+export type PayMethod = 'cash' | 'debit' | 'credit_card' | 'ewallet' | 'transfer' | 'deposit' | 'reservation';
 /** Arus uang lain lewat kasir di outlet aktif (bertanda: + masuk, − keluar). */
-export type CashFlowSource = 'receivable_payment' | 'deposit_topup' | 'deposit_withdraw' | 'sale_return' | 'payable_payment' | 'purchase_return' | 'supplier_credit_cashout';
+export type CashFlowSource = 'receivable_payment' | 'deposit_topup' | 'deposit_withdraw' | 'sale_return' | 'payable_payment' | 'purchase_return' | 'supplier_credit_cashout' | 'reservation_deposit' | 'reservation_refund';
 export type CashFlow = { source: CashFlowSource; method_id: string; name: string; kind: PayMethod; amount: string; count: number };
 export const PAY_METHODS: PayMethod[] = ['cash', 'debit', 'credit_card', 'ewallet', 'transfer'];
 
@@ -49,6 +49,8 @@ export type Sale = {
   doc_no: string;
   /** Nomor antrean pesanan (Mode Restoran). */
   queue_no?: number;
+  /** Kelebihan DP reservasi yang dikembalikan tunai saat nota ini melunasi pesanannya (tidak termasuk change). */
+  deposit_refund?: string;
   status: string;
   cashier: string;
   created_at: string;
@@ -256,7 +258,7 @@ export type Approval = { user_id: string; pin: string };
 
 /** Model struk dari server (FR-POS-15): identitas toko + nota. Klien hanya menata letak. */
 export type ReceiptStore = { tenant_name: string; outlet_code: string; outlet_name: string; address: string; phone: string; header: string; footer: string; /** Desain struk outlet (mentah; dinormalkan di lib/pos/receiptStyle.ts) + logo "LxT:base64". */ style?: unknown; logo?: string; /** Template struk bertag; kosong = desain blok. */ template?: string };
-export type Receipt = { store: ReceiptStore; sale: Sale; local_time: string; reprints: number; /** Tagihan sementara: belum dibayar, tanpa nomor nota. */ bill?: boolean; table_name?: string; /** Struk atau tagihan ini hanya bagian nama itu. */ payer?: string; /** Satu lembar dari struk per nama (diisi klien). */ part?: boolean };
+export type Receipt = { store: ReceiptStore; sale: Sale; local_time: string; reprints: number; /** Tagihan sementara: belum dibayar, tanpa nomor nota. */ bill?: boolean; table_name?: string; /** DP reservasi yang akan memotong tagihan sementara ini. */ deposit?: string; /** Struk atau tagihan ini hanya bagian nama itu. */ payer?: string; /** Satu lembar dari struk per nama (diisi klien). */ part?: boolean };
 
 export const sales = {
   /** Edit nota = revisi baru (nomor sama + -R2…). Idempotency-Key per percobaan simpan, seperti nota baru. */

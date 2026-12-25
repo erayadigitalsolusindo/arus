@@ -9,7 +9,7 @@
   import { items, type Row, type BarcodeMatch } from '#lib/items/api.ts';
   import { optionGroups, type OptionChoice, type OptionGroup, type OptionMenu } from '#lib/items/options.ts';
   import { accessibleOutlets, activeFnbService, refreshOutlets } from '#lib/outlets/store.svelte.ts';
-  import { toCents, toMilli, centsToNumber, lineTotal } from '#lib/pos/money.ts';
+  import { afterDeposit, toCents, toMilli, centsToNumber, lineTotal } from '#lib/pos/money.ts';
   import { cartStorageKey, loadCart, saveCart, type CostEntry, type StoredCart, type StoredMember, type StoredOption, type StoredSalesperson } from '#lib/pos/cart-store.ts';
   import { erapay, eraFinal, type EraPayCharge } from '#lib/pos/erapay.ts';
   import { payChime } from '#lib/pos/chime.ts';
@@ -654,7 +654,7 @@
 
   // ---------- Pesanan terbuka di server (Mode Restoran) ----------
   // Keranjang = item yang belum dikirim di depan, disusul isi pesanan dari server (sent). Urutannya sama dengan quote.lines.
-  type OrderCtx = { id: string; no: number; label: string; service: ServiceType; table: string; outletId: string; cancels: ItemCancel[]; /** jumlah tagihan split bill yang sudah dibayar; '' = belum ada */ paid: string };
+  type OrderCtx = { id: string; no: number; label: string; service: ServiceType; table: string; outletId: string; cancels: ItemCancel[]; /** jumlah tagihan split bill yang sudah dibayar; '' = belum ada */ paid: string; /** DP reservasi yang memotong tagihan berikutnya; '' = tidak ada */ deposit: string };
   let order = $state<OrderCtx | null>(null);
   let orderBusy = $state(false); // sedang mengirim: keranjang dikunci supaya item yang baru diketik tidak tertimpa jawaban server
   let orderTick = $state(0); // naik = hitung ulang dan ambil isi pesanan terbaru
@@ -667,7 +667,7 @@
   let orderService = $state<ServiceType>('dine_in');
   const unsent = $derived(cart.filter((l) => !l.sent));
   const orderTitle = (o: OrderCtx) => [t('pos.orders.no', { no: o.no }), o.table || t(`pos.orders.${o.service}`), o.label].filter(Boolean).join(' · ');
-  const ctxOf = (o: Order): OrderCtx => ({ id: o.id, no: o.queue_no, label: o.label, service: o.service_type, table: o.table_name ?? '', outletId: session.outlet?.id ?? '', cancels: o.cancels ?? [], paid: o.paid ?? '' });
+  const ctxOf = (o: Order): OrderCtx => ({ id: o.id, no: o.queue_no, label: o.label, service: o.service_type, table: o.table_name ?? '', outletId: session.outlet?.id ?? '', cancels: o.cancels ?? [], paid: o.paid ?? '', deposit: o.deposit ?? '' });
   const closedError = () => new ApiError(409, 'ORDER_CLOSED', '');
   // Kirim ulang isi yang sama setelah gagal memakai kunci yang sama, jadi tidak tersimpan dua kali.
   let sendKey = { body: '', key: '' };
@@ -698,7 +698,7 @@
     try {
       const f = await loadFloor();
       const taken = new Set(f.orders.map((o) => o.table_id));
-      freeTables = f.areas.flatMap(([, list]) => list).filter((x) => !taken.has(x.id));
+      freeTables = f.areas.flatMap(([, list]) => list).filter((x) => !taken.has(x.id) && !f.booked.get(x.id)?.held);
     } catch {
       /* pesanan tetap bisa disimpan tanpa meja atau dengan meja yang sudah dipilih */
     }
@@ -832,6 +832,7 @@
       quote = o.quote;
       quoteError = '';
       quoteFor = cartKey;
+      if (order) order.deposit = o.deposit ?? '';
       if (!o.quote.lines.some((l) => l.issue)) paying = true;
     } catch (e) {
       orderFailed(e);
@@ -1009,11 +1010,13 @@
     if (order?.id === id) {
       order.cancels = o.cancels ?? [];
       order.paid = o.paid ?? '';
+      order.deposit = o.deposit ?? '';
     }
     return o.quote;
   }
   const fresh = $derived(quote !== null && quoteFor === cartKey && !quoteError);
   const grand = $derived(quote ? toCents(quote.total) : 0n);
+  const due = $derived(afterDeposit(grand, toCents(order?.deposit ?? ''))); // yang masih harus dibayar tamu
   const serviceCharge = $derived(quote ? toCents(quote.service_charge) : 0n);
   const taxStore = $derived(quote ? toCents(quote.tax_store) : 0n);
   const taxGov = $derived(quote ? toCents(quote.tax_gov) : 0n);
@@ -1538,7 +1541,7 @@
   {#if order}
     <div class="mx-3 mt-2 flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--color-primary-500)] bg-[color-mix(in_oklab,var(--color-primary-500)_10%,transparent)] px-3 py-2">
       <i class="icon-utensils text-[15px] text-[var(--color-primary-600)]"></i>
-      <span class="min-w-32 grow truncate text-[13px] font-bold">{orderTitle(order)}{#if order.paid}<span class="block truncate text-[12px] font-semibold tabular-nums text-[var(--color-success-600)]">{t('pos.split.paidSoFar', { paid: money(toCents(order.paid)), rest: money(grand) })}</span>{/if}</span>
+      <span class="min-w-32 grow truncate text-[13px] font-bold">{orderTitle(order)}{#if order.paid || order.deposit}<span class="block text-wrap text-[12px] font-semibold tabular-nums text-[var(--color-success-600)]">{[order.paid && `${t('pos.split.paid')} ${money(toCents(order.paid))}`, order.deposit && t('pos.reserve.dp', { amount: money(toCents(order.deposit)) }), t('pos.reserve.rest', { amount: money(due) })].filter(Boolean).join(' · ')}</span>{/if}</span>
       <div class="ms-auto flex flex-wrap justify-end gap-1.5">
         {#if order.service === 'dine_in'}<button type="button" class={btn} disabled={orderBusy} onclick={() => (ordersMode = 'move')}>{t('pos.orders.move')}</button>{/if}
         <button type="button" class={btn} disabled={orderBusy} onclick={printBill}><i class="icon-printer"></i> {t('pos.orders.bill')}</button>
@@ -2056,7 +2059,7 @@
           </button>
         {/if}
         <button type="button" class="h-12 rounded text-[16px] font-extrabold text-white bg-[var(--color-success-600)] disabled:opacity-60 tabular-nums" disabled={payDisabled} title={editReady ? '' : t('pos.edit.notReady')} onclick={() => startPay()}>
-          <i class="{editSale ? 'icon-save' : 'icon-wallet'} me-1.5"></i>{editSale ? t('pos.edit.save') : t('pos.pay')} : {money(grand)}
+          <i class="{editSale ? 'icon-save' : 'icon-wallet'} me-1.5"></i>{editSale ? t('pos.edit.save') : t('pos.pay')} : {money(due)}
         </button>
       </div>
       {/if}
@@ -2545,7 +2548,7 @@
 {/if}
 
 {#if paying}
-  <PayModal order={order?.id} total={grand} edit={editSale ? { id: editSale.id, reason: editReason.trim() } : undefined} build={() => buildSale(true, true)} lineName={(i) => cart[i]?.name ?? ''} onclose={() => ((paying = false), (resumeEra = undefined), order && orderTick++)} ondone={saleDone} onwait={order ? undefined : waitEra} resume={resumeEra?.charge} onsaved={() => { if (resumeEra) setPending(pending.filter((p) => p.id !== resumeEra!.noteId)); resumeEra = undefined; }} member={quote?.member ?? null} credit={quote?.credit ?? null} />
+  <PayModal order={order?.id} total={grand} deposit={toCents(order?.deposit ?? '')} edit={editSale ? { id: editSale.id, reason: editReason.trim() } : undefined} build={() => buildSale(true, true)} lineName={(i) => cart[i]?.name ?? ''} onclose={() => ((paying = false), (resumeEra = undefined), order && orderTick++)} ondone={saleDone} onwait={order ? undefined : waitEra} resume={resumeEra?.charge} onsaved={() => { if (resumeEra) setPending(pending.filter((p) => p.id !== resumeEra!.noteId)); resumeEra = undefined; }} member={quote?.member ?? null} credit={quote?.credit ?? null} />
 {/if}
 
 {#if costsOpen}
@@ -2737,7 +2740,7 @@
 {/if}
 
 {#if ordersMode}
-  <OrdersModal busy={orderBusy} mode={ordersMode} current={order ? { id: order.id, title: orderTitle(order) } : null} refresh={orderTick + floorTick} onopen={(o) => (ordersMode === 'merge' ? mergeOrder(o) : openOrder(o.id))} ontable={(x) => (ordersMode === 'move' ? moveOrder(x) : startAt(x))} onclose={closeOrders} />
+  <OrdersModal busy={orderBusy} mode={ordersMode} current={order ? { id: order.id, title: orderTitle(order) } : null} refresh={orderTick + floorTick} onopen={(o) => (ordersMode === 'merge' ? mergeOrder(o) : openOrder(o.id))} ontable={(x) => (ordersMode === 'move' ? moveOrder(x) : startAt(x))} onarrived={openOrder} onclose={closeOrders} />
 {/if}
 
 {#if statusOpen}

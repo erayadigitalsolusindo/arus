@@ -30,6 +30,8 @@ export type Outlet = {
   service_pct: string;
   service_taxable: boolean;
   service_takeaway: boolean;
+  /** Nasib DP reservasi bila tamu batal atau tidak datang. */
+  fnb_dp_policy: 'refund' | 'forfeit';
 };
 
 export type OutletInput = {
@@ -51,6 +53,7 @@ export type OutletInput = {
   service_pct?: number;
   service_taxable?: boolean;
   service_takeaway?: boolean;
+  fnb_dp_policy?: Outlet['fnb_dp_policy'];
 };
 
 /** Desain struk outlet: gaya + logo 1-bit ("LEBARxTINGGI:base64", kosong = tanpa logo). */

@@ -18,7 +18,7 @@ const ROLE: Record<string, string[]> = {
   commission_income: ['Pendapatan Komisi', 'Pendapatan Jasa', 'Pendapatan Lain-lain']
 };
 
-const METHOD: Record<string, string[]> = { cash: ['Kas'], deposit: ['Uang Muka Diterima'], supplier_credit: ['Uang Muka Pembelian', 'Uang Muka Dibayar'] };
+const METHOD: Record<string, string[]> = { cash: ['Kas'], deposit: ['Uang Muka Diterima'], reservation: ['Uang Muka Diterima'], supplier_credit: ['Uang Muka Pembelian', 'Uang Muka Dibayar'] };
 
 /** Kode akun yang disarankan untuk satu peran atau metode bayar; '' bila tidak ada yang cocok. */
 export function suggestAccount(m: MapItem, accounts: IasAccount[]): string {

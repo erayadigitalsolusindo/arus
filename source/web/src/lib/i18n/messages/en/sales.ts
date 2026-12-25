@@ -11,7 +11,7 @@ const sales: Messages['sales'] = {
   emptySearch: 'No receipts match the filters.',
   loadMore: 'Load more',
   status: { label: 'Status', all: 'All statuses', completed: 'Completed', void: 'Voided' },
-  method: { label: 'Payment method', all: 'All methods', cash: 'Cash', debit: 'Debit / QRIS', credit_card: 'Credit card', ewallet: 'E-money', transfer: 'Transfer', deposit: 'Member deposit', supplier_credit: 'Supplier credit' },
+  method: { label: 'Payment method', all: 'All methods', cash: 'Cash', debit: 'Debit / QRIS', credit_card: 'Credit card', ewallet: 'E-money', transfer: 'Transfer', deposit: 'Member deposit', supplier_credit: 'Supplier credit', reservation: 'Reservation deposit' },
   col: {
     time: 'Time',
     docNo: 'Receipt No.',
