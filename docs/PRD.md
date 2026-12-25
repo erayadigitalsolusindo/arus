@@ -416,8 +416,8 @@ Mode F&B dinyalakan **per outlet**; kasir ritel tidak berubah. Pilot pertama = *
 
 | ID | Kebutuhan | Prioritas | Status |
 |---|---|---|---|
-| FR-RES-01 | Meja per area dan statusnya (kosong/terisi/dipesan). MVP berupa daftar; denah visual menyusul (C) **[USULAN]**. | M | ○ |
-| FR-RES-02 | Pesanan dine-in/takeaway, gabung/pindah meja, reservasi dengan DP. Reservasi memakai nama bebas + telepon, jam, dan jumlah tamu; DP masuk hitungan shift dan memotong tagihan. DP saat tamu batal atau tidak datang **diatur per outlet**: dikembalikan atau hangus; DP hangus dicatat sebagai pendapatan lain, bukan penjualan. Kelebihan DP dari tagihan dikembalikan ke tamu (keputusan 2026-12-25). | M | ◐ (dine-in/takeaway di web selesai 2026-12-25; meja, reservasi, dan DP belum) |
+| FR-RES-01 | Meja per area dan statusnya (kosong/terisi/dipesan). MVP berupa daftar; denah visual menyusul (C) **[USULAN]**. Satu meja memuat paling banyak satu pesanan terbuka. | M | ◐ (web selesai 2026-12-25; "dipesan" menyusul bersama reservasi) |
+| FR-RES-02 | Pesanan dine-in/takeaway, gabung/pindah meja, reservasi dengan DP. Reservasi memakai nama bebas + telepon, jam, dan jumlah tamu; DP masuk hitungan shift dan memotong tagihan. DP saat tamu batal atau tidak datang **diatur per outlet**: dikembalikan atau hangus; DP hangus dicatat sebagai pendapatan lain, bukan penjualan. Kelebihan DP dari tagihan dikembalikan ke tamu (keputusan 2026-12-25). | M | ◐ (dine-in/takeaway, pindah dan gabung meja di web selesai 2026-12-25; reservasi dan DP belum) |
 | FR-RES-03 | KDS: antrean pesanan realtime per outlet, dipisah per stasiun (dapur/bar); dapur mengubah status (baru/diproses/siap/tersaji). | M | ○ |
 | FR-RES-04 | Notifikasi realtime ke kasir/pelayan saat status berubah. | M | ○ |
 | FR-RES-05 | **Mode pelayan** di web (HP/tablet) **dan** ARUS Mobile: pilih meja, ambil/tambah pesanan, kirim ke dapur, tanpa pembayaran (keputusan 2026-12-25). | M | ○ |

@@ -49,7 +49,16 @@ export type OutletInput = {
 /** Desain struk outlet: gaya + logo 1-bit ("LEBARxTINGGI:base64", kosong = tanpa logo). */
 export type ReceiptDesign = { style: ReceiptStyle; logo: string; /** Template bertag (lib/pos/receiptTemplate.ts); kosong = desain blok. */ template: string };
 
+/** Meja outlet aktif (Mode Restoran). Kosong/terisi diturunkan dari pesanan terbuka, lihat orders/api.ts. */
+export type FnbTable = { id: string; name: string; area: string; active: boolean };
+
+const byAreaAndName = (a: FnbTable, b: FnbTable) => a.area.localeCompare(b.area, undefined, { numeric: true }) || a.name.localeCompare(b.name, undefined, { numeric: true });
+
 export const outlets = {
+  /** Semua meja termasuk arsip, urut area lalu nama (Meja 2 sebelum Meja 10). */
+  tables: () => api<{ data: FnbTable[] }>('/outlets/current/tables').then((r) => r.data.sort(byAreaAndName)),
+  saveTable: (id: string | null, input: { name: string; area: string; active: boolean }) =>
+    api<FnbTable>(id ? `/outlets/current/tables/${id}` : '/outlets/current/tables', { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
   list: () => api<{ outlets: Outlet[] }>('/outlets/').then((r) => r.outlets),
   accessible: () => api<{ outlets: Outlet[]; current_id: string }>('/outlets/accessible'),
   create: (input: OutletInput) => api<Outlet>('/outlets/', { method: 'POST', body: JSON.stringify(input) }),

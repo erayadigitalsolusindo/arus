@@ -31,7 +31,8 @@
   import { shifts, type Shift } from '#lib/shift/api.ts';
   import MenuOptionsModal from '#lib/components/MenuOptionsModal.svelte';
   import OrdersModal from '#lib/components/OrdersModal.svelte';
-  import { orders, type Order, type ServiceType } from '#lib/orders/api.ts';
+  import { loadFloor, orders, type Order, type ServiceType } from '#lib/orders/api.ts';
+  import type { FnbTable } from '#lib/outlets/api.ts';
   import VoucherModal from '#lib/components/VoucherModal.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import { fitText } from '#lib/fitText.ts';
@@ -635,16 +636,20 @@
 
   // ---------- Pesanan terbuka di server (Mode Restoran) ----------
   // Keranjang = item yang belum dikirim di depan, disusul isi pesanan dari server (sent). Urutannya sama dengan quote.lines.
-  type OrderCtx = { id: string; no: number; label: string; service: ServiceType; outletId: string };
+  type OrderCtx = { id: string; no: number; label: string; service: ServiceType; table: string; outletId: string };
   let order = $state<OrderCtx | null>(null);
   let orderBusy = $state(false); // sedang mengirim: keranjang dikunci supaya item yang baru diketik tidak tertimpa jawaban server
   let orderTick = $state(0); // naik = hitung ulang dan ambil isi pesanan terbaru
-  let ordersOpen = $state(false);
+  let ordersMode = $state<'open' | 'move' | 'merge' | null>(null); // dialog meja & pesanan
+  let newTable = $state<{ id: string; name: string } | null>(null); // meja kosong yang dipilih untuk pesanan berikutnya
+  let orderTable = $state(''); // pilihan di dialog simpan; '' = tanpa meja
+  let freeTables = $state.raw<FnbTable[]>([]);
   let orderAsk = $state(false);
   let orderLabel = $state('');
   let orderService = $state<ServiceType>('dine_in');
   const unsent = $derived(cart.filter((l) => !l.sent));
-  const orderTitle = (o: OrderCtx) => [t('pos.orders.no', { no: o.no }), t(`pos.orders.${o.service}`), o.label].filter(Boolean).join(' · ');
+  const orderTitle = (o: OrderCtx) => [t('pos.orders.no', { no: o.no }), o.table || t(`pos.orders.${o.service}`), o.label].filter(Boolean).join(' · ');
+  const ctxOf = (o: Order): OrderCtx => ({ id: o.id, no: o.queue_no, label: o.label, service: o.service_type, table: o.table_name ?? '', outletId: session.outlet?.id ?? '' });
   const closedError = () => new ApiError(409, 'ORDER_CLOSED', '');
   // Kirim ulang isi yang sama setelah gagal memakai kunci yang sama, jadi tidak tersimpan dua kali.
   let sendKey = { body: '', key: '' };
@@ -668,13 +673,74 @@
     if (order) return void saveItems();
     orderLabel = '';
     orderService = 'dine_in';
+    orderTable = newTable?.id ?? '';
     orderAsk = true;
+    void loadFreeTables();
+  }
+  async function loadFreeTables() {
+    try {
+      const f = await loadFloor();
+      const taken = new Set(f.orders.map((o) => o.table_id));
+      freeTables = f.areas.flatMap(([, list]) => list).filter((x) => !taken.has(x.id));
+    } catch {
+      /* pesanan tetap bisa disimpan tanpa meja atau dengan meja yang sudah dipilih */
+    }
+  }
+  const tableOptions = $derived([
+    { value: '', label: t('pos.orders.noTable') },
+    ...(newTable && !freeTables.some((x) => x.id === newTable?.id) ? [{ value: newTable.id, label: newTable.name }] : []),
+    ...freeTables.map((x) => ({ value: x.id, label: x.area ? `${x.name} · ${x.area}` : x.name }))
+  ]);
+  /** Meja kosong diketuk: pesanan berikutnya untuk meja itu. Item yang sudah ada di keranjang biasa ikut. */
+  function startAt(x: FnbTable) {
+    if (order && !leaveOrder()) return;
+    newTable = { id: x.id, name: x.name };
+    mobileTab = 'items';
+    closeOrders();
+    searchEl?.focus();
+  }
+  async function moveOrder(x: FnbTable) {
+    if (!order || orderBusy) return;
+    orderBusy = true;
+    try {
+      const o = await orders.move(order.id, x.id);
+      if (o.status !== 'open') throw closedError();
+      order = ctxOf(o);
+      closeOrders();
+      flash(t('pos.orders.moved', { table: x.name }));
+    } catch (e) {
+      orderFailed(e);
+    } finally {
+      orderBusy = false;
+    }
+  }
+  function askMerge() {
+    if (unsent.length) return flash(t('pos.orders.mergeUnsaved'));
+    ordersMode = 'merge';
+  }
+  async function mergeOrder(into: Order) {
+    if (!order || orderBusy) return;
+    const target = orderTitle(ctxOf(into));
+    if (!confirm(t('pos.orders.mergeAsk', { from: orderTitle(order), into: target }))) return;
+    orderBusy = true;
+    try {
+      const o = await orders.merge(order.id, into.id);
+      if (!o.quote) throw closedError();
+      order = ctxOf(o);
+      cart = sentLines(o.quote);
+      closeOrders();
+      flash(t('pos.orders.merged', { into: target }));
+    } catch (e) {
+      orderFailed(e);
+    } finally {
+      orderBusy = false;
+    }
   }
   async function createOrder() {
     if (orderBusy) return;
     orderBusy = true;
     try {
-      const input = { service_type: orderService, label: orderLabel.trim(), lines: buildSale().lines };
+      const input = { service_type: orderService, label: orderLabel.trim(), ...(orderService === 'dine_in' && orderTable ? { table_id: orderTable } : {}), lines: buildSale().lines };
       const o = await orders.create(input, keyFor(JSON.stringify(input)));
       sendKey = { body: '', key: '' };
       orderAsk = false;
@@ -682,6 +748,7 @@
       flash(t('pos.orders.saved', { no: o.queue_no }));
     } catch (e) {
       orderFailed(e);
+      void loadFreeTables(); // mejanya mungkin baru saja dipakai perangkat lain
     } finally {
       orderBusy = false;
     }
@@ -736,17 +803,20 @@
     if (orderBusy) return;
     if (order?.id === id) return closeOrders();
     if (order && !leaveOrder()) return;
-    if (cart.length && pending.length >= MAX_PENDING) return flash(t('pos.pendingFull', { max: MAX_PENDING }));
+    const carry = newTable ? unsent : []; // item untuk meja yang ternyata sudah dibuka perangkat lain ikut ke pesanannya
     orderBusy = true;
     try {
       const o: Order = await orders.get(id);
       if (!o.quote) throw closedError();
-      const parked = parkInto(pending); // keranjang yang sedang berisi tidak hilang
+      const joins = carry.length > 0 && o.table_id === newTable?.id && !needsApproval();
+      if (!joins && cart.length && pending.length >= MAX_PENDING) return flash(t('pos.pendingFull', { max: MAX_PENDING }));
+      const parked = joins ? null : parkInto(pending); // keranjang yang sedang berisi tidak hilang
       if (parked) setPending(parked.list);
       resetCart();
-      order = { id, no: o.queue_no, label: o.label, service: o.service_type, outletId: session.outlet?.id ?? '' };
-      cart = sentLines(o.quote);
-      ordersOpen = false;
+      order = ctxOf(o);
+      cart = [...(joins ? carry : []), ...sentLines(o.quote)];
+      ordersMode = null;
+      mobileTab = 'cart';
       if (parked) flash(t('pos.pendingSaved', { no: parked.no }));
     } catch (e) {
       orderFailed(e);
@@ -755,7 +825,7 @@
     }
   }
   function closeOrders() {
-    ordersOpen = false;
+    ordersMode = null;
     orderTick++; // pesanan yang sedang dibuka mungkin baru dibatalkan dari daftar
   }
   /** Tutup tampilan pesanan (pesanannya tetap terbuka di server). false = kasir membatalkan karena ada item belum dikirim. */
@@ -772,6 +842,11 @@
     redeem = '';
     vouchers = [];
   }
+  // Meja milik outlet: pindah outlet = pilihannya lepas.
+  $effect(() => {
+    void session.outlet?.id;
+    untrack(() => (newTable = null));
+  });
   // Pindah outlet: pesanan hanya bisa dibuka dari outletnya.
   $effect(() => {
     if (order && session.outlet?.id && session.outlet.id !== order.outletId) untrack(resetCart);
@@ -942,6 +1017,7 @@
   function resetCart() {
     cart = [];
     order = null;
+    newTable = null;
     approval = null;
     note = '';
     otherCost = '';
@@ -1341,10 +1417,20 @@
 
 {#snippet orderBanner(btn: string)}
   {#if order}
-    <div class="mx-3 mt-2 flex shrink-0 items-center gap-2 rounded-lg border border-[var(--color-primary-500)] bg-[color-mix(in_oklab,var(--color-primary-500)_10%,transparent)] px-3 py-2">
+    <div class="mx-3 mt-2 flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--color-primary-500)] bg-[color-mix(in_oklab,var(--color-primary-500)_10%,transparent)] px-3 py-2">
       <i class="icon-utensils text-[15px] text-[var(--color-primary-600)]"></i>
-      <span class="min-w-0 grow truncate text-[13px] font-bold">{orderTitle(order)}</span>
-      <button type="button" class="{btn} shrink-0" disabled={orderBusy} onclick={leaveOrder}>{t('pos.orders.leave')}</button>
+      <span class="min-w-32 grow truncate text-[13px] font-bold">{orderTitle(order)}</span>
+      <div class="ms-auto flex shrink-0 gap-1.5">
+        {#if order.service === 'dine_in'}<button type="button" class={btn} disabled={orderBusy} onclick={() => (ordersMode = 'move')}>{t('pos.orders.move')}</button>{/if}
+        <button type="button" class={btn} disabled={orderBusy} onclick={askMerge}>{t('pos.orders.merge')}</button>
+        <button type="button" class={btn} disabled={orderBusy} onclick={leaveOrder}>{t('pos.orders.leave')}</button>
+      </div>
+    </div>
+  {:else if newTable}
+    <div class="mx-3 mt-2 flex shrink-0 items-center gap-2 rounded-lg border border-dashed border-[var(--color-primary-500)] px-3 py-2">
+      <i class="icon-armchair text-[15px] text-[var(--color-primary-600)]"></i>
+      <span class="min-w-0 grow truncate text-[13px] font-bold">{t('pos.orders.newAt', { table: newTable.name })}</span>
+      <button type="button" class="{btn} shrink-0" onclick={() => (newTable = null)}>{t('pos.pendingCancel')}</button>
     </div>
   {/if}
 {/snippet}
@@ -1368,6 +1454,12 @@
     {/if}
     <span class="font-display font-extrabold tracking-tight text-[15px] uppercase text-[var(--color-primary-600)] truncate">{session.tenant?.name}</span>
     <span class="grow"></span>
+    {#if activeFnbService() && !editSale}
+      <!-- Di HP satu-satunya petunjuk meja mana yang sedang dilayani selama tab Barang terbuka. -->
+      <button type="button" class="btn btn-sm max-w-40 shrink-0" title={t('pos.orders.button')} onclick={() => (ordersMode = 'open')}>
+        <i class="icon-utensils text-[14px]"></i><span class="truncate">{order ? order.table || t('pos.orders.no', { no: order.no }) : (newTable?.name ?? t('pos.orders.tables'))}</span>
+      </button>
+    {/if}
     <button type="button" class="header-icon-btn hidden sm:inline-flex" aria-label={t('pos.keys.title')} title={`${t('pos.keys.title')} (F1)`} onclick={() => (keysOpen = true)}>
       <i class="icon-keyboard text-[17px]"></i>
     </button>
@@ -1573,9 +1665,6 @@
             <i class="icon-list text-[16px]"></i>
             {#if pending.length}<span class="absolute -top-1 -end-1 min-w-4 h-4 px-1 grid place-items-center rounded-full bg-[var(--color-warning-500)] text-black text-[10px] font-bold tabular-nums">{pending.length}</span>{/if}
           </button>
-        {/if}
-        {#if activeFnbService() && !editSale}
-          <button type="button" class="header-icon-btn" aria-label={t('pos.orders.title')} title={t('pos.orders.title')} onclick={() => (ordersOpen = true)}><i class="icon-utensils text-[16px]"></i></button>
         {/if}
         <div class="min-w-0 ps-1 leading-tight">
           <div class="text-[11.5px] font-semibold">{t('pos.customer')}</div>
@@ -2109,7 +2198,7 @@
         </button>
         {#if activeFnbService() && !editSale}
           <button type="button" class="cl-btn cl-btn-lg cl-btn-primary" disabled={orderSaveDisabled} onclick={askOrder}><i class="icon-utensils"></i> {t('pos.orders.save')}</button>
-          <button type="button" class="cl-btn cl-btn-lg" onclick={() => (ordersOpen = true)}><i class="icon-clipboard-list"></i> {t('pos.orders.title')}</button>
+          <button type="button" class="cl-btn cl-btn-lg" onclick={() => (ordersMode = 'open')}><i class="icon-clipboard-list"></i> {t('pos.orders.button')}</button>
         {/if}
         <button type="button" class="cl-btn cl-btn-lg cl-btn-warning" disabled={!cart.length || !!editSale || !!order} onclick={askHold}><i class="icon-pause"></i> F7 - {t('pos.pending')}</button>
         <button type="button" class="cl-btn cl-btn-lg" onclick={() => (pendingOpen = true)}>
@@ -2442,8 +2531,8 @@
   </Modal>
 {/if}
 
-{#if ordersOpen}
-  <OrdersModal busy={orderBusy} onopen={openOrder} onclose={closeOrders} />
+{#if ordersMode}
+  <OrdersModal busy={orderBusy} mode={ordersMode} current={order ? { id: order.id, title: orderTitle(order) } : null} refresh={orderTick} onopen={(o) => (ordersMode === 'merge' ? mergeOrder(o) : openOrder(o.id))} ontable={(x) => (ordersMode === 'move' ? moveOrder(x) : startAt(x))} onclose={closeOrders} />
 {/if}
 
 {#if orderAsk}
@@ -2456,6 +2545,12 @@
           </label>
         {/each}
       </div>
+      {#if orderService === 'dine_in' && tableOptions.length > 1}
+        <div>
+          <label for="order-table" class="mb-1 block text-[12.5px] font-semibold">{t('pos.orders.table')}</label>
+          <Select id="order-table" bind:value={orderTable} options={tableOptions} />
+        </div>
+      {/if}
       <label class="block text-[12.5px] font-semibold">
         {t('pos.orders.label')}
         <input class="mt-1 w-full h-10 rounded border border-[var(--border-default)] bg-[var(--surface-base)] px-2" maxlength={MAX_LABEL} bind:value={orderLabel} placeholder={t('pos.orders.labelPh')} use:focusOnMount />
