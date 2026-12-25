@@ -130,14 +130,14 @@
 <div class="fixed inset-0 z-[60] flex justify-end bg-black/45 backdrop-blur-[2px] sd-fade" role="presentation" onmousedown={(e) => e.target === e.currentTarget && onclose()}>
   <div
     bind:this={panel}
-    class="sd-slide flex h-full w-full max-w-[980px] flex-col bg-[var(--surface-canvas)] shadow-2xl outline-none"
+    class="sd-slide flex h-full w-full max-w-[980px] flex-col overflow-y-auto scroll-thin bg-[var(--surface-canvas)] shadow-2xl outline-none"
     role="dialog"
     aria-modal="true"
     aria-label={t('sales.detail.title')}
     tabindex="-1"
   >
     <!-- Kepala: identitas nota -->
-    <header class="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] px-5 pt-4 pb-3">
+    <header class="sticky top-0 z-10 bg-[var(--surface-raised)] px-5 pt-4 pb-3">
       <div class="flex flex-wrap items-start gap-3 sm:flex-nowrap">
         <span class="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-600)]/10 text-[var(--color-primary-600)]"><i class="icon-receipt text-[20px]"></i></span>
         <div class="min-w-0 flex-1">
@@ -162,9 +162,11 @@
         {/if}
         <button type="button" class="header-icon-btn" onclick={onclose} aria-label={t('common.close')}><i class="icon-x text-[16px]"></i></button>
       </div>
+    </header>
 
+    <div class="space-y-3 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] px-5 {d ? 'pb-3' : ''}">
       {#if d && d.revisions.length > 1}
-        <div class="mt-3 flex flex-wrap items-center gap-1.5 text-[11.5px]" aria-label={t('sales.detail.revisions.title')}>
+        <div class="flex flex-wrap items-center gap-1.5 text-[11.5px]" aria-label={t('sales.detail.revisions.title')}>
           <span class="font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">{t('sales.detail.revisions.title')}</span>
           {#each d.revisions as r (r.id)}
             <button type="button" class="rounded-full border px-2 py-0.5 font-medium transition-colors {r.id === d.id ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/10 text-[var(--color-primary)]' : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--color-primary)]'}" title={(r.reason ? t('sales.detail.revisions.reason') + ': ' + r.reason + ' · ' : '') + statusLabel(r.status)} aria-current={r.id === d.id ? 'true' : undefined} onclick={() => onswitch?.(r.id)}>
@@ -173,17 +175,17 @@
           {/each}
         </div>
       {/if}
-      {#if superseded}<p class="mt-2 rounded-md bg-[var(--color-warning-500)]/10 px-2.5 py-1.5 text-[11.5px] text-[var(--color-warning-600)]">{t('sales.detail.revisions.replacedBy')}</p>{/if}
+      {#if superseded}<p class="rounded-md bg-[var(--color-warning-500)]/10 px-2.5 py-1.5 text-[11.5px] text-[var(--color-warning-600)]">{t('sales.detail.revisions.replacedBy')}</p>{/if}
 
       {#if d}
-        <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[12.5px] sm:grid-cols-4">
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-[12.5px] sm:grid-cols-4">
           <div><dt class={label}>{t('sales.detail.info.outlet')}</dt><dd class="mt-0.5 font-medium">{d.outlet.name} <span class="font-mono text-[11px] font-normal text-[var(--text-tertiary)]">{d.outlet.code}</span></dd></div>
           <div><dt class={label}>{t('sales.detail.info.cashier')}</dt><dd class="mt-0.5 font-medium">{d.cashier || '—'}</dd></div>
           <div><dt class={label}>{t('sales.detail.info.member')}</dt><dd class="mt-0.5 font-medium">{d.member ? d.member.name : '—'}{#if d.member}<span class="font-mono text-[11px] font-normal text-[var(--text-tertiary)]"> {d.member.code}</span>{/if}</dd></div>
           <div><dt class={label}>{t('sales.detail.info.salesperson')}</dt><dd class="mt-0.5 font-medium">{d.salesperson?.name ?? '—'}</dd></div>
         </dl>
       {/if}
-    </header>
+    </div>
 
     {#if error}
       <div class="p-5"><ErrorAlert message={`${t('sales.detail.loadFailed')} ${error}`} /></div>
@@ -244,7 +246,7 @@
         {/each}
       </div>
 
-      <div id="sd-panel" role="tabpanel" aria-labelledby="sd-tab-{tab}" class="grow overflow-y-auto p-5 scroll-thin" tabindex="0">
+      <div id="sd-panel" role="tabpanel" aria-labelledby="sd-tab-{tab}" class="sd-body grow p-5 scroll-thin" tabindex="0">
         {#if tab === 'items'}
           {#if anyReturned}
             <div class="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-[var(--color-warning-500)]/10 px-3 py-2.5 text-[12.5px] text-[var(--color-warning-600)]">
@@ -577,6 +579,12 @@
   }
   .sd-slide {
     animation: sd-slide 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* Layar kecil: seluruh panel bergulir. Layar lega: hanya isi tab, kepala dan kartu tetap terlihat. */
+  @media (min-width: 640px) and (min-height: 600px) {
+    .sd-body {
+      overflow-y: auto;
+    }
   }
   @keyframes sd-fade {
     from {
