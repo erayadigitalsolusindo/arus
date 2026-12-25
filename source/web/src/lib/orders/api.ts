@@ -1,7 +1,7 @@
 // Klien API pesanan terbuka Mode Restoran (FR-RES-02/06). Isi dan total pesanan selalu dari server.
 import { api } from '#lib/api/client.ts';
 import { outlets, type FnbTable } from '#lib/outlets/api.ts';
-import type { Quote, Receipt, Sale, SaleInput, SaleLineInput } from '#lib/sales/api.ts';
+import type { Quote, Receipt, Sale, SaleInput, SaleLineInput, SalePaymentInput } from '#lib/sales/api.ts';
 
 export type ServiceType = 'dine_in' | 'takeaway';
 type Approval = { user_id: string; pin: string };
@@ -21,9 +21,32 @@ export type Order = {
   table_name?: string;
   /** Total berjalan sebelum isian kasir (pajak, member, dst.); hanya di daftar. */
   total?: string;
+  /** Jumlah nota split bill yang sudah dibayar (termasuk di `total` daftar); quote hanya sisanya. Kosong = belum ada. */
+  paid?: string;
   /** Hanya pada satu pesanan yang masih terbuka. Baris yang belum dikirim di depan, disusul isi pesanan. */
   quote?: Quote;
   cancels?: ItemCancel[];
+};
+
+/** Pembagian yang bisa diubah kasir. Angka = indeks `names`; di `payers` boleh berulang (porsi lebih banyak). */
+export type Division = { names: string[]; bills: number[][]; payers: Record<string, number[]> };
+export type SplitShare = { name: string; subtotal: string; discount: string; service: string; tax_store: string; tax_gov: string; total: string };
+/** `rev` = penanda isi tagihan yang dilihat kasir; kosong = belum ada item. `members` kosong = item yang belum dibagi. */
+export type SplitBill = { rev: string; members: number[]; total: SplitShare; shares: SplitShare[] };
+/** Split bill satu pesanan terbuka (FR-RES-10). `lines` hanya sisa yang belum dibayar; semua nominal dari server. */
+export type Split = {
+  version: number;
+  names: string[];
+  discount: string;
+  apply_tax: boolean;
+  /** Sudah ada tagihan yang dibayar: diskon dan pajak tidak bisa diubah. */
+  locked: boolean;
+  lines: (Quote['lines'][number] & { line_id: string; payers: number[] })[];
+  bills: SplitBill[];
+  paid_sales: { sale_id: string; doc_no: string; names: string[]; total: string }[];
+  total: string;
+  paid: string;
+  remaining: string;
 };
 
 const post = <T>(path: string, body: unknown, key?: string) => api<T>(path, { method: 'POST', ...(key ? { headers: { 'Idempotency-Key': key } } : {}), body: JSON.stringify(body) });
@@ -44,7 +67,14 @@ export const orders = {
   merge: (id: string, into: string) => post<Order>(`/orders/${id}/merge`, { into }),
   cancel: (id: string, input: { reason: string; approval: Approval }) => post<Order>(`/orders/${id}/cancel`, input),
   /** `from_qty` = jumlah yang dilihat kasir; beda dengan server = ORDER_CHANGED. Item terakhir yang batal ikut membatalkan pesanannya. */
-  cancelItem: (id: string, input: { line_id: string; qty: string; from_qty: string; reason: string; approval: Approval }, key: string) => post<Order>(`/orders/${id}/items/cancel`, input, key)
+  cancelItem: (id: string, input: { line_id: string; qty: string; from_qty: string; reason: string; approval: Approval }, key: string) => post<Order>(`/orders/${id}/items/cancel`, input, key),
+  split: (id: string) => api<Split>(`/orders/${id}/split`),
+  /** Item yang tidak disebut di `lines` menjadi belum dibagi; nama yang tidak disebut di `bills` ditagih sendiri. */
+  saveSplit: (id: string, input: { version: number; names: string[]; bills: number[][]; lines: { line_id: string; qty: string; payers: number[] }[]; discount: string; apply_tax: boolean }) =>
+    api<Split>(`/orders/${id}/split`, { method: 'PUT', body: JSON.stringify(input) }),
+  /** Tagihan sementara satu tagihan; `each` = satu lembar per nama. */
+  splitBill: (id: string, rev: string, each: boolean) => post<{ data: Receipt[] }>(`/orders/${id}/split/bill`, { rev, each }).then((r) => r.data),
+  splitPay: (id: string, input: { rev: string; payments: SalePaymentInput[]; note?: string; salesperson_id?: string }, key: string) => post<Sale>(`/orders/${id}/split/pay`, input, key)
 };
 
 /** Meja aktif per area dan semua pesanan terbuka. Meja terisi = ada pesanan terbuka yang menunjuknya. */

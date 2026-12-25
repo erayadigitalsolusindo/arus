@@ -13,7 +13,7 @@ export type SaleLineInput = { item_id: string; unit_id?: string; qty: string; di
 /** Salinan pilihan menu di baris nota; harganya sudah termasuk di unit_price. */
 export type SaleLineOption = { group_id: string; group: string; id: string; name: string; price: string };
 /** method_id = metode dari master Metode Pembayaran (lihat paymentMethodsLookup). */
-export type SalePaymentInput = { method_id: string; amount: string; ref_no?: string };
+export type SalePaymentInput = { method_id: string; amount: string; ref_no?: string; /** Nama pembayar bagian ini (split bill); hanya untuk struk dan riwayat. */ payer?: string };
 export type SaleInput = {
   lines: SaleLineInput[];
   discount?: string;
@@ -54,8 +54,8 @@ export type Sale = {
   created_at: string;
   note: string;
   outlet_id: string;
-  lines: { item_id: string; unit_id: string; sku: string; name: string; unit: string; qty: string; unit_price: string; list_price?: string; price_override?: boolean; discount: string; line_total: string; note: string; options?: SaleLineOption[] }[];
-  payments: { method: PayMethod; method_id: string; method_name: string; amount: string; ref_no: string; gateway_ref?: string; gateway?: string; /** QRISGate: kode unik di atas harga; kosong = tidak ada. */ unique_code?: string; fee_pct: string; fee: string; fee_bearer: 'store' | 'customer' }[];
+  lines: { item_id: string; unit_id: string; sku: string; name: string; unit: string; qty: string; unit_price: string; list_price?: string; price_override?: boolean; discount: string; line_total: string; note: string; options?: SaleLineOption[]; /** Hanya di struk nota split bill: bagian nama ini. */ payer?: string }[];
+  payments: { method: PayMethod; method_id: string; method_name: string; amount: string; ref_no: string; payer?: string; gateway_ref?: string; gateway?: string; /** QRISGate: kode unik di atas harga; kosong = tidak ada. */ unique_code?: string; fee_pct: string; fee: string; fee_bearer: 'store' | 'customer' }[];
   /** Biaya metode yang ditagihkan ke pelanggan (di luar total). Ditagih = total + surcharge. */
   surcharge: string;
   /** Sisa yang belum dibayar saat nota dibuat (nota kredit); credit = keadaan piutangnya sekarang. */
@@ -256,7 +256,7 @@ export type Approval = { user_id: string; pin: string };
 
 /** Model struk dari server (FR-POS-15): identitas toko + nota. Klien hanya menata letak. */
 export type ReceiptStore = { tenant_name: string; outlet_code: string; outlet_name: string; address: string; phone: string; header: string; footer: string; /** Desain struk outlet (mentah; dinormalkan di lib/pos/receiptStyle.ts) + logo "LxT:base64". */ style?: unknown; logo?: string; /** Template struk bertag; kosong = desain blok. */ template?: string };
-export type Receipt = { store: ReceiptStore; sale: Sale; local_time: string; reprints: number; /** Tagihan sementara: belum dibayar, tanpa nomor nota. */ bill?: boolean; table_name?: string };
+export type Receipt = { store: ReceiptStore; sale: Sale; local_time: string; reprints: number; /** Tagihan sementara: belum dibayar, tanpa nomor nota. */ bill?: boolean; table_name?: string; /** Struk atau tagihan ini hanya bagian nama itu. */ payer?: string; /** Satu lembar dari struk per nama (diisi klien). */ part?: boolean };
 
 export const sales = {
   /** Edit nota = revisi baru (nomor sama + -R2…). Idempotency-Key per percobaan simpan, seperti nota baru. */
@@ -283,6 +283,9 @@ export const sales = {
     api<Sale>('/sales/', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(input) }),
   get: (id: string) => api<Sale>(`/sales/${id}`),
   receipt: (id: string) => api<Receipt>(`/sales/${id}/receipt`),
+  /** Struk per nama dari nota yang sudah lunas; tidak menyimpan apa pun. Tanpa isian = pembagian saat nota dibayar. */
+  splitReceipts: (id: string, input: { names?: string[]; lines?: { position: number; payers: number[] }[] } = {}) =>
+    api<{ data: Receipt[] }>(`/sales/${id}/receipt/split`, { method: 'POST', body: JSON.stringify(input) }).then((r) => r.data.map((x) => ({ ...x, part: true }))),
   /** Catat satu cetak ulang (audit) dan dapatkan nomor salinannya. */
   reprint: (id: string) => api<{ copy: number }>(`/sales/${id}/receipt/reprint`, { method: 'POST' })
 };

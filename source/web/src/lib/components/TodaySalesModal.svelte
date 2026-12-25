@@ -8,6 +8,8 @@
   import { errorMessage } from '#lib/i18n/errors.ts';
   import { loadReceiptSettings, printErrorMessage, printLines, printReceipt } from '#lib/pos/receipt.ts';
   import { dailyRecapLines } from '#lib/pos/report-receipts.ts';
+  import SplitReceiptModal from '#lib/components/SplitReceiptModal.svelte';
+  import { activeFnbService } from '#lib/outlets/store.svelte.ts';
   import { session } from '#lib/auth/session.svelte.ts';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -50,6 +52,7 @@
   }
 
   // Cetak ulang dari daftar: selalu tercatat sebagai salinan (audit sale.reprint).
+  let perName = $state(''); // nota yang dicetak per nama
   let printingId = $state('');
   async function reprint(id: string) {
     if (printingId) return;
@@ -110,6 +113,9 @@
   const dt = (iso: string) => formatDateTime(iso, { dateStyle: 'short', timeStyle: 'medium' });
 </script>
 
+{#if perName}
+<SplitReceiptModal id={perName} onclose={() => (perName = '')} />
+{:else}
 <Modal {title} wide {onclose}>
   <div class="space-y-3 text-[13px]">
     <input
@@ -160,6 +166,9 @@
                 <button type="button" class="header-icon-btn disabled:opacity-50" aria-label={t('pos.receipt.reprint')} title={t('pos.receipt.reprint')} disabled={!!printingId} onclick={() => reprint(r.id)}>
                   <i class="{printingId === r.id ? 'icon-loader-circle animate-spin' : 'icon-printer'} text-[15px]"></i>
                 </button>
+                {#if activeFnbService() && r.status === 'completed' && !(Number(r.receivable) > 0)}
+                  <button type="button" class="header-icon-btn" aria-label={`${t('pos.split.receipts')} ${r.doc_no}`} title={t('pos.split.receipts')} onclick={() => (perName = r.id)}><i class="icon-users text-[15px]"></i></button>
+                {/if}
               </td>
               <td class="px-3 py-1.5 text-center font-semibold whitespace-nowrap">{r.doc_no}</td>
               <td class="px-3 py-1.5 text-end tabular-nums whitespace-nowrap">{money(r.total)}{#if Number(r.surcharge)}<span class="block text-[10.5px] text-[var(--text-tertiary)]">{t('pos.today.surchargeBadge', { amount: money(r.surcharge) })}</span>{/if}{#if Number(r.returned)}<span class="block text-[10.5px] font-medium text-[var(--color-warning-600,#d97706)]">{t('pos.today.returnedBadge', { amount: money(r.returned) })}</span>{/if}</td>
@@ -211,7 +220,7 @@
                           {/each}
                           <tr class="font-bold"><td colspan="4" class="px-2.5 py-1.5 text-end">{t('pos.today.sumRow.total')}</td><td class="px-2.5 py-1.5 text-end tabular-nums">{money(d.total)}</td></tr>
                           {#each d.payments as p}
-                            <tr><td colspan="4" class="px-2.5 py-1 text-end text-[var(--text-secondary)]">{p.method_name || methodLabel(p.method)}{#if p.ref_no} · {p.ref_no}{/if}</td><td class="px-2.5 py-1 text-end tabular-nums">{money(p.amount)}</td></tr>
+                            <tr><td colspan="4" class="px-2.5 py-1 text-end text-[var(--text-secondary)]">{p.method_name || methodLabel(p.method)}{#if p.payer} ({p.payer}){/if}{#if p.ref_no} · {p.ref_no}{/if}</td><td class="px-2.5 py-1 text-end tabular-nums">{money(p.amount)}</td></tr>
                           {/each}
                           {#if Number(d.change)}
                             <tr><td colspan="4" class="px-2.5 py-1 text-end text-[var(--text-secondary)]">{t('pos.today.sumRow.change')}</td><td class="px-2.5 py-1 text-end tabular-nums">{money(d.change)}</td></tr>
@@ -317,3 +326,4 @@
     {/if}
   </div>
 </Modal>
+{/if}

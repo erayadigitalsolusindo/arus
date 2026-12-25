@@ -114,12 +114,12 @@ function receiptVars(rc: Receipt, copy: number) {
   const items = sale.lines.map((l) => ({
     'item.name': l.name, 'item.sku': l.sku, 'item.qty': qty(l.qty), 'item.unit': l.unit, 'item.price': money(l.unit_price), 'item.total': money(l.line_total),
     'item.discount': toCents(l.discount) > 0n ? `-${money(l.discount)}` : '',
-    'item.options': optionText(l)
+    'item.options': optionText(l), 'item.payer': l.payer ?? ''
   }));
   const payments = sale.payments.map((p) => {
     const base = toCents(p.amount) + (p.fee_bearer === 'customer' ? toCents(p.fee) : 0n);
     const code = toCents(p.unique_code ?? '0');
-    return { 'pay.method': p.method_name, 'pay.amount': amt(base), 'pay.ref': p.ref_no, 'pay.code': code > 0n ? amt(code) : '', 'pay.total': amt(base + code) };
+    return { 'pay.method': p.method_name, 'pay.amount': amt(base), 'pay.ref': p.ref_no, 'pay.payer': p.payer ?? '', 'pay.code': code > 0n ? amt(code) : '', 'pay.total': amt(base + code) };
   });
   return { vars, rows: { items, payments } };
 }
@@ -173,7 +173,10 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
 
     items: () =>
       build((push) => {
+        let payer = '';
         for (const l of sale.lines) {
+          if (l.payer && l.payer !== payer) wrap(l.payer, w).forEach((s) => push(s, { bold: true }));
+          payer = l.payer ?? '';
           if (st.item_style === 'one') {
             // Satu baris per barang: "2x Nama barang ........ 10.000" (harga satuan tidak dicetak).
             const tot = money(l.line_total);
@@ -214,9 +217,10 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
 
     payments: () =>
       build((push) => {
+        if (rc.part && !rc.bill && !sale.payments.length) return void push(center(t('pos.receipt.settled'), w), { bold: true }); // dibayari orang lain: rinciannya ada di nota asli
         for (const p of sale.payments) {
           const fee = p.fee_bearer === 'customer' ? toCents(p.fee) : 0n;
-          push(lr(p.method_name, amt(toCents(p.amount) + fee), w));
+          push(lr(p.payer && !rc.part ? `${p.method_name} (${p.payer})` : p.method_name, amt(toCents(p.amount) + fee), w));
           const code = toCents(p.unique_code ?? '0');
           if (code > 0n) {
             push(lr(`  ${t('pos.erapay.breakCode')}`, `+${amt(code)}`, w));
@@ -251,10 +255,13 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
 
   // Tanda BELUM DIBAYAR ditambahkan di luar desain outlet, jadi template buatan sendiri tidak bisa menghilangkannya.
   const mark = (lines: ReceiptLine[]): ReceiptLine[] => {
-    if (!rc.bill) return lines;
+    // Bagian satu nama juga selalu ditandai, supaya tidak dikira nota utuh.
+    const bold = (s: string) => wrap(s, w).map((l) => ({ text: center(l, w), bold: true }));
+    const who = rc.payer ? bold(t('pos.receipt.payer', { name: rc.payer })) : rc.part ? bold(t('pos.split.unassigned')) : [];
+    if (!rc.bill) return rc.part ? [...who, ...bold(t('pos.receipt.partOf', { no: sale.doc_no })), { text: '-'.repeat(w) }, ...lines] : lines;
     const unpaid = { text: center(t('pos.receipt.unpaid'), w), bold: true };
-    const table = rc.table_name ? wrap(`${t('pos.receipt.table')}: ${rc.table_name}`, w).map((l) => ({ text: center(l, w), bold: true })) : [];
-    return [{ text: center(t('pos.receipt.bill'), w), bold: true }, unpaid, ...table, { text: '-'.repeat(w) }, ...lines, { text: '-'.repeat(w) }, unpaid];
+    const table = rc.table_name ? bold(`${t('pos.receipt.table')}: ${rc.table_name}`) : [];
+    return [{ text: center(t('pos.receipt.bill'), w), bold: true }, unpaid, ...table, ...who, { text: '-'.repeat(w) }, ...lines, { text: '-'.repeat(w) }, unpaid];
   };
 
   if (store.template?.trim()) {
@@ -395,6 +402,12 @@ export async function printReceipt(saleId: string, opts: { reprint?: boolean } =
   const copy = opts.reprint ? (await sales.reprint(saleId)).copy : 0;
   const rc = await sales.receipt(saleId);
   return printLines(receiptLines(rc, settings.paper, copy), settings);
+}
+
+/** Cetak beberapa struk berurutan: tagihan atau struk per nama. */
+export async function printReceipts(list: Receipt[]): Promise<void> {
+  const settings = loadReceiptSettings();
+  for (const rc of list) await printLines(receiptLines(rc, settings.paper), settings);
 }
 
 /** Struk uji untuk tombol "Tes printer" di pengaturan. */

@@ -6,6 +6,7 @@
   import { can } from '#lib/auth/session.svelte.ts';
   import { t, formatCurrency, formatDateTime } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
+  import { centsToNumber, toCents } from '#lib/pos/money.ts';
   import type { FnbTable } from '#lib/outlets/api.ts';
   import { loadFloor, orders, type Order } from '#lib/orders/api.ts';
 
@@ -26,6 +27,9 @@
   const loose = $derived(mode === 'move' ? [] : (list?.filter((o) => !o.table_id) ?? []));
   let error = $state('');
   let cancelling = $state.raw<Order | null>(null);
+
+  const cents = (c: bigint) => formatCurrency(centsToNumber(c));
+  const paidText = (o: Order) => t('pos.split.paidSoFar', { paid: cents(toCents(o.paid ?? '')), rest: cents(toCents(o.total ?? '') - toCents(o.paid ?? '')) });
 
   async function load() {
     error = '';
@@ -51,6 +55,7 @@
     <span class="w-full truncate text-[14.5px] font-bold">{title}</span>
     {#if o}
       <span class="text-[13.5px] font-bold tabular-nums">{o.total ? formatCurrency(Number(o.total)) : '–'}</span>
+      {#if o.paid}<span class="text-[11.5px] font-semibold tabular-nums text-[var(--color-success-600)]">{paidText(o)}</span>{/if}
       <span class="w-full truncate text-[11.5px] text-[var(--text-secondary)]">{[t('pos.orders.no', { no: o.queue_no }), o.label, formatDateTime(new Date(o.created_at), { timeStyle: 'short' })].filter(Boolean).join(' · ')}</span>
     {:else}
       <span class="text-[12.5px] text-[var(--color-success-600)]">{t('pos.orders.free')}</span>
@@ -120,10 +125,10 @@
             <span class="grid h-11 min-w-11 shrink-0 place-items-center rounded-md bg-[var(--color-primary-600)] px-2 text-[17px] font-extrabold tabular-nums text-white">{o.queue_no}</span>
             <div class="min-w-0 grow leading-tight">
               <div class="truncate text-[13.5px] font-bold">{[o.table_name, o.label].filter(Boolean).join(' · ') || t('pos.orders.no', { no: o.queue_no })}</div>
-              <div class="text-[12px] text-[var(--text-secondary)]">{t(`pos.orders.${o.service_type}`)} · {t('pos.pendingLines', { count: o.line_count })}{o.total ? ` · ${formatCurrency(Number(o.total))}` : ''} · {formatDateTime(new Date(o.created_at), { dateStyle: 'short', timeStyle: 'short' })}</div>
+              <div class="text-[12px] text-[var(--text-secondary)]">{t(`pos.orders.${o.service_type}`)} · {t('pos.pendingLines', { count: o.line_count })}{o.total ? ` · ${formatCurrency(Number(o.total))}` : ''}{o.paid ? ` · ${paidText(o)}` : ''} · {formatDateTime(new Date(o.created_at), { dateStyle: 'short', timeStyle: 'short' })}</div>
             </div>
             <button type="button" class="btn btn-primary btn-sm" disabled={busy} onclick={() => onopen(o)}>{t('pos.pendingOpen')}</button>
-            {#if can('sales_orders', 'delete')}
+            {#if can('sales_orders', 'delete') && !o.paid}
               <button type="button" class="btn btn-sm" onclick={() => (cancelling = o)}>{t('pos.orders.cancel')}</button>
             {/if}
           </div>

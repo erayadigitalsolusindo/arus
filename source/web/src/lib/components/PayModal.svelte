@@ -8,6 +8,8 @@
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import { newIdempotencyKey, sales, type Quote, type Sale, type SaleInput } from '#lib/sales/api.ts';
   import { orders } from '#lib/orders/api.ts';
+  import SplitReceiptModal from '#lib/components/SplitReceiptModal.svelte';
+  import { activeFnbService } from '#lib/outlets/store.svelte.ts';
   import { approvals, type Approver } from '#lib/approval/api.ts';
   import { paymentMethodsLookup, type PaymentMethod } from '#lib/catalog/api.ts';
   import { centsToNumber, toCents } from '#lib/pos/money.ts';
@@ -26,6 +28,7 @@
     ondone,
     edit,
     order,
+    split,
     member = null,
     credit = null,
     onwait,
@@ -51,6 +54,8 @@
     edit?: { id: string; reason: string };
     /** Membayar pesanan terbuka dengan id ini (itemnya diambil server dari pesanan). */
     order?: string;
+    /** Membayar satu tagihan split bill dari `order`: penanda isinya dan bagian tiap nama (sen). */
+    split?: { rev: string; payers: { name: string; total: bigint }[] };
     /** Member yang dipilih di kasir (kredit hanya untuk member) dan syarat kreditnya dari quote. */
     member?: { id: string; name: string; deposit?: string } | null;
     credit?: Quote['credit'] | null;
@@ -58,23 +63,29 @@
 
   // Jenis transaksi mengikuti layar legacy: F1 Tunai, F2 Kredit, F3 Non-tunai, F4 Split.
   type Mode = 'cash' | 'credit' | 'noncash' | 'split';
-  type Field = { amount: string; ref: string };
-  const MODES: { id: Mode; key: string; label: string; enabled: boolean }[] = [
+  type Field = { amount: string; ref: string; payer: string };
+  /** Satu baris pembayaran. Kuncinya id metode, kecuali di split bill: beberapa orang bisa membayar dengan metode yang sama. */
+  type Row = PaymentMethod & { row: string };
+  const ALL_MODES: { id: Mode; key: string; label: string; enabled: boolean }[] = [
     { id: 'cash', key: 'F1', label: 'pos.mode.cash', enabled: true },
     { id: 'credit', key: 'F2', label: 'pos.mode.credit', enabled: true },
     { id: 'noncash', key: 'F3', label: 'pos.mode.noncash', enabled: true },
     { id: 'split', key: 'F4', label: 'pos.mode.split', enabled: true }
   ];
+  const MODES = $derived(split ? ALL_MODES.filter((m) => m.id !== 'credit') : ALL_MODES);
+  const payers = $derived(split?.payers ?? []);
+  const several = $derived(payers.length > 1);
   /** Metode yang tampil untuk tiap jenis transaksi (dari master Metode Pembayaran). Hanya yang tampil yang ikut dikirim. */
-  const showFor = (list: PaymentMethod[], mode: Mode, pickedId = '', splitIds: string[] = []): PaymentMethod[] => {
+  const showFor = (list: PaymentMethod[], mode: Mode, pickedId = '', splitIds: { row: string; id: string }[] = []): Row[] => {
+    const one = (m: PaymentMethod): Row => ({ ...m, row: m.id });
     switch (mode) {
       case 'cash':
-        return list.filter((m) => m.kind === 'cash');
+        return list.filter((m) => m.kind === 'cash').map(one);
       case 'noncash':
-        return list.filter((m) => m.id === pickedId); // satu metode dipilih kasir (QRIS, DANA, Debit BCA, ...)
+        return list.filter((m) => m.id === pickedId).map(one); // satu metode dipilih kasir (QRIS, DANA, Debit BCA, ...)
       case 'split':
       case 'credit': // kredit: baris pembayaran di muka (DP) yang ditambahkan kasir; boleh kosong
-        return splitIds.flatMap((id) => list.filter((m) => m.id === id)); // baris yang ditambahkan kasir, berurutan
+        return splitIds.flatMap(({ row, id }) => list.filter((m) => m.id === id).map((m) => ({ ...m, row }))); // baris yang ditambahkan kasir, berurutan
       default:
         return [];
     }
@@ -86,7 +97,7 @@
   const money = (c: bigint) => formatCurrency(centsToNumber(c), 'IDR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   /** Isian kosong untuk tiap metode; tunai langsung berisi uang pas bila diminta. */
   const blank = (list: PaymentMethod[], exactCash = false): Record<string, Field> =>
-    Object.fromEntries(list.map((m) => [m.id, { amount: exactCash && m.kind === 'cash' ? dec(untrack(() => total)) : '', ref: '' }]));
+    Object.fromEntries(list.map((m) => [m.id, { amount: exactCash && m.kind === 'cash' ? dec(untrack(() => total)) : '', ref: '', payer: '' }]));
 
   let methods = $state<PaymentMethod[]>([]);
   let methodsReady = $state(false);
@@ -108,47 +119,54 @@
   const nonCashKinds = $derived(kindsOf(nonCashMethods));
   const pickedKind = $derived(methods.find((m) => m.id === pickedId)?.kind ?? '');
   /** Jenis -> metode pertama yang bebas (dipakai saat kasir mengganti jenis). */
-  const firstOfKind = (k: string, taken: string[] = []) => methods.find((m) => m.kind === k && !taken.includes(m.id));
+  const firstOfKind = (k: string) => methods.find((m) => m.kind === k);
   /** Baris MDR di bawah isian: tarif, nominal biaya, dan siapa yang menanggung. Kosong bila metode tanpa biaya atau jumlah belum diisi. */
-  const feeLine = (m: PaymentMethod) => {
+  const feeLine = (m: Row) => {
     const amt = amountOf(m);
     const rate = feeRate(m, amt, money);
     if (amt <= 0n || !rate) return '';
     return t('pos.feeLine', { rate, fee: money(feeCents(m, amt)), who: t(m.fee_bearer === 'customer' ? 'catalog.paymentMethods.bearerCustomer' : 'catalog.paymentMethods.bearerStore') });
   };
-  let splitIds = $state<string[]>([]);
+  let splitIds = $state.raw<{ row: string; id: string }[]>([]);
+  let rowSeq = 0;
   const shown = $derived(showFor(methods, mode, pickedId, splitIds));
-  const splitFree = $derived(methods.filter((m) => !splitIds.includes(m.id)));
+  /** Metode ini masih boleh dipakai baris lain. QRIS EraPay selalu satu: tagihannya satu per nota. */
+  const free = (id: string) => (several && id !== eraId) || !splitIds.some((x) => x.id === id);
+  const splitFree = $derived(methods.filter((m) => free(m.id)));
   const multi = $derived(mode === 'split' || mode === 'credit'); // beberapa baris metode
   const isCredit = $derived(mode === 'credit');
   /** Split: tambah satu baris metode; jumlah awalnya = sisa yang belum terbayar. */
   async function addSplit(id?: string) {
     const m = id ? methods.find((x) => x.id === id) : splitFree[0];
-    if (!m || splitIds.includes(m.id)) return;
+    if (!m || !free(m.id)) return;
     const rest = total - paid;
-    splitIds = [...splitIds, m.id];
-    fields[m.id] = { amount: rest > 0n && mode !== 'credit' ? dec(rest) : '', ref: '' };
+    const row = several ? `${m.id}:${rowSeq++}` : m.id;
+    splitIds = [...splitIds, { row, id: m.id }];
+    fields[row] = { amount: rest > 0n && mode !== 'credit' ? dec(rest) : '', ref: '', payer: '' };
     await tick();
-    const el = [...(body?.querySelectorAll<HTMLInputElement>('input[data-pay]') ?? [])].find((x) => x.getAttribute('aria-label') === m.name);
+    const el = body?.querySelector<HTMLInputElement>(`input[data-row="${row}"]`);
     el?.focus();
     el?.select();
   }
   /** Ganti jenis pada baris split: pindah ke metode bebas pertama dari jenis itu. */
-  function changeKind(oldId: string, kind: string) {
-    const next = firstOfKind(kind, splitIds);
-    if (next) swapSplit(oldId, next.id);
+  function changeKind(row: string, kind: string) {
+    const next = methods.find((m) => m.kind === kind && free(m.id));
+    if (next) swapSplit(row, next.id);
   }
-  function removeSplit(id: string) {
-    splitIds = splitIds.filter((x) => x !== id);
-    fields[id] = { amount: '', ref: '' };
+  function removeSplit(row: string) {
+    splitIds = splitIds.filter((x) => x.row !== row);
+    fields[row] = { amount: '', ref: '', payer: '' };
   }
   /** Ganti metode pada baris split (jumlah dan referensi ikut pindah). */
-  function swapSplit(oldId: string, newId: string) {
-    if (oldId === newId || splitIds.includes(newId)) return;
-    fields[newId] = { ...fields[oldId] };
-    fields[oldId] = { amount: '', ref: '' };
-    splitIds = splitIds.map((x) => (x === oldId ? newId : x));
+  function swapSplit(old: string, id: string) {
+    if (splitIds.some((x) => x.row === old && x.id === id) || !free(id)) return;
+    const row = several ? `${id}:${rowSeq++}` : id;
+    fields[row] = { ...fields[old] };
+    fields[old] = { amount: '', ref: '', payer: '' };
+    splitIds = splitIds.map((x) => (x.row === old ? { row, id } : x));
   }
+  /** Yang dibayar atas nama ini dibanding bagiannya: positif = kembalian orang itu. */
+  const payerDiff = (name: string) => entered.filter((m) => fields[m.row].payer === name).reduce((s, m) => s + amountOf(m), 0n) - (payers.find((p) => p.name === name)?.total ?? 0n);
   /** Label chip: tarif biasa (+ MDR flat transaksi kecil); kosong bila tanpa biaya. */
   const feeLabel = (m: PaymentMethod) => feeChip(m, money);
   /** Pilih metode non-tunai: isian lain dikosongkan, jumlah langsung pas dengan total. */
@@ -159,7 +177,7 @@
     await tick();
     focusFirst();
   }
-  const amountOf = (m: PaymentMethod) => toCents(fields[m.id]?.amount ?? '');
+  const amountOf = (m: Row) => toCents(fields[m.row]?.amount ?? '');
   const entered = $derived(shown.filter((m) => amountOf(m) > 0n));
   const paid = $derived(entered.reduce((s, m) => s + amountOf(m), 0n));
   const cashPaid = $derived(entered.filter((m) => m.kind === 'cash').reduce((s, m) => s + amountOf(m), 0n));
@@ -238,7 +256,7 @@
       eraAttempt += 1;
       const c = await erapay.create(dec(amountOf(eraM)), `${key}-q${eraAttempt}`);
       eraCharge = { ...c, started: Date.now() };
-      fields[eraM.id].ref = c.id;
+      fields[eraM.row].ref = c.id;
       eraQr = c.qr_value ? await (await import('qrcode')).toDataURL(c.qr_value, { margin: 1, width: 280 }) : '';
       eraPoll();
     } catch (e) {
@@ -305,6 +323,15 @@
     error = '';
     splitIds = [];
     serverOver = false;
+    if (next === 'split' && several) {
+      // Satu baris per nama berisi bagiannya; kasir tinggal mengganti metode atau jumlahnya.
+      const m = methods.find((x) => x.kind === 'cash') ?? methods.find((x) => x.id !== eraId);
+      const own = payers.filter((p) => p.total > 0n);
+      splitIds = m ? own.map(() => ({ row: `${m.id}:${rowSeq++}`, id: m.id })) : [];
+      splitIds.forEach(({ row }, i) => (fields[row] = { amount: dec(own[i].total), ref: '', payer: own[i].name }));
+      await tick();
+      return focusFirst();
+    }
     if (next === 'split') {
       await addSplit(methods.find((m) => m.kind === 'cash')?.id);
       return;
@@ -390,12 +417,13 @@
           ...(overLimit && !baseApproval ? { approval: { user_id: creditApproverId, pin: creditPin } } : {}),
           ...(forceEra ? { force_erapay: true, approval: { user_id: eraForceApproverId, pin: eraForcePin } } : {}),
           payments: entered.map((m) => {
-            const f = fields[m.id];
+            const f = fields[m.row];
             const ref = f.ref.trim().slice(0, 100);
-            return { method_id: m.id, amount: dec(toCents(f.amount)), ...(ref ? { ref_no: ref } : {}) };
+            const payer = payers.length === 1 ? payers[0].name : f.payer;
+            return { method_id: m.id, amount: dec(toCents(f.amount)), ...(ref ? { ref_no: ref } : {}), ...(payer ? { payer } : {}) };
           })
         };
-      done = edit ? await sales.edit(edit.id, { ...payload, reason: edit.reason }, key) : order ? await orders.pay(order, payload, key) : await sales.create(payload, key);
+      done = edit ? await sales.edit(edit.id, { ...payload, reason: edit.reason }, key) : order && split ? await orders.splitPay(order, { ...payload, rev: split.rev }, key) : order ? await orders.pay(order, payload, key) : await sales.create(payload, key);
     } catch (e) {
       error = describe(e);
     } finally {
@@ -415,6 +443,7 @@
   let printed = $state(false);
   let printing = $state(false);
   let printError = $state('');
+  let perName = $state(false);
 
   async function print() {
     if (!done || printing) return;
@@ -435,6 +464,9 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
+{#if perName && done}
+<SplitReceiptModal id={done.id} onclose={() => (perName = false)} />
+{:else}
 <Modal title={done ? t('pos.paidTitle') : edit ? t('pos.edit.payTitle') : t('pos.payTitle')} onclose={done ? ondone : onclose} wide={!done}>
   {#if done}
     <div class="text-center space-y-3 py-2">
@@ -479,11 +511,14 @@
         }}
       >
         <!-- Fokus awal di "Transaksi baru" (Enter = lanjut); cetak ada di kanannya (→ lalu Enter). -->
-        <button type="button" class="btn btn-primary flex-1" onclick={ondone} use:focusOnMount>{t('pos.newSale')}</button>
+        <button type="button" class="btn btn-primary flex-1" onclick={ondone} use:focusOnMount>{split ? t('pos.split.next') : t('pos.newSale')}</button>
         <button type="button" class="btn btn-outline flex-1 disabled:opacity-60" onclick={print} disabled={printing}>
           <i class="icon-printer text-[14px]"></i>{printing ? t('pos.receipt.printing') : printed ? t('pos.receipt.reprint') : t('pos.receipt.print')}
         </button>
       </div>
+      {#if activeFnbService() && !(Number(done.receivable) > 0) && payers.length !== 1}
+        <button type="button" class="btn min-h-11 w-full" onclick={() => (perName = true)}><i class="icon-users text-[14px]"></i>{t('pos.split.receipts')}</button>
+      {/if}
       {#if done.erapay_pending}
         <div class="rounded border border-[var(--color-warning-500)]/40 bg-[color-mix(in_oklab,var(--color-warning-500)_10%,transparent)] px-3 py-2 text-start text-[12.5px]">
           <p class="font-bold text-[var(--color-warning-600)]"><i class="icon-shield-alert me-1"></i>{t('pos.erapay.pendingTitle')}</p>
@@ -548,7 +583,7 @@
           </div>
         {/if}
       {/if}
-      {#each shown as m (m.id)}
+      {#each shown as m (m.row)}
       <div class={multi ? 'rounded border border-[var(--border-subtle)] p-2.5 space-y-2' : ''}>
         {#if multi}
           <div class="grid sm:grid-cols-[170px_minmax(0,1fr)] gap-2 items-center">
@@ -558,12 +593,12 @@
                 <Select
                   ariaLabel={t('pos.pickKind')}
                   value={m.kind}
-                  onchange={(k) => changeKind(m.id, k)}
-                  options={KIND_ORDER.filter((k) => k === m.kind || methods.some((x) => x.kind === k && !splitIds.includes(x.id))).map((k) => ({ value: k, label: kindName(k) }))}
+                  onchange={(k) => changeKind(m.row, k)}
+                  options={KIND_ORDER.filter((k) => k === m.kind || methods.some((x) => x.kind === k && free(x.id))).map((k) => ({ value: k, label: kindName(k) }))}
                 />
               </div>
               {#if splitIds.length > 1 || isCredit}
-                <button type="button" class="header-icon-btn shrink-0" aria-label={t('pos.splitRemove')} title={t('pos.splitRemove')} onclick={() => removeSplit(m.id)}><i class="icon-x text-[15px]"></i></button>
+                <button type="button" class="header-icon-btn shrink-0" aria-label={t('pos.splitRemove')} title={t('pos.splitRemove')} onclick={() => removeSplit(m.row)}><i class="icon-x text-[15px]"></i></button>
               {/if}
             </div>
           </div>
@@ -572,9 +607,23 @@
             <Select
               ariaLabel={t('pos.pickMethod')}
               value={m.id}
-              onchange={(v) => swapSplit(m.id, v)}
-              options={methods.filter((x) => x.kind === m.kind && (x.id === m.id || !splitIds.includes(x.id))).map((x) => ({ value: x.id, label: x.name }))}
+              onchange={(v) => swapSplit(m.row, v)}
+              options={methods.filter((x) => x.kind === m.kind && (x.id === m.id || free(x.id))).map((x) => ({ value: x.id, label: x.name }))}
             />
+          </div>
+        {/if}
+        {#if several}
+          {@const who = fields[m.row].payer}
+          {@const share = payers.find((p) => p.name === who)}
+          {@const over = payerDiff(who)}
+          <div class="grid sm:grid-cols-[170px_minmax(0,1fr)] gap-2 items-center {multi ? '' : 'mb-2'}">
+            <div class="text-[16px] font-semibold">{t('pos.split.payer')}:</div>
+            <div>
+              <Select ariaLabel={t('pos.split.payer')} bind:value={fields[m.row].payer} options={[{ value: '', label: t('pos.split.anyPayer') }, ...payers.map((p) => ({ value: p.name, label: p.name }))]} />
+              {#if multi && share}
+                <p class="mt-1 text-[12px] text-[var(--text-secondary)]">{t('pos.split.share', { name: who, amount: money(share.total) })}{#if over !== 0n}{' · '}<b class={over < 0n ? 'text-[var(--color-danger-600)]' : 'text-[var(--color-success-600)]'}>{t(over < 0n ? 'pos.split.shareShort' : 'pos.split.shareChange', { amount: money(over < 0n ? -over : over) })}</b>{/if}</p>
+              {/if}
+            </div>
           </div>
         {/if}
         <div class="grid sm:grid-cols-[170px_minmax(0,1fr)] gap-2 items-start">
@@ -582,7 +631,8 @@
           <div class="space-y-1.5">
             <MoneyInput
               data-pay
-              bind:value={fields[m.id].amount}
+              data-row={m.row}
+              bind:value={fields[m.row].amount}
               placeholder="0"
               aria-label={m.name}
               class="w-full h-11 px-3 text-end text-[22px] tabular-nums rounded border border-[var(--border-default)] bg-[var(--surface-base)] outline-none focus:border-[var(--color-primary-500)]"
@@ -641,7 +691,7 @@
                 {#if eraError}<p role="alert" class="text-[12px] text-[var(--color-danger-600)]">{eraError}</p>{/if}
               </div>
             {:else if hasRef(m)}
-              <input data-pay bind:value={fields[m.id].ref} maxlength="100" autocomplete="off" placeholder={t(('pos.payRefFor.' + (m.kind === 'cash' ? 'transfer' : m.kind)) as 'pos.payRefFor.transfer')} aria-label={t('pos.payRef')} class="w-full h-9 px-2 text-[13px] rounded border border-[var(--border-default)] bg-[var(--surface-base)] outline-none focus:border-[var(--color-primary-500)]" />
+              <input data-pay bind:value={fields[m.row].ref} maxlength="100" autocomplete="off" placeholder={t(('pos.payRefFor.' + (m.kind === 'cash' ? 'transfer' : m.kind)) as 'pos.payRefFor.transfer')} aria-label={t('pos.payRef')} class="w-full h-9 px-2 text-[13px] rounded border border-[var(--border-default)] bg-[var(--surface-base)] outline-none focus:border-[var(--color-primary-500)]" />
             {/if}
           </div>
         </div>
@@ -651,7 +701,7 @@
       {#if multi && splitFree.length > 0}
         <div class="grid sm:grid-cols-[170px_minmax(0,1fr)] gap-2">
           <span></span>
-          <button type="button" class="btn btn-sm justify-self-start" onclick={() => addSplit()}><i class="icon-plus me-1"></i>{isCredit ? t('pos.credit.dpAdd') : t('pos.splitAdd')}</button>
+          <button type="button" class="btn btn-sm justify-self-start" onclick={() => addSplit()}><i class="icon-plus me-1"></i>{isCredit ? t('pos.credit.dpAdd') : several ? t('pos.split.addPayment') : t('pos.splitAdd')}</button>
         </div>
       {/if}
 
@@ -700,7 +750,7 @@
 
       {#if surcharge > 0n}
         <div class="rounded border border-[var(--color-warning-500)]/40 bg-[color-mix(in_oklab,var(--color-warning-500)_10%,transparent)] p-2.5 space-y-1 text-[13px]">
-          {#each customerFees as x (x.m.id)}
+          {#each customerFees as x (x.m.row)}
             <div class="flex justify-between gap-3"><span>{x.m.name}: {t('pos.feeCustomerHint', { amount: money(x.amount + x.fee), fee: money(x.fee) })}</span></div>
           {/each}
           <div class="flex justify-between gap-3 font-semibold"><span>{t('pos.surcharge')}</span><span class="tabular-nums">+{money(surcharge)}</span></div>
@@ -736,3 +786,4 @@
     </div>
   {/if}
 </Modal>
+{/if}

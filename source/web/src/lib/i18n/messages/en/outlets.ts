@@ -41,8 +41,8 @@ Repeat per item: {each items} … {/each} (also {each payments}).
 Store: {store.name} {store.outlet} {store.code} {store.address} {store.phone} {store.header} {store.footer}
 Sale: {doc_no} {queue_no} {date} {cashier} {member} {salesperson} {note} {status} {copy}
 Amounts: {subtotal} {discount} {service_charge} {tax_store} {tax_gov} {other_cost} {surcharge} {total} {paid} {change} {receivable} {saved} {points_earned}
-Per item: {item.name} {item.sku} {item.qty} {item.unit} {item.price} {item.total} {item.discount} {item.options}
-Per payment: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.total} (QRIS unique code and total to pay)`,
+Per item: {item.name} {item.sku} {item.qty} {item.unit} {item.price} {item.total} {item.discount} {item.options} {item.payer}
+Per payment: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.payer} {pay.total} (QRIS unique code and total to pay)`,
     open: 'Receipt design',
     title: 'Receipt design',
     hint: 'Set the receipt layout, sizes and logo. Fonts stay the printer built-in ones. The preview uses a sample sale.',

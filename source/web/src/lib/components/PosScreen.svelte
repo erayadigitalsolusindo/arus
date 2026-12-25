@@ -31,6 +31,7 @@
   import { shifts, type Shift } from '#lib/shift/api.ts';
   import MenuOptionsModal from '#lib/components/MenuOptionsModal.svelte';
   import OrdersModal from '#lib/components/OrdersModal.svelte';
+  import SplitBillModal from '#lib/components/SplitBillModal.svelte';
   import OrderStatusModal from '#lib/components/OrderStatusModal.svelte';
   import SoldOutModal from '#lib/components/SoldOutModal.svelte';
   import CancelModal, { type CancelInput } from '#lib/components/CancelModal.svelte';
@@ -644,7 +645,7 @@
 
   // ---------- Pesanan terbuka di server (Mode Restoran) ----------
   // Keranjang = item yang belum dikirim di depan, disusul isi pesanan dari server (sent). Urutannya sama dengan quote.lines.
-  type OrderCtx = { id: string; no: number; label: string; service: ServiceType; table: string; outletId: string; cancels: ItemCancel[] };
+  type OrderCtx = { id: string; no: number; label: string; service: ServiceType; table: string; outletId: string; cancels: ItemCancel[]; /** jumlah tagihan split bill yang sudah dibayar; '' = belum ada */ paid: string };
   let order = $state<OrderCtx | null>(null);
   let orderBusy = $state(false); // sedang mengirim: keranjang dikunci supaya item yang baru diketik tidak tertimpa jawaban server
   let orderTick = $state(0); // naik = hitung ulang dan ambil isi pesanan terbaru
@@ -657,7 +658,7 @@
   let orderService = $state<ServiceType>('dine_in');
   const unsent = $derived(cart.filter((l) => !l.sent));
   const orderTitle = (o: OrderCtx) => [t('pos.orders.no', { no: o.no }), o.table || t(`pos.orders.${o.service}`), o.label].filter(Boolean).join(' · ');
-  const ctxOf = (o: Order): OrderCtx => ({ id: o.id, no: o.queue_no, label: o.label, service: o.service_type, table: o.table_name ?? '', outletId: session.outlet?.id ?? '', cancels: o.cancels ?? [] });
+  const ctxOf = (o: Order): OrderCtx => ({ id: o.id, no: o.queue_no, label: o.label, service: o.service_type, table: o.table_name ?? '', outletId: session.outlet?.id ?? '', cancels: o.cancels ?? [], paid: o.paid ?? '' });
   const closedError = () => new ApiError(409, 'ORDER_CLOSED', '');
   // Kirim ulang isi yang sama setelah gagal memakai kunci yang sama, jadi tidak tersimpan dua kali.
   let sendKey = { body: '', key: '' };
@@ -806,12 +807,14 @@
       orderBusy = false;
     }
   }
-  async function payOrder() {
+  let splitting = $state(false); // dialog split bill terbuka
+  async function payOrder(split = false) {
     if (!order || orderBusy) return;
     const { id } = order;
     orderBusy = true;
     try {
       await sendItems(order);
+      if (split || order.paid) return void (splitting = true); // yang sudah dibayar sebagian hanya bisa dilunasi per tagihan
       const o = await orders.quote(id, buildSale(false)); // total terbaru: perangkat lain mungkin baru menambah item
       if (!o.quote) throw closedError();
       cart = sentLines(o.quote);
@@ -824,6 +827,17 @@
     } finally {
       orderBusy = false;
     }
+  }
+  function splitClosed(done: boolean) {
+    splitting = false;
+    if (order && done) {
+      flash(t('pos.split.done', { order: orderTitle(order) }));
+      return saleDone();
+    }
+    // Isian ini tidak berlaku begitu ada tagihan yang dibayar.
+    if (order) void orders.get(order.id).then((o) => o.paid && ((member = null), (redeem = ''), (vouchers = []), (otherCost = ''), (costs = []))).catch(() => {});
+    orderTick++;
+    void load(true);
   }
   async function openOrder(id: string) {
     if (orderBusy) return;
@@ -870,15 +884,15 @@
     if (order?.id !== id) return;
     cart = o.quote ? [...unsent, ...sentLines(o.quote)] : unsent;
     order = o.quote ? ctxOf(o) : null;
-    if (!order) flash(t('pos.orders.cancelledAll'));
+    if (!order) flash(o.status === 'paid' ? t('pos.split.done', { order: t('pos.orders.no', { no: o.queue_no }) }) : t('pos.orders.cancelledAll'));
   }
   const sentKey = (lines: Line[]) => lines.map((l) => (l.sent ? `${l.lineId}=${l.qty};` : '')).join('');
   /** Perangkat lain mungkin mengubah pesanan yang sedang dibuka; hitung ulang hanya bila isinya memang beda. */
   async function syncOrder() {
-    if (!order || paying || orderBusy) return;
+    if (!order || paying || splitting || orderBusy) return;
     const { id } = order;
     const o = await orders.get(id).catch(() => null);
-    if (!o || order?.id !== id || paying || orderBusy) return;
+    if (!o || order?.id !== id || paying || splitting || orderBusy) return;
     if (!o.quote || sentKey(sentLines(o.quote)) !== sentKey(cart)) orderTick++;
   }
   function closeOrders() {
@@ -975,7 +989,10 @@
   async function quoteOrder(id: string, body: Omit<SaleInput, 'payments'>): Promise<Quote> {
     const o = await orders.quote(id, body);
     if (!o.quote) throw closedError();
-    if (order?.id === id) order.cancels = o.cancels ?? [];
+    if (order?.id === id) {
+      order.cancels = o.cancels ?? [];
+      order.paid = o.paid ?? '';
+    }
     return o.quote;
   }
   const fresh = $derived(quote !== null && quoteFor === cartKey && !quoteError);
@@ -993,6 +1010,7 @@
   const issueText = (i: number) => (quote?.lines[i]?.issue ? issueTextOf(quote, i) : '');
   /** Pesan galat validasi quote: kupon yang tak lagi sah disebut dengan kodenya agar kasir tahu mana yang harus dilepas. */
   function validationText(e: ApiError): string {
+    if (Object.values(e.fields).includes('SPLIT_UNSUPPORTED')) return fieldMessage('SPLIT_UNSUPPORTED') ?? '';
     for (const [k, c] of Object.entries(e.fields)) {
       if (!k.startsWith('voucher_codes')) continue;
       const code = vouchers[Number(k.split('.')[1])];
@@ -1081,12 +1099,12 @@
     }
   }
   /** Bayar: tanpa shift terbuka, buka shift dulu (edit nota tidak butuh shift). */
-  function startPay() {
+  function startPay(split = false) {
     if (!editSale && shift === null) {
       shiftOpenDlg = true;
       return;
     }
-    if (order) return void payOrder();
+    if (order) return void payOrder(split);
     paying = true;
   }
   function shiftOpened(s: Shift) {
@@ -1501,11 +1519,12 @@
   {#if order}
     <div class="mx-3 mt-2 flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--color-primary-500)] bg-[color-mix(in_oklab,var(--color-primary-500)_10%,transparent)] px-3 py-2">
       <i class="icon-utensils text-[15px] text-[var(--color-primary-600)]"></i>
-      <span class="min-w-32 grow truncate text-[13px] font-bold">{orderTitle(order)}</span>
-      <div class="ms-auto flex shrink-0 gap-1.5">
+      <span class="min-w-32 grow truncate text-[13px] font-bold">{orderTitle(order)}{#if order.paid}<span class="block truncate text-[12px] font-semibold tabular-nums text-[var(--color-success-600)]">{t('pos.split.paidSoFar', { paid: money(toCents(order.paid)), rest: money(grand) })}</span>{/if}</span>
+      <div class="ms-auto flex flex-wrap justify-end gap-1.5">
         {#if order.service === 'dine_in'}<button type="button" class={btn} disabled={orderBusy} onclick={() => (ordersMode = 'move')}>{t('pos.orders.move')}</button>{/if}
         <button type="button" class={btn} disabled={orderBusy} onclick={printBill}><i class="icon-printer"></i> {t('pos.orders.bill')}</button>
-        <button type="button" class={btn} disabled={orderBusy} onclick={askMerge}>{t('pos.orders.merge')}</button>
+        <button type="button" class={btn} disabled={orderBusy || !cart.length} onclick={() => startPay(true)}><i class="icon-users"></i> {t('pos.split.button')}</button>
+        {#if !order.paid}<button type="button" class={btn} disabled={orderBusy} onclick={askMerge}>{t('pos.orders.merge')}</button>{/if}
         <button type="button" class={btn} disabled={orderBusy} onclick={leaveOrder}>{t('pos.orders.leave')}</button>
       </div>
     </div>
@@ -1986,7 +2005,7 @@
             <i class="icon-utensils block mx-auto mb-0.5 text-[13px]"></i>{t('pos.orders.save')}
           </button>
         {/if}
-        <button type="button" class="h-12 rounded text-[16px] font-extrabold text-white bg-[var(--color-success-600)] disabled:opacity-60 tabular-nums" disabled={payDisabled} title={editReady ? '' : t('pos.edit.notReady')} onclick={startPay}>
+        <button type="button" class="h-12 rounded text-[16px] font-extrabold text-white bg-[var(--color-success-600)] disabled:opacity-60 tabular-nums" disabled={payDisabled} title={editReady ? '' : t('pos.edit.notReady')} onclick={() => startPay()}>
           <i class="{editSale ? 'icon-save' : 'icon-wallet'} me-1.5"></i>{editSale ? t('pos.edit.save') : t('pos.pay')} : {money(grand)}
         </button>
       </div>
@@ -2321,7 +2340,7 @@
     <!-- Tombol bawah -->
     <footer class="cl-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-1.5">
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" class="cl-btn cl-btn-lg cl-btn-success font-bold" disabled={payDisabled} title={editReady ? 'Ctrl + S' : t('pos.edit.notReady')} onclick={startPay}>
+        <button type="button" class="cl-btn cl-btn-lg cl-btn-success font-bold" disabled={payDisabled} title={editReady ? 'Ctrl + S' : t('pos.edit.notReady')} onclick={() => startPay()}>
           <i class={editSale ? 'icon-save' : 'icon-wallet'}></i> Ctrl + S - {editSale ? t('pos.edit.save') : t('pos.classic.save')}
         </button>
         {#if activeFnbService() && !editSale}
@@ -2468,6 +2487,10 @@
     onclosed={() => (shift = null)}
     onopennew={() => ((shiftCloseId = null), (shiftOpenDlg = true))}
   />
+{/if}
+
+{#if splitting && order}
+  <SplitBillModal order={{ id: order.id, title: orderTitle(order) }} tax={taxOn} extras={!!member || vouchers.length > 0 || costsCents > 0n || toCents(otherCost) > 0n} note={saleNote()} salesperson={salesperson?.id} onclose={splitClosed} />
 {/if}
 
 {#if paying}

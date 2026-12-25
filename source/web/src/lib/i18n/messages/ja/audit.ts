@@ -98,6 +98,7 @@ const audit: Messages['audit'] = {
     fnb_order_move: '注文を別のテーブルに移動しました',
     fnb_order_merge: '注文を統合しました',
     fnb_order_item_cancel: '注文の商品を取り消しました',
+    fnb_order_bill_pay: '割り勘の会計1件の支払いを受け付けました',
     fnb_menu_sold_out: 'メニューを売り切れにしました',
     fnb_menu_available: '売り切れメニューの販売を再開しました',
     fnb_table_create: 'テーブルを追加しました',

@@ -98,6 +98,7 @@ const audit: Messages['audit'] = {
     fnb_order_move: 'Moved an order to another table',
     fnb_order_merge: 'Merged orders',
     fnb_order_item_cancel: 'Cancelled an order item',
+    fnb_order_bill_pay: 'Took payment for one bill of a split order',
     fnb_menu_sold_out: 'Marked a menu item sold out',
     fnb_menu_available: 'Reopened a sold-out menu item',
     fnb_table_create: 'Added a table',

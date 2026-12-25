@@ -96,6 +96,7 @@ export default {
     fnb_order_move: 'Memindahkan pesanan ke meja lain',
     fnb_order_merge: 'Menggabungkan pesanan',
     fnb_order_item_cancel: 'Membatalkan item pesanan',
+    fnb_order_bill_pay: 'Menerima pembayaran satu tagihan split bill',
     fnb_menu_sold_out: 'Menandai menu habis',
     fnb_menu_available: 'Membuka lagi menu yang habis',
     fnb_table_create: 'Menambah meja',

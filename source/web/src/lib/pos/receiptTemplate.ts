@@ -31,8 +31,8 @@ export const TEMPLATE_VARS = [
   'doc_no', 'queue_no', 'date', 'cashier', 'member', 'salesperson', 'note', 'status', 'copy',
   'subtotal', 'discount', 'service_charge', 'tax_store', 'tax_gov', 'other_cost', 'surcharge', 'total', 'paid', 'change', 'receivable', 'saved', 'points_earned'
 ] as const;
-export const ITEM_VARS = ['item.name', 'item.sku', 'item.qty', 'item.unit', 'item.price', 'item.total', 'item.discount', 'item.options'] as const;
-export const PAYMENT_VARS = ['pay.method', 'pay.amount', 'pay.ref', 'pay.code', 'pay.total'] as const;
+export const ITEM_VARS = ['item.name', 'item.sku', 'item.qty', 'item.unit', 'item.price', 'item.total', 'item.discount', 'item.options', 'item.payer'] as const;
+export const PAYMENT_VARS = ['pay.method', 'pay.amount', 'pay.ref', 'pay.code', 'pay.payer', 'pay.total'] as const;
 export const TEMPLATE_BLOCKS = ['info', 'items', 'totals', 'payments'] as const;
 export const MAX_TEMPLATE = 4000;
 
