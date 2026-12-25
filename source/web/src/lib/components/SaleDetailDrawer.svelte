@@ -15,7 +15,7 @@
     }
   }
   import { goto } from '$app/navigation';
-  import VoidSaleModal from '#lib/components/VoidSaleModal.svelte';
+  import CancelModal from '#lib/components/CancelModal.svelte';
   import SaleReturnModal from '#lib/components/SaleReturnModal.svelte';
   import SaleQrisStatus from '#lib/components/SaleQrisStatus.svelte';
   import ErrorAlert from '#lib/components/ErrorAlert.svelte';
@@ -138,9 +138,9 @@
   >
     <!-- Kepala: identitas nota -->
     <header class="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] px-5 pt-4 pb-3">
-      <div class="flex items-start gap-3">
+      <div class="flex flex-wrap items-start gap-3 sm:flex-nowrap">
         <span class="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-600)]/10 text-[var(--color-primary-600)]"><i class="icon-receipt text-[20px]"></i></span>
-        <div class="min-w-0 grow">
+        <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="font-mono text-[17px] font-bold tracking-tight">{d?.doc_no ?? '…'}</h2>
             {#if d}<span class="badge-soft {voided ? 'badge-danger' : superseded ? 'badge-warning' : 'badge-success'}">{statusLabel(d.status)}</span>{/if}
@@ -149,11 +149,16 @@
           </div>
           {#if d}<div class="mt-0.5 text-[12px] text-[var(--text-tertiary)]">{formatDateTime(d.created_at)}</div>{/if}
         </div>
-        {#if canEdit}
-          <button type="button" class="btn btn-sm" disabled={!sameOutlet} title={sameOutlet ? '' : t('errors.OUTLET_MISMATCH')} onclick={startEdit}><i class="icon-pencil me-1 text-[12px]"></i>{t('sales.detail.actions.edit')}</button>
-        {/if}
-        {#if canVoid}
-          <button type="button" class="btn btn-sm text-[var(--color-danger-600)]" onclick={() => (voiding = true)}><i class="icon-ban me-1 text-[12px]"></i>{t('sales.detail.actions.void')}</button>
+        {#if canEdit || canVoid}
+          <!-- Di HP tombol turun ke baris sendiri supaya tidak menimpa nomor nota. -->
+          <div class="order-last flex w-full gap-2 sm:order-none sm:w-auto sm:gap-3">
+            {#if canEdit}
+              <button type="button" class="btn btn-sm" disabled={!sameOutlet} title={sameOutlet ? '' : t('errors.OUTLET_MISMATCH')} onclick={startEdit}><i class="icon-pencil me-1 text-[12px]"></i>{t('sales.detail.actions.edit')}</button>
+            {/if}
+            {#if canVoid}
+              <button type="button" class="btn btn-sm text-[var(--color-danger-600)]" onclick={() => (voiding = true)}><i class="icon-ban me-1 text-[12px]"></i>{t('sales.detail.actions.void')}</button>
+            {/if}
+          </div>
         {/if}
         <button type="button" class="header-icon-btn" onclick={onclose} aria-label={t('common.close')}><i class="icon-x text-[16px]"></i></button>
       </div>
@@ -222,7 +227,7 @@
       </div>
 
       <!-- Tab -->
-      <div class="mt-4 flex gap-1 overflow-x-auto border-b border-[var(--border-subtle)] px-5 scroll-thin" role="tablist" aria-label={t('sales.detail.title')} tabindex="-1" onkeydown={tabKeys}>
+      <div class="mt-4 flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--border-subtle)] px-5 scroll-thin" role="tablist" aria-label={t('sales.detail.title')} tabindex="-1" onkeydown={tabKeys}>
         {#each tabs as tb (tb.id)}
           <button
             id="sd-tab-{tb.id}"
@@ -560,7 +565,8 @@
 {/if}
 
 {#if voiding && d}
-  <VoidSaleModal saleId={d.id} docNo={d.doc_no} onclose={() => (voiding = false)} ondone={() => { voiding = false; onchanged?.(); load(); }} />
+  {@const { id, doc_no: docNo } = d}
+  <CancelModal title={t('sales.detail.void.title', { docNo })} hint={t('sales.detail.void.hint')} confirm={t('sales.detail.void.confirm')} save={async (input) => { await api.void(id, input); voiding = false; onchanged?.(); void load(); }} onclose={() => (voiding = false)} />
 {/if}
 
 <style>

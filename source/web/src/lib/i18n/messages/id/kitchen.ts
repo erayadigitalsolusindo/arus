@@ -7,6 +7,15 @@ export default {
   status: { new: 'Baru', cooking: 'Dimasak', ready: 'Siap', served: 'Tersaji' },
   act: { new: 'Mulai masak', cooking: 'Siap', ready: 'Tersaji' },
   cancelled: 'DIBATALKAN',
+  cancelledQty: 'Batal {n}',
+  soldOut: {
+    title: 'Menu habis',
+    hint: 'Menu yang ditandai habis tidak bisa dipesan di outlet ini sampai dibuka lagi. Pesanan yang sudah masuk tetap berjalan.',
+    search: 'Cari menu…',
+    mark: 'Tandai habis',
+    reopen: 'Buka lagi',
+    empty: 'Menu tidak ditemukan.'
+  },
   seen: 'Mengerti',
   extra: 'Tambahan',
   unrouted: 'Belum punya stasiun',

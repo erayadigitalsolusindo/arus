@@ -31,7 +31,7 @@ const audit: Messages['audit'] = {
   loaded: '{total}行中{shown}行 · 操作者{actors}人',
   noMatch: '検索に一致する行はありません。',
   tailing: '新しいエントリを待機中…',
-  entities: { ias: 'IAS', user: 'ユーザー', role: 'ロール', outlet: '店舗', session: 'セッション', tenant: 'テナント', unit: '単位', category: 'カテゴリ', brand: 'ブランド', principal: 'プリンシパル', supplier: '仕入先', salesperson: '営業担当者', option_group: 'メニューオプション', fnb_order: '注文', fnb_table: 'テーブル', fnb_station: 'キッチンステーション', item: '商品', member: 'メンバー', member_level: 'メンバーレベル', voucher: 'クーポン', payment_method: '支払方法', danger_zone: 'デンジャーゾーン', purchase: '仕入', purchase_return: '仕入返品', sale_return: '売上返品', member_deposit: 'メンバーデポジット', supplier_credit: '仕入先クレジット', shift: 'レジシフト', },
+  entities: { ias: 'IAS', user: 'ユーザー', role: 'ロール', outlet: '店舗', session: 'セッション', tenant: 'テナント', unit: '単位', category: 'カテゴリ', brand: 'ブランド', principal: 'プリンシパル', supplier: '仕入先', salesperson: '営業担当者', option_group: 'メニューオプション', fnb_order: '注文', fnb_table: 'テーブル', fnb_station: 'キッチンステーション', fnb_menu: 'メニュー', item: '商品', member: 'メンバー', member_level: 'メンバーレベル', voucher: 'クーポン', payment_method: '支払方法', danger_zone: 'デンジャーゾーン', purchase: '仕入', purchase_return: '仕入返品', sale_return: '売上返品', member_deposit: 'メンバーデポジット', supplier_credit: '仕入先クレジット', shift: 'レジシフト', },
   actions: {
     receivable_opening: '売掛金の期首残高を記録しました',
     receivable_opening_void: '売掛金の期首残高を取り消しました',
@@ -97,6 +97,9 @@ const audit: Messages['audit'] = {
     fnb_order_cancel: '注文を取り消しました',
     fnb_order_move: '注文を別のテーブルに移動しました',
     fnb_order_merge: '注文を統合しました',
+    fnb_order_item_cancel: '注文の商品を取り消しました',
+    fnb_menu_sold_out: 'メニューを売り切れにしました',
+    fnb_menu_available: '売り切れメニューの販売を再開しました',
     fnb_table_create: 'テーブルを追加しました',
     fnb_table_update: 'テーブルを変更しました',
     fnb_station_create: 'キッチンステーションを追加しました',

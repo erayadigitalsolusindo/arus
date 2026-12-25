@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Dialog kasir Mode Restoran: meja per area dan pesanan terbuka di outlet aktif, dari semua perangkat. Batal wajib beralasan.
+  // Dialog kasir Mode Restoran: meja per area dan pesanan terbuka di outlet aktif, dari semua perangkat. Batal butuh alasan dan PIN penyetuju.
   // mode: open = buka/mulai pesanan; move = pilih meja kosong; merge = pilih pesanan tujuan.
+  import CancelModal from '#lib/components/CancelModal.svelte';
   import Modal from '#lib/components/Modal.svelte';
   import { can } from '#lib/auth/session.svelte.ts';
-  import { focusOnMount } from '#lib/focus.ts';
   import { t, formatCurrency, formatDateTime } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
   import type { FnbTable } from '#lib/outlets/api.ts';
@@ -25,9 +25,7 @@
   const at = $derived(new Map(floor?.orders.map((o) => [o.table_id, o])));
   const loose = $derived(mode === 'move' ? [] : (list?.filter((o) => !o.table_id) ?? []));
   let error = $state('');
-  let cancelling = $state('');
-  let reason = $state('');
-  let saving = $state(false);
+  let cancelling = $state.raw<Order | null>(null);
 
   async function load() {
     error = '';
@@ -41,23 +39,6 @@
     void refresh; // naik juga saat perangkat lain membuka atau membayar meja
     void load();
   });
-
-  async function cancel(e: SubmitEvent) {
-    e.preventDefault();
-    if (saving || reason.trim().length < 3) return;
-    saving = true;
-    let failed = '';
-    try {
-      await orders.cancel(cancelling, reason.trim());
-      cancelling = '';
-    } catch (err) {
-      failed = errorMessage(err);
-    } finally {
-      saving = false;
-    }
-    await load();
-    if (failed) error = failed;
-  }
 </script>
 
 {#snippet card(title: string, o: Order | undefined, disabled: boolean, onclick: () => void)}
@@ -77,6 +58,10 @@
   </button>
 {/snippet}
 
+{#if cancelling}
+  {@const { id, queue_no, table_name, label } = cancelling}
+  <CancelModal title={t('pos.orders.cancelTitle', { order: [t('pos.orders.no', { no: queue_no }), table_name, label].filter(Boolean).join(' · ') })} hint={t('pos.orders.cancelHint')} confirm={t('pos.orders.cancelConfirm')} save={async (input) => { await orders.cancel(id, input); cancelling = null; void load(); }} onclose={() => ((cancelling = null), void load())} />
+{:else}
 <Modal title={t(mode === 'move' ? 'pos.orders.move' : mode === 'merge' ? 'pos.orders.mergeTitle' : 'pos.orders.button')} wide {onclose}>
   {#if mode === 'open'}
     <div class="mb-3 grid grid-cols-2 gap-2">
@@ -139,15 +124,9 @@
             </div>
             <button type="button" class="btn btn-primary btn-sm" disabled={busy} onclick={() => onopen(o)}>{t('pos.pendingOpen')}</button>
             {#if can('sales_orders', 'delete')}
-              <button type="button" class="btn btn-sm" aria-expanded={cancelling === o.id} onclick={() => ((cancelling = cancelling === o.id ? '' : o.id), (reason = ''))}>{t('pos.orders.cancel')}</button>
+              <button type="button" class="btn btn-sm" onclick={() => (cancelling = o)}>{t('pos.orders.cancel')}</button>
             {/if}
           </div>
-          {#if cancelling === o.id}
-            <form class="mt-3 flex gap-2" onsubmit={cancel}>
-              <input class="h-10 min-w-0 grow rounded border border-[var(--border-default)] bg-[var(--surface-base)] px-2 text-[13px]" maxlength="200" bind:value={reason} aria-label={t('pos.orders.reason')} placeholder={t('pos.orders.reason')} use:focusOnMount />
-              <button type="submit" class="btn btn-danger btn-sm" disabled={saving || reason.trim().length < 3}>{t('pos.orders.cancelConfirm')}</button>
-            </form>
-          {/if}
         </li>
       {/each}
     </ul>
@@ -157,3 +136,4 @@
     <p class="py-8 text-center text-[13px] text-[var(--text-tertiary)]">{t('pos.loading')}</p>
   {/if}
 </Modal>
+{/if}

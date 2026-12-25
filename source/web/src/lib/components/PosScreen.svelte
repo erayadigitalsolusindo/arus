@@ -32,8 +32,10 @@
   import MenuOptionsModal from '#lib/components/MenuOptionsModal.svelte';
   import OrdersModal from '#lib/components/OrdersModal.svelte';
   import OrderStatusModal from '#lib/components/OrderStatusModal.svelte';
+  import SoldOutModal from '#lib/components/SoldOutModal.svelte';
+  import CancelModal, { type CancelInput } from '#lib/components/CancelModal.svelte';
   import { KitchenBoard } from '#lib/kitchen/board.svelte.ts';
-  import { loadFloor, orders, type Order, type ServiceType } from '#lib/orders/api.ts';
+  import { loadFloor, orders, type ItemCancel, type Order, type ServiceType } from '#lib/orders/api.ts';
   import type { FnbTable } from '#lib/outlets/api.ts';
   import VoucherModal from '#lib/components/VoucherModal.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
@@ -62,7 +64,7 @@
   const basePath = $derived(classic ? '/kasirb' : '/kasir');
 
   // Satu baris keranjang. `price` = harga per satuan baris (string desimal dari API); `qty` = string yang diketik pengguna.
-  type Line = { key: string; id: string; override: string | null; disc: string | null; discTotal: boolean; unitId: string | null; sku: string; name: string; unit: string; price: string; qty: string; goods: boolean; imageId: string | null; options?: StoredOption[]; note?: string; /** Sudah tersimpan di pesanan server: hanya dilihat. */ sent?: boolean };
+  type Line = { key: string; id: string; override: string | null; disc: string | null; discTotal: boolean; unitId: string | null; sku: string; name: string; unit: string; price: string; qty: string; goods: boolean; imageId: string | null; options?: StoredOption[]; note?: string; /** Sudah tersimpan di pesanan server: hanya dilihat. */ sent?: boolean; lineId?: string };
 
   const PAGE = 24;
   // Daftar shortcut yang ditampilkan di bantuan (F1); urutan = urutan kerja kasir.
@@ -359,6 +361,7 @@
 
   /** `qty` (string desimal, opsional) = jumlah yang langsung masuk; kosong/tak valid = 1. */
   function add(l: NewLine, qty = '') {
+    if (soldOut.has(l.id)) return flash(`${l.name}: ${t('pos.issue.soldOut')}`);
     if (!l.options) {
       const groups = optionsFor(l.id);
       if (groups.length) return void (choosing = { line: l, qty, groups });
@@ -639,7 +642,7 @@
 
   // ---------- Pesanan terbuka di server (Mode Restoran) ----------
   // Keranjang = item yang belum dikirim di depan, disusul isi pesanan dari server (sent). Urutannya sama dengan quote.lines.
-  type OrderCtx = { id: string; no: number; label: string; service: ServiceType; table: string; outletId: string };
+  type OrderCtx = { id: string; no: number; label: string; service: ServiceType; table: string; outletId: string; cancels: ItemCancel[] };
   let order = $state<OrderCtx | null>(null);
   let orderBusy = $state(false); // sedang mengirim: keranjang dikunci supaya item yang baru diketik tidak tertimpa jawaban server
   let orderTick = $state(0); // naik = hitung ulang dan ambil isi pesanan terbaru
@@ -652,7 +655,7 @@
   let orderService = $state<ServiceType>('dine_in');
   const unsent = $derived(cart.filter((l) => !l.sent));
   const orderTitle = (o: OrderCtx) => [t('pos.orders.no', { no: o.no }), o.table || t(`pos.orders.${o.service}`), o.label].filter(Boolean).join(' · ');
-  const ctxOf = (o: Order): OrderCtx => ({ id: o.id, no: o.queue_no, label: o.label, service: o.service_type, table: o.table_name ?? '', outletId: session.outlet?.id ?? '' });
+  const ctxOf = (o: Order): OrderCtx => ({ id: o.id, no: o.queue_no, label: o.label, service: o.service_type, table: o.table_name ?? '', outletId: session.outlet?.id ?? '', cancels: o.cancels ?? [] });
   const closedError = () => new ApiError(409, 'ORDER_CLOSED', '');
   // Kirim ulang isi yang sama setelah gagal memakai kunci yang sama, jadi tidak tersimpan dua kali.
   let sendKey = { body: '', key: '' };
@@ -661,7 +664,7 @@
     return sendKey.key;
   }
   const sentLines = (q: Quote): Line[] =>
-    q.lines.map((l, i) => ({ key: `sent:${i}`, sent: true, id: l.item_id, unitId: l.unit_id, sku: l.sku, name: l.name, unit: l.unit, price: l.unit_price, qty: l.qty, note: l.note, options: l.options?.map(({ id, name }) => ({ id, name })), goods: true, imageId: null, override: null, disc: null, discTotal: false }));
+    q.lines.map((l, i) => ({ key: `sent:${l.line_id ?? i}`, sent: true, lineId: l.line_id, id: l.item_id, unitId: l.unit_id, sku: l.sku, name: l.name, unit: l.unit, price: l.unit_price, qty: l.qty, note: l.note, options: l.options?.map(({ id, name }) => ({ id, name })), goods: true, imageId: null, override: null, disc: null, discTotal: false }));
   /** Pesanan dibayar/dibatalkan dari perangkat lain: item yang belum dikirim tetap ada sebagai keranjang biasa. */
   function orderFailed(e: unknown) {
     if (order && e instanceof ApiError && (e.code === 'ORDER_CLOSED' || e.code === 'NOT_FOUND')) {
@@ -669,7 +672,7 @@
       order = null;
     }
     orderTick++;
-    flash(errorMessage(e));
+    flash(e instanceof ApiError && e.code === 'VALIDATION' ? validationText(e) : errorMessage(e));
   }
   function askOrder() {
     if (cart.some((l) => l.override || l.disc)) return flash(t('pos.orders.noOverride'));
@@ -827,6 +830,37 @@
       orderBusy = false;
     }
   }
+  // ---------- Batal item yang sudah tersimpan (FR-RES-08) ----------
+  let cancelId = $state<string | null>(null); // line_id yang dialognya terbuka
+  const cancelLine = $derived(order ? cart.find((l) => l.lineId === cancelId) : undefined);
+  let cancelKey = { body: '', key: '' };
+  async function cancelItem({ reason, approval }: CancelInput, qty: string) {
+    if (!order || !cancelLine?.lineId) return;
+    const { id } = order;
+    const input = { line_id: cancelLine.lineId, qty, from_qty: cancelLine.qty, reason };
+    const body = JSON.stringify(input);
+    if (cancelKey.body !== body) cancelKey = { body, key: newIdempotencyKey() };
+    let o: Order;
+    try {
+      o = await orders.cancelItem(id, { ...input, approval }, cancelKey.key);
+    } finally {
+      orderTick++; // gagal bisa berarti pesanannya baru diubah perangkat lain: ambil isi terbarunya
+    }
+    cancelId = null;
+    if (order?.id !== id) return;
+    cart = o.quote ? [...unsent, ...sentLines(o.quote)] : unsent;
+    order = o.quote ? ctxOf(o) : null;
+    if (!order) flash(t('pos.orders.cancelledAll'));
+  }
+  const sentKey = (lines: Line[]) => lines.map((l) => (l.sent ? `${l.lineId}=${l.qty};` : '')).join('');
+  /** Perangkat lain mungkin mengubah pesanan yang sedang dibuka; hitung ulang hanya bila isinya memang beda. */
+  async function syncOrder() {
+    if (!order || paying || orderBusy) return;
+    const { id } = order;
+    const o = await orders.get(id).catch(() => null);
+    if (!o || order?.id !== id || paying || orderBusy) return;
+    if (!o.quote || sentKey(sentLines(o.quote)) !== sentKey(cart)) orderTick++;
+  }
   function closeOrders() {
     ordersMode = null;
     orderTick++; // pesanan yang sedang dibuka mungkin baru dibatalkan dari daftar
@@ -847,10 +881,12 @@
   }
   // ---------- Dapur: apa yang siap diantar ----------
   let statusOpen = $state(false);
+  let soldOutOpen = $state(false);
   let floorTick = $state(0); // naik = ada pesanan yang berubah di perangkat mana pun
   const board = new KitchenBoard((next, prev) => {
     floorTick++;
-    const readyLines = (b: typeof next) => b.tickets.filter((x) => !x.cancelled).flatMap((x) => x.lines.filter((l) => l.status === 'ready').map((l) => ({ l, x })));
+    void syncOrder();
+    const readyLines = (b: typeof next) => b.tickets.filter((x) => !x.cancelled).flatMap((x) => x.lines.filter((l) => l.status === 'ready' && !l.cancelled).map((l) => ({ l, x })));
     const known = new Set(readyLines(prev).map(({ l }) => l.id));
     const fresh = readyLines(next).filter(({ l }) => !known.has(l.id));
     if (!fresh.length) return;
@@ -858,8 +894,9 @@
     const { x } = fresh[0];
     eraFlash(t('kitchen.nowReady', { order: [t('pos.orders.no', { no: x.queue_no }), x.table_name].filter(Boolean).join(' · '), items: fresh.filter((f) => f.x === x).map(({ l }) => l.name).join(', ') }));
   });
-  const readyCount = $derived(board.data?.tickets.filter((x) => !x.cancelled).reduce((n, x) => n + x.lines.filter((l) => l.status === 'ready').length, 0) ?? 0);
+  const readyCount = $derived(board.data?.tickets.filter((x) => !x.cancelled).reduce((n, x) => n + x.lines.filter((l) => l.status === 'ready' && !l.cancelled).length, 0) ?? 0);
   const fnb = $derived(activeFnbService() !== null);
+  const soldOut = $derived(new Set(fnb ? board.data?.sold_out : []));
   $effect(() => {
     void session.outlet?.id;
     if (!fnb) return;
@@ -914,10 +951,11 @@
   });
   let qseq = 0;
   const saleBody = $derived(JSON.stringify(buildSale(false)));
-  const cartKey = $derived(`${order?.id ?? ''}:${orderTick}:${cart.length - unsent.length}|${saleBody}`);
+  const cartKey = $derived(`${order?.id ?? ''}:${orderTick}:${cart.length - unsent.length}:${unsent.filter((l) => soldOut.has(l.id)).length}|${saleBody}`);
   async function quoteOrder(id: string, body: Omit<SaleInput, 'payments'>): Promise<Quote> {
     const o = await orders.quote(id, body);
     if (!o.quote) throw closedError();
+    if (order?.id === id) order.cancels = o.cancels ?? [];
     return o.quote;
   }
   const fresh = $derived(quote !== null && quoteFor === cartKey && !quoteError);
@@ -926,16 +964,12 @@
   const taxGov = $derived(quote ? toCents(quote.tax_gov) : 0n);
   const issueTextOf = (r: Quote, i: number) => {
     const l = r.lines[i];
+    if (l.issue === 'SOLD_OUT') return t('pos.issue.soldOut');
     if (l.issue === 'BELOW_COST') return t('pos.issue.belowCost');
     return toMilli(l.available ?? '0') <= 0n ? t('pos.issue.stockNone') : t('pos.issue.stock', { available: l.available ?? '0' });
   };
   const issueOf = (i: number) => (fresh ? (quote?.lines[i]?.issue ?? null) : null);
-  const issueText = (i: number) => {
-    const l = quote?.lines[i];
-    if (!l?.issue) return '';
-    if (l.issue === 'BELOW_COST') return t('pos.issue.belowCost');
-    return toMilli(l.available ?? '0') <= 0n ? t('pos.issue.stockNone') : t('pos.issue.stock', { available: l.available ?? '0' });
-  };
+  const issueText = (i: number) => (quote?.lines[i]?.issue ? issueTextOf(quote, i) : '');
   /** Pesan galat validasi quote: kupon yang tak lagi sah disebut dengan kodenya agar kasir tahu mana yang harus dilepas. */
   function validationText(e: ApiError): string {
     for (const [k, c] of Object.entries(e.fields)) {
@@ -945,7 +979,7 @@
       return code ? t('vouchers.pos.stale', { code, reason: msg }) : msg;
     }
     for (const [k, c] of Object.entries(e.fields)) {
-      const m = /^lines\.(\d+)\.options$/.exec(k);
+      const m = /^lines\.(\d+)\.(options|item_id)$/.exec(k);
       if (m) return `${t('pos.lineError', { n: Number(m[1]) + 1, name: cart[Number(m[1])]?.name ?? '' })}: ${fieldMessage(c)}`;
     }
     if (e.fields.discount === 'BELOW_COST') return t('pos.issue.discountBelowCost');
@@ -983,8 +1017,9 @@
         const body = JSON.parse(raw);
         const r = editSale ? await sales.quoteEdit(editSale.id, body) : orderId ? await quoteOrder(orderId, body) : await sales.quote(body);
         if (mine !== qseq) return;
-        // Perangkat lain menambah item: tampilkan, lalu efek ini menghitung ulang.
-        if (orderId && r.lines.length !== cart.length) return void (cart = [...unsent, ...sentLines({ ...r, lines: r.lines.slice(unsent.length) })]);
+        // Perangkat lain menambah atau membatalkan item: tampilkan, lalu efek ini menghitung ulang.
+        const stored = orderId ? sentLines({ ...r, lines: r.lines.slice(unsent.length) }) : [];
+        if (sentKey(stored) !== sentKey(cart)) cart = [...unsent, ...stored];
         const before = quote?.lines.filter((l) => l.issue).length ?? 0;
         quote = r;
         quoteError = '';
@@ -1475,6 +1510,22 @@
   {/if}
 {/snippet}
 
+{#snippet cancelList()}
+  {#if order?.cancels.length}
+    <div class="rounded-md border border-dashed border-[var(--color-danger-500)] p-2.5 text-start text-[12.5px]">
+      <p class="font-bold text-[var(--color-danger-600)]">{t('pos.orders.cancelledItems')}</p>
+      <ul class="mt-1 space-y-1">
+        {#each order.cancels as c, i (i)}
+          <li class="leading-snug">
+            <span class="font-semibold line-through">{formatNumber(Number(c.qty))}× {c.name}</span>
+            <span class="block text-[11.5px] text-[var(--text-secondary)]">{c.reason} · {t('pos.orders.cancelledBy', { by: c.by, approver: c.approved_by })} · {formatDateTime(new Date(c.at), { timeStyle: 'short' })}</span>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+{/snippet}
+
 {#if !classic}
 <div class="flex flex-col h-dvh overflow-hidden bg-[var(--surface-sunken)] text-[var(--text-primary)]">
   <!-- Bilah atas -->
@@ -1492,6 +1543,7 @@
         <i class="icon-utensils text-[14px]"></i><span class="truncate">{order ? order.table || t('pos.orders.no', { no: order.no }) : (newTable?.name ?? t('pos.orders.tables'))}</span>
       </button>
       <button type="button" class="btn btn-sm shrink-0 {readyCount ? '!bg-[var(--color-success-600)] !text-white' : ''}" aria-label={`${t('kitchen.order')} (${readyCount})`} title={t('kitchen.order')} onclick={() => (statusOpen = true)}><i class="icon-concierge-bell text-[14px]"></i>{#if readyCount}<b class="tabular-nums">{readyCount}</b>{/if}</button>
+      <button type="button" class="btn btn-sm shrink-0" aria-label={`${t('kitchen.soldOut.title')} (${soldOut.size})`} title={t('kitchen.soldOut.title')} onclick={() => (soldOutOpen = true)}><i class="icon-ban text-[14px]"></i>{#if soldOut.size}<b class="tabular-nums">{soldOut.size}</b>{/if}</button>
     {/if}
     <button type="button" class="header-icon-btn hidden sm:inline-flex" aria-label={t('pos.keys.title')} title={`${t('pos.keys.title')} (F1)`} onclick={() => (keysOpen = true)}>
       <i class="icon-keyboard text-[17px]"></i>
@@ -1651,9 +1703,13 @@
                   </p>
                 </div>
               </div>
+              {#if soldOut.has(r.id)}
+                <p class="flex h-8 items-center justify-center text-[12px] font-bold text-white bg-[var(--color-danger-600)]">{t('pos.issue.soldOutShort')}</p>
+              {:else}
               <button type="button" class="flex items-center justify-center gap-1.5 h-8 text-[11.5px] font-semibold text-white bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-700)] transition-colors" onclick={() => addRow(r)}>
                 <i class="icon-circle-plus text-[13px]"></i>{t('pos.addToCart')}
               </button>
+              {/if}
               <div class="py-1.5 text-center font-display font-extrabold text-[17px] tabular-nums bg-[var(--surface-sunken)]">
                 {t('pos.price')}: {money(toCents(r.price))}
               </div>
@@ -1819,6 +1875,7 @@
             <div class="mt-2 flex items-end justify-between gap-2">
               {#if locked(l)}
               <span class="text-[13px] font-semibold tabular-nums">{l.qty} {l.unit}{#if l.sent}<span class="ms-2 text-[11px] font-normal text-[var(--color-success-600)]"><i class="icon-check me-0.5"></i>{t('pos.orders.sent')}</span>{/if}</span>
+              {#if l.lineId}<button type="button" class="btn btn-sm !h-[2.5rem] !text-[var(--color-danger-600)]" disabled={orderBusy} onclick={() => (cancelId = l.lineId ?? null)}>{t('pos.orders.cancel')}</button>{/if}
               {:else}
               <div class="flex items-stretch h-8 rounded overflow-hidden border border-[var(--border-default)]">
                 <button type="button" class="w-8 grid place-items-center text-white bg-[var(--color-primary-600)]" aria-label={t('pos.qtyDec')} onclick={() => (l.qty = bump(l.qty, -1))}><i class="icon-minus text-[13px]"></i></button>
@@ -1843,6 +1900,7 @@
             </div>
           </div>
         {/each}
+        {@render cancelList()}
       </div>
 
       <!-- Biaya & pajak -->
@@ -2028,7 +2086,7 @@
               {#each rows as r, ri (r.id)}
                 <li id={`cl-opt-${ri}`} role="option" aria-selected={ri === active}>
                   <button type="button" tabindex="-1" class="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-1.5 text-start text-[13.5px] {ri === active ? 'bg-[color-mix(in_oklab,var(--color-primary-500)_14%,transparent)]' : 'hover:bg-[var(--surface-sunken)]'}" onmouseenter={() => (active = ri)} onclick={() => pickSuggest(r)}>
-                    <span class="min-w-0"><span class="block truncate font-semibold uppercase">{r.name}</span><span class="block truncate font-mono text-[11.5px] text-[var(--text-tertiary)]">{r.sku} · {r.unit}</span></span>
+                    <span class="min-w-0"><span class="block truncate font-semibold uppercase">{#if soldOut.has(r.id)}<span class="me-1.5 rounded bg-[var(--color-danger-600)] px-1.5 text-[11px] text-white">{t('pos.issue.soldOutShort')}</span>{/if}{r.name}</span><span class="block truncate font-mono text-[11.5px] text-[var(--text-tertiary)]">{r.sku} · {r.unit}</span></span>
                     <span class="text-end text-[12px] tabular-nums {r.kind === 'goods' && Number(r.stock.display) <= 0 ? 'text-[var(--color-danger-600)]' : 'text-[var(--text-secondary)]'}">{t('pos.stock')} : {r.kind === 'goods' ? r.stock.display : t('pos.service')}</span>
                     <span class="min-w-28 text-end font-bold tabular-nums">{money(toCents(r.price))}</span>
                   </button>
@@ -2153,6 +2211,7 @@
                 <td class="text-end tabular-nums">{money(fresh && quote?.lines[i]?.discount ? toCents(quote.lines[i].discount) : 0n)}</td>
                 <td class="text-end text-[15px] font-bold tabular-nums">{lineTotalOf(i) !== null ? money(lineTotalOf(i) ?? 0n) : '…'}</td>
                 <td class="whitespace-nowrap text-center">
+                  {#if l.lineId}<button type="button" class="cl-btn !text-[var(--color-danger-600)]" disabled={orderBusy} onclick={() => (cancelId = l.lineId ?? null)}>{t('pos.orders.cancel')}</button>{/if}
                   {#if !order}<button type="button" class="px-1.5 text-[var(--text-secondary)]" aria-label={t('pos.override.button')} title={`${t('pos.override.button')} (Ctrl+E)`} onclick={() => (editing = i)}><i class="icon-pencil text-[15px]"></i></button>{/if}
                   {#if !l.sent}<button type="button" class="px-1.5 text-[var(--color-danger-600)]" aria-label={t('pos.remove')} title={`${t('pos.remove')} (Ctrl+Del)`} onclick={() => remove(l.key)}><i class="icon-trash-2 text-[15px]"></i></button>{/if}
                 </td>
@@ -2163,6 +2222,7 @@
             {:else if tableRows.length === 0}
               <tr><td colspan="8" class="text-center text-[var(--text-tertiary)]" style="border-bottom-width:0;padding-block:2rem">{t('pos.cartTable.noMatch')}</td></tr>
             {/if}
+            {#if order?.cancels.length}<tr><td colspan="8" style="border-bottom-width:0">{@render cancelList()}</td></tr>{/if}
           </tbody>
         </table>
       </div>
@@ -2233,6 +2293,7 @@
           <button type="button" class="cl-btn cl-btn-lg cl-btn-primary" disabled={orderSaveDisabled} onclick={askOrder}><i class="icon-utensils"></i> {t('pos.orders.save')}</button>
           <button type="button" class="cl-btn cl-btn-lg" onclick={() => (ordersMode = 'open')}><i class="icon-clipboard-list"></i> {t('pos.orders.button')}</button>
           <button type="button" class="cl-btn cl-btn-lg {readyCount ? 'cl-btn-success' : ''}" onclick={() => (statusOpen = true)}><i class="icon-concierge-bell"></i> {t('kitchen.order')}{#if readyCount}<b class="ms-1 tabular-nums">{readyCount}</b>{/if}</button>
+          <button type="button" class="cl-btn cl-btn-lg" onclick={() => (soldOutOpen = true)}><i class="icon-ban"></i> {t('kitchen.soldOut.title')}{soldOut.size ? ` (${soldOut.size})` : ''}</button>
         {/if}
         <button type="button" class="cl-btn cl-btn-lg cl-btn-warning" disabled={!cart.length || !!editSale || !!order} onclick={askHold}><i class="icon-pause"></i> F7 - {t('pos.pending')}</button>
         <button type="button" class="cl-btn cl-btn-lg" onclick={() => (pendingOpen = true)}>
@@ -2571,6 +2632,14 @@
 
 {#if statusOpen}
   <OrderStatusModal {board} onclose={() => (statusOpen = false)} />
+{/if}
+
+{#if soldOutOpen}
+  <SoldOutModal {board} onclose={() => (soldOutOpen = false)} />
+{/if}
+
+{#if cancelLine}
+  <CancelModal title={t('pos.orders.cancelTitle', { order: cancelLine.name })} hint={t('pos.orders.cancelItemHint')} confirm={t('pos.orders.cancelItem')} qty={cancelLine.qty} save={cancelItem} onclose={() => (cancelId = null)} />
 {/if}
 
 {#if orderAsk}

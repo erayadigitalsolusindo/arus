@@ -2,6 +2,7 @@
   // Layar dapur/bar (FR-RES-03/04): dibaca dari jauh dan ditekan dengan jari. Terlama di depan.
   // Ketuk satu item = maju satu langkah; tombol besar = semua item yang paling tertinggal di tiket itu.
   import { SvelteSet } from 'svelte/reactivity';
+  import SoldOutModal from '#lib/components/SoldOutModal.svelte';
   import { can, homePath, session } from '#lib/auth/session.svelte.ts';
   import { t, formatNumber } from '#lib/i18n/index.ts';
   import { errorMessage } from '#lib/i18n/errors.ts';
@@ -34,6 +35,7 @@
   let touched = $state(navigator.userActivation?.hasBeenActive ?? true); // peramban menahan bunyi sampai layar disentuh
   let now = $state(Date.now());
   let error = $state('');
+  let soldOutOpen = $state(false);
   let undo = $state.raw<{ ids: string[]; from: LineStatus; to: LineStatus } | null>(null);
   const busy = new SvelteSet<string>();
 
@@ -41,18 +43,19 @@
   // Stasiun yang diarsipkan (atau milik outlet lain) = tampilkan semua, bukan layar kosong.
   const station = $derived(stations.some((s) => s.id === picked) ? picked : '');
 
-  /** Tiket dengan item untuk stasiun ini; item tanpa stasiun tampil di semua layar. */
-  const mine = (b: Board): Ticket[] => b.tickets.map((x) => ({ ...x, lines: x.lines.filter((l) => !station || !l.station_id || l.station_id === station) })).filter((x) => x.lines.length);
+  /** Tiket dengan item untuk stasiun ini; item tanpa stasiun tampil di semua layar. Semua itemnya batal = tiketnya batal. */
+  const mine = (b: Board): Ticket[] => b.tickets.map((x) => ({ ...x, lines: x.lines.filter((l) => !station || !l.station_id || l.station_id === station) })).filter((x) => x.lines.length).map((x) => ({ ...x, cancelled: x.cancelled || x.lines.every((l) => l.cancelled) }));
+  /** Yang harus terdengar bila muncul: kiriman baru, pembatalan tiket, dan pembatalan item (juga yang hanya sebagian). */
+  const marks = (b: Board) => mine(b).flatMap((x) => [ticketKey(x) + x.cancelled, ...x.lines.filter((l) => l.cancelled || l.cancelled_qty).map((l) => `${l.id}:${l.cancelled_qty ?? 'all'}`)]);
 
   const board = new KitchenBoard((next, prev) => {
     now = Date.now();
-    // Berbunyi untuk kiriman baru dan untuk pembatalan yang belum dilihat.
-    const known = new Set(mine(prev).map((x) => ticketKey(x) + x.cancelled));
-    if (sound && mine(next).some((x) => !known.has(ticketKey(x) + x.cancelled))) payChime([659, 880, 1175]);
+    const known = new Set(marks(prev));
+    if (sound && marks(next).some((m) => !known.has(m))) payChime([659, 880, 1175]);
   });
 
   const tickets = $derived(board.data ? mine(board.data) : []);
-  const done = (x: Ticket) => !x.cancelled && x.lines.every((l) => l.status === 'ready');
+  const done = (x: Ticket) => !x.cancelled && x.lines.every((l) => l.status === 'ready' && !l.cancelled);
   const cooking = $derived(tickets.filter((x) => !done(x)));
   const pickup = $derived(tickets.filter(done));
 
@@ -93,11 +96,11 @@
     ids.forEach((id) => busy.delete(id));
   }
   const next = (s: LineStatus) => STEPS[STEPS.indexOf(s) + 1] ?? s;
-  /** Item yang paling tertinggal di tiket ini. */
-  const lowest = (x: Ticket) => STEPS.find((s) => x.lines.some((l) => l.status === s)) ?? 'new';
+  /** Item yang paling tertinggal di tiket ini; yang dibatalkan tidak dihitung. */
+  const lowest = (x: Ticket) => STEPS.find((s) => x.lines.some((l) => l.status === s && !l.cancelled)) ?? 'new';
   function advance(x: Ticket) {
     const from = lowest(x);
-    void send(x.lines.filter((l) => l.status === from).map((l) => l.id), from, next(from));
+    void send(x.lines.filter((l) => l.status === from && !l.cancelled).map((l) => l.id), from, next(from));
   }
   function takeBack() {
     if (!undo) return;
@@ -151,6 +154,7 @@
   <span class="min-w-0 grow text-start leading-tight">
     <span class="block break-words text-[22px] font-bold">{l.name}</span>
     {#each l.options as o, i (i)}<span class="block break-words text-[17px]">+ {o}</span>{/each}
+    {#if l.cancelled_qty && !l.cancelled}<span class="mt-1 block w-fit rounded bg-[var(--color-danger-600)] px-2 text-[18px] font-bold text-white">{t('kitchen.cancelledQty', { n: formatNumber(Number(l.cancelled_qty)) })}</span>{/if}
     {#if l.note}<span class="mt-1 block w-fit break-words rounded bg-[var(--color-warning-500)] px-2 text-[18px] font-bold">{l.note}</span>{/if}
     {#if station && !l.station_id}<span class="mt-0.5 block text-[13px] text-[var(--text-tertiary)]">{t('kitchen.unrouted')}</span>{/if}
   </span>
@@ -169,6 +173,7 @@
     {/if}
     <span class="grow"></span>
     {#if undo}<button type="button" class="btn !h-[2.75rem] !text-[15px]" onclick={takeBack}><i class="icon-undo-2 me-1"></i>{t('kitchen.undo')}</button>{/if}
+    {#if canCook && activeFnbService()}<button type="button" class="btn !h-[2.75rem] !text-[14px]" onclick={() => (soldOutOpen = true)}><i class="icon-ban me-1 text-[18px]"></i>{t('kitchen.soldOut.title')}{board.data?.sold_out.length ? ` (${board.data.sold_out.length})` : ''}</button>{/if}
     <button type="button" class="btn !h-[2.75rem] !text-[14px]" aria-pressed={sound} onclick={toggleSound}><i class="{sound && touched ? 'icon-volume-2' : 'icon-volume-x'} me-1 text-[18px]"></i>{t(!sound ? 'kitchen.soundOff' : touched ? 'kitchen.soundOn' : 'kitchen.soundTap')}</button>
     <button type="button" class="header-icon-btn !size-[2.75rem]" aria-label={t('pos.fullscreen')} title={t('pos.fullscreen')} onclick={toggleFullscreen}><i class="icon-maximize text-[18px]"></i></button>
   </header>
@@ -210,7 +215,13 @@
             <ul class="space-y-2 {x.cancelled ? 'line-through opacity-70' : ''}">
               {#each x.lines as l (l.id)}
                 <li>
-                  {#if canCook && !x.cancelled}
+                  {#if l.cancelled && !x.cancelled}
+                    <div class="rounded-lg border-2 border-[var(--color-danger-600)] px-3 py-2">
+                      <p class="mb-1 rounded bg-[var(--color-danger-600)] text-center text-[18px] font-extrabold tracking-wide text-white">{t('kitchen.cancelled')}</p>
+                      <div class="flex items-start gap-3 line-through opacity-70">{@render lineBody(l)}</div>
+                      {#if canCook}<button type="button" class="btn btn-danger mt-2 !h-[3rem] w-full !text-[17px] font-bold" disabled={busy.has(l.id)} onclick={() => send([l.id], '', 'cancelled')}>{t('kitchen.seen')}</button>{/if}
+                    </div>
+                  {:else if canCook && !x.cancelled}
                     <button type="button" class="flex min-h-[3.5rem] w-full items-start gap-3 rounded-lg border-2 px-3 py-2 disabled:opacity-50 {lineTone[l.status]}" disabled={busy.has(l.id)} onclick={() => send([l.id], l.status, next(l.status))}>
                       {@render lineBody(l)}
                       <span class="shrink-0 pt-1.5 text-[14px] font-bold">{t(`kitchen.status.${l.status}`)}</span>
@@ -237,3 +248,5 @@
     {/if}
   </main>
 </div>
+
+{#if soldOutOpen}<SoldOutModal {board} onclose={() => (soldOutOpen = false)} />{/if}

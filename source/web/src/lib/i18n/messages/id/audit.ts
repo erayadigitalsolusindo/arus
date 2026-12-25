@@ -29,7 +29,7 @@ export default {
   loaded: '{shown} dari {total} baris · {actors} pelaku',
   noMatch: 'Tidak ada baris yang cocok dengan pencarian.',
   tailing: 'Menunggu entri baru…',
-  entities: { ias: 'IAS', user: 'Pengguna', role: 'Role', outlet: 'Outlet', session: 'Sesi', tenant: 'Tenant', unit: 'Satuan', category: 'Kategori', brand: 'Brand', principal: 'Principal', supplier: 'Suplier', salesperson: 'Salesman', option_group: 'Pilihan Menu', fnb_order: 'Pesanan', fnb_table: 'Meja', fnb_station: 'Stasiun Dapur', item: 'Item', member: 'Member', member_level: 'Level Member', voucher: 'Kupon', payment_method: 'Metode Pembayaran', danger_zone: 'Danger Zone', purchase: 'Pembelian', purchase_return: 'Retur Pembelian', sale_return: 'Retur Penjualan', member_deposit: 'Deposit Member', supplier_credit: 'Kredit Pemasok', shift: 'Shift Kasir', },
+  entities: { ias: 'IAS', user: 'Pengguna', role: 'Role', outlet: 'Outlet', session: 'Sesi', tenant: 'Tenant', unit: 'Satuan', category: 'Kategori', brand: 'Brand', principal: 'Principal', supplier: 'Suplier', salesperson: 'Salesman', option_group: 'Pilihan Menu', fnb_order: 'Pesanan', fnb_table: 'Meja', fnb_station: 'Stasiun Dapur', fnb_menu: 'Menu', item: 'Item', member: 'Member', member_level: 'Level Member', voucher: 'Kupon', payment_method: 'Metode Pembayaran', danger_zone: 'Danger Zone', purchase: 'Pembelian', purchase_return: 'Retur Pembelian', sale_return: 'Retur Penjualan', member_deposit: 'Deposit Member', supplier_credit: 'Kredit Pemasok', shift: 'Shift Kasir', },
   actions: {
     receivable_opening: 'Mencatat saldo awal piutang',
     receivable_opening_void: 'Membatalkan saldo awal piutang',
@@ -95,6 +95,9 @@ export default {
     fnb_order_cancel: 'Membatalkan pesanan',
     fnb_order_move: 'Memindahkan pesanan ke meja lain',
     fnb_order_merge: 'Menggabungkan pesanan',
+    fnb_order_item_cancel: 'Membatalkan item pesanan',
+    fnb_menu_sold_out: 'Menandai menu habis',
+    fnb_menu_available: 'Membuka lagi menu yang habis',
     fnb_table_create: 'Menambah meja',
     fnb_table_update: 'Mengubah meja',
     fnb_station_create: 'Menambah stasiun dapur',

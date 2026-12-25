@@ -10,8 +10,8 @@
 
   let error = $state('');
   let saving = $state(false);
-  const readyOf = (x: Ticket) => x.lines.filter((l) => l.status === 'ready');
-  const tickets = $derived((board.data?.tickets ?? []).filter((x) => !x.cancelled).toSorted((a, b) => Number(readyOf(b).length > 0) - Number(readyOf(a).length > 0)));
+  const readyOf = (x: Ticket) => x.lines.filter((l) => l.status === 'ready' && !l.cancelled);
+  const tickets = $derived((board.data?.tickets ?? []).filter((x) => !x.cancelled && x.lines.some((l) => !l.cancelled)).toSorted((a, b) => Number(readyOf(b).length > 0) - Number(readyOf(a).length > 0)));
 
   async function served(ids: string[]) {
     if (saving) return;
@@ -44,7 +44,7 @@
           {#if ready.length}<button type="button" class="btn !bg-[var(--color-success-600)] !text-white !h-[2.75rem] shrink-0" disabled={saving} onclick={() => served(ready.map((l) => l.id))}>{t('kitchen.act.ready')}</button>{/if}
         </div>
         <ul class="mt-2 space-y-1 text-[13px]">
-          {#each x.lines as l (l.id)}
+          {#each x.lines.filter((l) => !l.cancelled) as l (l.id)}
             <li class="flex items-baseline gap-2">
               <span class="min-w-0 grow">{formatNumber(Number(l.qty))}× {l.name}{#if l.options.length}<span class="text-[var(--text-secondary)]"> · {l.options.join(', ')}</span>{/if}</span>
               <span class="shrink-0 font-semibold {l.status === 'ready' ? 'text-[var(--color-success-600)]' : 'text-[var(--text-secondary)]'}">{t(`kitchen.status.${l.status}`)}</span>

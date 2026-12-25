@@ -9,6 +9,15 @@ const kitchen: Messages['kitchen'] = {
   status: { new: '新規', cooking: '調理中', ready: '完成', served: '提供済み' },
   act: { new: '調理開始', cooking: '完成', ready: '提供済み' },
   cancelled: 'キャンセル',
+  cancelledQty: '{n} 取消',
+  soldOut: {
+    title: '売り切れメニュー',
+    hint: '売り切れにしたメニューは、再開するまでこの店舗では注文できません。すでに受けた注文はそのまま進みます。',
+    search: 'メニューを検索…',
+    mark: '売り切れにする',
+    reopen: '販売を再開',
+    empty: 'メニューが見つかりません。'
+  },
   seen: '確認しました',
   extra: '追加',
   unrouted: 'ステーション未設定',

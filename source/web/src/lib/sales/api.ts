@@ -92,7 +92,7 @@ export type Sale = {
 
 /** Hasil hitung server tanpa menyimpan (pratinjau kasir): harga grosir/satuan/pajak outlet sudah diterapkan. */
 export type Quote = {
-  lines: { item_id: string; unit_id: string; sku: string; name: string; unit: string; note: string; options?: SaleLineOption[]; unit_price: string; list_price?: string; price_override?: boolean; line_total: string; discount: string; qty: string; issue?: 'STOCK_INSUFFICIENT' | 'BELOW_COST'; available?: string }[];
+  lines: { /** Hanya baris yang sudah tersimpan di pesanan. */ line_id?: string; item_id: string; unit_id: string; sku: string; name: string; unit: string; note: string; options?: SaleLineOption[]; unit_price: string; list_price?: string; price_override?: boolean; line_total: string; discount: string; qty: string; issue?: 'STOCK_INSUFFICIENT' | 'BELOW_COST' | 'SOLD_OUT'; available?: string }[];
   subtotal: string;
   discount: string;
   tax_store_pct: string;

@@ -19,7 +19,7 @@ export default {
     kitchen: 'Layar Dapur',
     price_override: 'Setujui Ubah Harga (PIN)',
     outlet_switch: 'Setujui Pindah Outlet (PIN)',
-    sale_edit: 'Setujui Edit/Batal Nota (PIN)',
+    sale_edit: 'Setujui Edit/Batal Nota & Batal Pesanan (PIN)',
     credit_limit: 'Setujui Kredit Melebihi Limit (PIN)',
     ai_write: 'Setujui Aksi Tulis HalloArus (PIN + 2FA)',
     qris_force: 'Setujui Simpaksa Nota QRIS EraPay (PIN)',

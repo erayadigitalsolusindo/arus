@@ -9,6 +9,15 @@ const kitchen: Messages['kitchen'] = {
   status: { new: 'New', cooking: 'Cooking', ready: 'Ready', served: 'Served' },
   act: { new: 'Start cooking', cooking: 'Ready', ready: 'Served' },
   cancelled: 'CANCELLED',
+  cancelledQty: '{n} cancelled',
+  soldOut: {
+    title: 'Sold-out menu',
+    hint: 'A sold-out menu item cannot be ordered in this outlet until you reopen it. Orders already placed carry on.',
+    search: 'Search menu…',
+    mark: 'Mark sold out',
+    reopen: 'Reopen',
+    empty: 'No menu item found.'
+  },
   seen: 'Got it',
   extra: 'Added items',
   unrouted: 'No station yet',

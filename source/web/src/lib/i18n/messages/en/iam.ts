@@ -21,7 +21,7 @@ const iam: Messages['iam'] = {
     kitchen: 'Kitchen Display',
     price_override: 'Approve Price Changes (PIN)',
     outlet_switch: 'Approve Outlet Switch (PIN)',
-    sale_edit: 'Approve Receipt Edit/Void (PIN)',
+    sale_edit: 'Approve Receipt Edit/Void & Order Cancellation (PIN)',
     credit_limit: 'Approve Credit Over Limit (PIN)',
     ai_write: 'Approve HalloArus Write Actions (PIN + 2FA)',
     qris_force: 'Approve EraPay QRIS Force-Save (PIN)',

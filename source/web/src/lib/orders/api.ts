@@ -4,6 +4,9 @@ import { outlets, type FnbTable } from '#lib/outlets/api.ts';
 import type { Quote, Sale, SaleInput, SaleLineInput } from '#lib/sales/api.ts';
 
 export type ServiceType = 'dine_in' | 'takeaway';
+type Approval = { user_id: string; pin: string };
+/** Item yang dibatalkan dari pesanan; tidak ikut quote. */
+export type ItemCancel = { name: string; qty: string; reason: string; by: string; approved_by: string; at: string };
 export type Order = {
   id: string;
   /** Nomor antrean, mulai lagi dari 1 tiap hari per outlet. */
@@ -20,6 +23,7 @@ export type Order = {
   total?: string;
   /** Hanya pada satu pesanan yang masih terbuka. Baris yang belum dikirim di depan, disusul isi pesanan. */
   quote?: Quote;
+  cancels?: ItemCancel[];
 };
 
 const post = <T>(path: string, body: unknown, key?: string) => api<T>(path, { method: 'POST', ...(key ? { headers: { 'Idempotency-Key': key } } : {}), body: JSON.stringify(body) });
@@ -36,7 +40,9 @@ export const orders = {
   move: (id: string, tableId: string) => post<Order>(`/orders/${id}/move`, { table_id: tableId }),
   /** Item pesanan `id` masuk ke pesanan `into`; jawabannya pesanan `into`. */
   merge: (id: string, into: string) => post<Order>(`/orders/${id}/merge`, { into }),
-  cancel: (id: string, reason: string) => post<Order>(`/orders/${id}/cancel`, { reason })
+  cancel: (id: string, input: { reason: string; approval: Approval }) => post<Order>(`/orders/${id}/cancel`, input),
+  /** `from_qty` = jumlah yang dilihat kasir; beda dengan server = ORDER_CHANGED. Item terakhir yang batal ikut membatalkan pesanannya. */
+  cancelItem: (id: string, input: { line_id: string; qty: string; from_qty: string; reason: string; approval: Approval }, key: string) => post<Order>(`/orders/${id}/items/cancel`, input, key)
 };
 
 /** Meja aktif per area dan semua pesanan terbuka. Meja terisi = ada pesanan terbuka yang menunjuknya. */
