@@ -198,7 +198,11 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrFnbDisabled):
 		httpx.Error(w, http.StatusConflict, "FNB_DISABLED", "Mode Restoran tidak aktif di outlet ini.")
 	case errors.Is(err, ErrOrderClosed):
-		httpx.Error(w, http.StatusConflict, "ORDER_CLOSED", "Pesanan ini sudah dibayar atau dibatalkan.")
+		httpx.Error(w, http.StatusConflict, "ORDER_CLOSED", "Pesanan ini sudah dibayar, dibatalkan, atau digabung.")
+	case errors.Is(err, ErrTableOccupied):
+		httpx.Error(w, http.StatusConflict, "TABLE_OCCUPIED", "Meja ini sedang dipakai pesanan yang belum dibayar.")
+	case errors.Is(err, ErrTableUnavailable):
+		httpx.Error(w, http.StatusConflict, "TABLE_UNAVAILABLE", "Meja tidak ditemukan atau sudah diarsipkan.")
 	case errors.As(err, &fields):
 		httpx.ValidationError(w, fields)
 	case errors.As(err, &se):

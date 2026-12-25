@@ -4,13 +4,14 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"aciraba/internal/authz"
 	"aciraba/internal/platform/httpx"
 )
 
 // OrderRoutes: /orders — pesanan terbuka Mode Restoran di outlet aktif. Izin mengikuti nota (sales_orders): membuat, menambah,
-// dan membayar = create; membatalkan = delete, sama seperti batal nota.
+// memindah/menggabung meja, dan membayar = create; membatalkan = delete, sama seperti batal nota.
 func (h *Handler) OrderRoutes(r chi.Router) {
 	r.Route("/orders", func(r chi.Router) {
 		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
@@ -21,6 +22,8 @@ func (h *Handler) OrderRoutes(r chi.Router) {
 		r.With(create).Post("/{id}/items", h.AddOrderLines)
 		r.With(create).Post("/{id}/quote", h.QuoteOrder)
 		r.With(create).Post("/{id}/pay", h.PayOrder)
+		r.With(create).Post("/{id}/move", h.MoveOrder)
+		r.With(create).Post("/{id}/merge", h.MergeOrder)
 		r.With(authz.Require(Module, authz.ActDelete)).Post("/{id}/cancel", h.CancelOrder)
 	})
 }
@@ -83,6 +86,45 @@ func (h *Handler) AddOrderLines(w http.ResponseWriter, r *http.Request) {
 	}
 	o, replayed, err := h.svc.AddOrderLines(r.Context(), actor(r), id, r.Header.Get("Idempotency-Key"), req.Lines)
 	h.saved(w, r, o, replayed, err)
+}
+
+func (h *Handler) MoveOrder(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		TableID uuid.UUID `json:"table_id"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	o, err := h.svc.MoveOrder(r.Context(), actor(r), id, req.TableID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, o)
+}
+
+// MergeOrder: {id} digabung ke pesanan `into`; jawabannya pesanan `into`.
+func (h *Handler) MergeOrder(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Into uuid.UUID `json:"into"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	o, err := h.svc.MergeOrder(r.Context(), actor(r), id, req.Into)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, o)
 }
 
 func (h *Handler) QuoteOrder(w http.ResponseWriter, r *http.Request) {

@@ -26,5 +26,17 @@ SELECT id FROM outlets WHERE tenant_id = $1 AND active FOR UPDATE;
 INSERT INTO user_outlets (tenant_id, user_id, outlet_id) VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING;
 
+-- name: FnbTableList :many
+SELECT id, name, area, active FROM fnb_tables WHERE tenant_id = $1 AND outlet_id = $2 ORDER BY area, name;
+
+-- name: FnbTableInsert :one
+INSERT INTO fnb_tables (tenant_id, outlet_id, name, area) VALUES ($1, $2, $3, $4) RETURNING id, name, area, active;
+
+-- name: FnbTableForUpdate :one
+SELECT id, name, area, active FROM fnb_tables WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE;
+
+-- name: FnbTableUpdate :one
+UPDATE fnb_tables SET name = $3, area = $4, active = $5 WHERE tenant_id = $1 AND id = $2 RETURNING id, name, area, active;
+
 -- name: OutletHasOpenOrders :one
 SELECT EXISTS (SELECT 1 FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'open');

@@ -35,6 +35,10 @@ func (h *Handler) Routes(r chi.Router) {
 		// Pemilih outlet: semua pengguna terautentikasi, tanpa izin modul.
 		r.Get("/accessible", h.Accessible)
 		r.Put("/current/location", h.SetLocation)
+		// Meja outlet aktif (Mode Restoran): dibaca kasir tanpa izin modul outlet, dikelola dengan izin ubah outlet.
+		r.Get("/current/tables", h.ListTables)
+		r.With(authz.Require(ModuleID, authz.ActUpdate)).Post("/current/tables", h.SaveTable)
+		r.With(authz.Require(ModuleID, authz.ActUpdate)).Put("/current/tables/{id}", h.SaveTable)
 
 		r.With(authz.Require(ModuleID, authz.ActView)).Get("/", h.List)
 		r.With(authz.Require(ModuleID, authz.ActCreate)).Post("/", h.Create)
@@ -196,6 +200,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.ValidationError(w, fields)
 	case errors.Is(err, ErrNotFound):
 		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Outlet tidak ditemukan.")
+	case errors.Is(err, ErrTableNameTaken):
+		httpx.Error(w, http.StatusConflict, "TABLE_NAME_TAKEN", "Nama meja sudah dipakai di outlet ini, mungkin oleh meja yang diarsipkan.")
+	case errors.Is(err, ErrTableOccupied):
+		httpx.Error(w, http.StatusConflict, "TABLE_OCCUPIED", "Meja ini sedang dipakai pesanan yang belum dibayar.")
 	case errors.Is(err, ErrNotAccessible):
 		httpx.Error(w, http.StatusForbidden, "OUTLET_FORBIDDEN", "Anda tidak memiliki akses ke outlet ini.")
 	case errors.Is(err, ErrCodeTaken):

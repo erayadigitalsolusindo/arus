@@ -344,29 +344,59 @@ ON CONFLICT (tenant_id, outlet_id, day) DO UPDATE SET last_no = fnb_order_counte
 RETURNING last_no;
 
 -- name: FnbOrderInsert :one
-INSERT INTO fnb_orders (tenant_id, outlet_id, day, queue_no, service_type, label)
-VALUES (@tenant_id, @outlet_id, @day, @queue_no, @service_type, @label)
+INSERT INTO fnb_orders (tenant_id, outlet_id, day, queue_no, service_type, label, table_id)
+VALUES (@tenant_id, @outlet_id, @day, @queue_no, @service_type, @label, sqlc.narg('table_id'))
 RETURNING id;
 
 -- name: FnbOrderLock :one
-SELECT id, day, queue_no, label, status FROM fnb_orders WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id FOR UPDATE;
+SELECT id, day, queue_no, service_type, label, status, table_id FROM fnb_orders WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id FOR UPDATE;
+
+-- name: FnbOrderLockPair :many
+-- Selalu dikunci urut id: gabung silang A→B dan B→A antre, bukan deadlock.
+SELECT id, day, queue_no, label, status, table_id, merged_into
+FROM fnb_orders WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = ANY (@ids::uuid[]) ORDER BY id FOR UPDATE;
+
+-- name: FnbTableLock :one
+-- Mengunci meja: semua yang akan menempati atau mengarsipkannya antre, jadi FnbTableOccupied sesudahnya pasti terbaru.
+SELECT name, active FROM fnb_tables WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id FOR NO KEY UPDATE;
+
+-- name: FnbTableOccupied :one
+SELECT EXISTS (SELECT 1 FROM fnb_orders WHERE tenant_id = @tenant_id AND table_id = @table_id::uuid AND status = 'open');
+
+-- name: FnbOrderMove :one
+-- Mengembalikan nama meja lama ('' = tadinya tanpa meja).
+UPDATE fnb_orders o SET table_id = @table_id::uuid WHERE o.tenant_id = @tenant_id AND o.id = @id
+RETURNING (SELECT coalesce((SELECT t.name FROM fnb_orders old JOIN fnb_tables t ON t.tenant_id = old.tenant_id AND t.id = old.table_id
+                            WHERE old.tenant_id = o.tenant_id AND old.id = o.id), ''))::text AS from_table;
+
+-- name: FnbOrderMerge :exec
+UPDATE fnb_orders SET status = 'merged', merged_into = @into_id::uuid, closed_at = now() WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: FnbOrderGet :one
-SELECT id, day, queue_no, service_type, label, status, sale_id, coalesce(cancel_reason, '')::text AS cancel_reason, created_at
-FROM fnb_orders WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id;
+SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.status, o.sale_id, coalesce(o.cancel_reason, '')::text AS cancel_reason, o.created_at,
+       o.table_id, coalesce(t.name, '')::text AS table_name, o.merged_into
+FROM fnb_orders o LEFT JOIN fnb_tables t ON t.tenant_id = o.tenant_id AND t.id = o.table_id
+WHERE o.tenant_id = @tenant_id AND o.outlet_id = @outlet_id AND o.id = @id;
 
 -- name: FnbOrdersOpen :many
-SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at,
-       (SELECT count(*) FROM fnb_order_lines l WHERE l.tenant_id = o.tenant_id AND l.order_id = o.id)::int AS line_count
-FROM fnb_orders o
+SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at, o.table_id, coalesce(t.name, '')::text AS table_name
+FROM fnb_orders o LEFT JOIN fnb_tables t ON t.tenant_id = o.tenant_id AND t.id = o.table_id
 WHERE o.tenant_id = @tenant_id AND o.outlet_id = @outlet_id AND o.status = 'open'
 ORDER BY o.created_at, o.id;
 
 -- name: FnbOrderLines :many
-SELECT l.batch_no, l.item_id, l.unit_id, l.qty, l.note, l.options, i.name
-FROM fnb_order_lines l JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
-WHERE l.tenant_id = @tenant_id AND l.order_id = @order_id
-ORDER BY l.batch_no, l.position;
+-- Isi beberapa pesanan sekaligus, termasuk pesanan yang digabung ke dalamnya (berantai). root_id = pesanan yang diminta.
+-- Urutannya tidak berubah saat pesanan ditutup: hash bayar memakai urutan ini.
+WITH RECURSIVE parts AS (
+    SELECT o.id AS root_id, o.id, o.closed_at FROM fnb_orders o WHERE o.tenant_id = @tenant_id AND o.id = ANY (@order_ids::uuid[])
+    UNION ALL
+    SELECT p.root_id, c.id, c.closed_at FROM parts p JOIN fnb_orders c ON c.tenant_id = @tenant_id AND c.merged_into = p.id
+)
+SELECT p.root_id, l.order_id, l.batch_no, l.item_id, l.unit_id, l.qty, l.note, l.options, i.name
+FROM parts p
+JOIN fnb_order_lines l ON l.tenant_id = @tenant_id AND l.order_id = p.id
+JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
+ORDER BY p.root_id, (l.order_id = p.root_id) DESC, p.closed_at, l.order_id, l.batch_no, l.position;
 
 -- name: FnbOrderBatchByKey :one
 SELECT order_id, request_hash FROM fnb_order_batches WHERE tenant_id = $1 AND idempotency_key = $2;

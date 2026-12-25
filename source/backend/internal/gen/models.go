@@ -360,6 +360,8 @@ type FnbOrder struct {
 	CancelReason pgtype.Text
 	CreatedAt    pgtype.Timestamptz
 	ClosedAt     pgtype.Timestamptz
+	TableID      pgtype.UUID
+	MergedInto   pgtype.UUID
 }
 
 type FnbOrderBatch struct {
@@ -390,6 +392,17 @@ type FnbOrderLine struct {
 	Qty      decimal.Decimal
 	Note     string
 	Options  []byte
+}
+
+type FnbTable struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	OutletID  uuid.UUID
+	Name      string
+	Area      string
+	Active    bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
 }
 
 type IasAccountMap struct {

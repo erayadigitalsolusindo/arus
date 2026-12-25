@@ -544,8 +544,10 @@ func (q *Queries) FnbOrderCancel(ctx context.Context, arg FnbOrderCancelParams) 
 }
 
 const fnbOrderGet = `-- name: FnbOrderGet :one
-SELECT id, day, queue_no, service_type, label, status, sale_id, coalesce(cancel_reason, '')::text AS cancel_reason, created_at
-FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3
+SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.status, o.sale_id, coalesce(o.cancel_reason, '')::text AS cancel_reason, o.created_at,
+       o.table_id, coalesce(t.name, '')::text AS table_name, o.merged_into
+FROM fnb_orders o LEFT JOIN fnb_tables t ON t.tenant_id = o.tenant_id AND t.id = o.table_id
+WHERE o.tenant_id = $1 AND o.outlet_id = $2 AND o.id = $3
 `
 
 type FnbOrderGetParams struct {
@@ -564,6 +566,9 @@ type FnbOrderGetRow struct {
 	SaleID       pgtype.UUID
 	CancelReason string
 	CreatedAt    pgtype.Timestamptz
+	TableID      pgtype.UUID
+	TableName    string
+	MergedInto   pgtype.UUID
 }
 
 func (q *Queries) FnbOrderGet(ctx context.Context, arg FnbOrderGetParams) (FnbOrderGetRow, error) {
@@ -579,13 +584,16 @@ func (q *Queries) FnbOrderGet(ctx context.Context, arg FnbOrderGetParams) (FnbOr
 		&i.SaleID,
 		&i.CancelReason,
 		&i.CreatedAt,
+		&i.TableID,
+		&i.TableName,
+		&i.MergedInto,
 	)
 	return i, err
 }
 
 const fnbOrderInsert = `-- name: FnbOrderInsert :one
-INSERT INTO fnb_orders (tenant_id, outlet_id, day, queue_no, service_type, label)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO fnb_orders (tenant_id, outlet_id, day, queue_no, service_type, label, table_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id
 `
 
@@ -596,6 +604,7 @@ type FnbOrderInsertParams struct {
 	QueueNo     int32
 	ServiceType string
 	Label       string
+	TableID     pgtype.UUID
 }
 
 func (q *Queries) FnbOrderInsert(ctx context.Context, arg FnbOrderInsertParams) (uuid.UUID, error) {
@@ -606,6 +615,7 @@ func (q *Queries) FnbOrderInsert(ctx context.Context, arg FnbOrderInsertParams) 
 		arg.QueueNo,
 		arg.ServiceType,
 		arg.Label,
+		arg.TableID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -645,18 +655,26 @@ func (q *Queries) FnbOrderLineInsert(ctx context.Context, arg FnbOrderLineInsert
 }
 
 const fnbOrderLines = `-- name: FnbOrderLines :many
-SELECT l.batch_no, l.item_id, l.unit_id, l.qty, l.note, l.options, i.name
-FROM fnb_order_lines l JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
-WHERE l.tenant_id = $1 AND l.order_id = $2
-ORDER BY l.batch_no, l.position
+WITH RECURSIVE parts AS (
+    SELECT o.id AS root_id, o.id, o.closed_at FROM fnb_orders o WHERE o.tenant_id = $1 AND o.id = ANY ($2::uuid[])
+    UNION ALL
+    SELECT p.root_id, c.id, c.closed_at FROM parts p JOIN fnb_orders c ON c.tenant_id = $1 AND c.merged_into = p.id
+)
+SELECT p.root_id, l.order_id, l.batch_no, l.item_id, l.unit_id, l.qty, l.note, l.options, i.name
+FROM parts p
+JOIN fnb_order_lines l ON l.tenant_id = $1 AND l.order_id = p.id
+JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
+ORDER BY p.root_id, (l.order_id = p.root_id) DESC, p.closed_at, l.order_id, l.batch_no, l.position
 `
 
 type FnbOrderLinesParams struct {
 	TenantID uuid.UUID
-	OrderID  uuid.UUID
+	OrderIds []uuid.UUID
 }
 
 type FnbOrderLinesRow struct {
+	RootID  uuid.UUID
+	OrderID uuid.UUID
 	BatchNo int32
 	ItemID  uuid.UUID
 	UnitID  uuid.UUID
@@ -666,8 +684,10 @@ type FnbOrderLinesRow struct {
 	Name    string
 }
 
+// Isi beberapa pesanan sekaligus, termasuk pesanan yang digabung ke dalamnya (berantai). root_id = pesanan yang diminta.
+// Urutannya tidak berubah saat pesanan ditutup: hash bayar memakai urutan ini.
 func (q *Queries) FnbOrderLines(ctx context.Context, arg FnbOrderLinesParams) ([]FnbOrderLinesRow, error) {
-	rows, err := q.db.Query(ctx, fnbOrderLines, arg.TenantID, arg.OrderID)
+	rows, err := q.db.Query(ctx, fnbOrderLines, arg.TenantID, arg.OrderIds)
 	if err != nil {
 		return nil, err
 	}
@@ -676,6 +696,8 @@ func (q *Queries) FnbOrderLines(ctx context.Context, arg FnbOrderLinesParams) ([
 	for rows.Next() {
 		var i FnbOrderLinesRow
 		if err := rows.Scan(
+			&i.RootID,
+			&i.OrderID,
 			&i.BatchNo,
 			&i.ItemID,
 			&i.UnitID,
@@ -695,7 +717,7 @@ func (q *Queries) FnbOrderLines(ctx context.Context, arg FnbOrderLinesParams) ([
 }
 
 const fnbOrderLock = `-- name: FnbOrderLock :one
-SELECT id, day, queue_no, label, status FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE
+SELECT id, day, queue_no, service_type, label, status, table_id FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE
 `
 
 type FnbOrderLockParams struct {
@@ -705,11 +727,13 @@ type FnbOrderLockParams struct {
 }
 
 type FnbOrderLockRow struct {
-	ID      uuid.UUID
-	Day     pgtype.Date
-	QueueNo int32
-	Label   string
-	Status  string
+	ID          uuid.UUID
+	Day         pgtype.Date
+	QueueNo     int32
+	ServiceType string
+	Label       string
+	Status      string
+	TableID     pgtype.UUID
 }
 
 func (q *Queries) FnbOrderLock(ctx context.Context, arg FnbOrderLockParams) (FnbOrderLockRow, error) {
@@ -719,10 +743,62 @@ func (q *Queries) FnbOrderLock(ctx context.Context, arg FnbOrderLockParams) (Fnb
 		&i.ID,
 		&i.Day,
 		&i.QueueNo,
+		&i.ServiceType,
 		&i.Label,
 		&i.Status,
+		&i.TableID,
 	)
 	return i, err
+}
+
+const fnbOrderLockPair = `-- name: FnbOrderLockPair :many
+SELECT id, day, queue_no, label, status, table_id, merged_into
+FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND id = ANY ($3::uuid[]) ORDER BY id FOR UPDATE
+`
+
+type FnbOrderLockPairParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	Ids      []uuid.UUID
+}
+
+type FnbOrderLockPairRow struct {
+	ID         uuid.UUID
+	Day        pgtype.Date
+	QueueNo    int32
+	Label      string
+	Status     string
+	TableID    pgtype.UUID
+	MergedInto pgtype.UUID
+}
+
+// Selalu dikunci urut id: gabung silang A→B dan B→A antre, bukan deadlock.
+func (q *Queries) FnbOrderLockPair(ctx context.Context, arg FnbOrderLockPairParams) ([]FnbOrderLockPairRow, error) {
+	rows, err := q.db.Query(ctx, fnbOrderLockPair, arg.TenantID, arg.OutletID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbOrderLockPairRow
+	for rows.Next() {
+		var i FnbOrderLockPairRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Day,
+			&i.QueueNo,
+			&i.Label,
+			&i.Status,
+			&i.TableID,
+			&i.MergedInto,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const fnbOrderMarkPaid = `-- name: FnbOrderMarkPaid :exec
@@ -738,6 +814,41 @@ type FnbOrderMarkPaidParams struct {
 func (q *Queries) FnbOrderMarkPaid(ctx context.Context, arg FnbOrderMarkPaidParams) error {
 	_, err := q.db.Exec(ctx, fnbOrderMarkPaid, arg.SaleID, arg.TenantID, arg.ID)
 	return err
+}
+
+const fnbOrderMerge = `-- name: FnbOrderMerge :exec
+UPDATE fnb_orders SET status = 'merged', merged_into = $1::uuid, closed_at = now() WHERE tenant_id = $2 AND id = $3
+`
+
+type FnbOrderMergeParams struct {
+	IntoID   uuid.UUID
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) FnbOrderMerge(ctx context.Context, arg FnbOrderMergeParams) error {
+	_, err := q.db.Exec(ctx, fnbOrderMerge, arg.IntoID, arg.TenantID, arg.ID)
+	return err
+}
+
+const fnbOrderMove = `-- name: FnbOrderMove :one
+UPDATE fnb_orders o SET table_id = $1::uuid WHERE o.tenant_id = $2 AND o.id = $3
+RETURNING (SELECT coalesce((SELECT t.name FROM fnb_orders old JOIN fnb_tables t ON t.tenant_id = old.tenant_id AND t.id = old.table_id
+                            WHERE old.tenant_id = o.tenant_id AND old.id = o.id), ''))::text AS from_table
+`
+
+type FnbOrderMoveParams struct {
+	TableID  uuid.UUID
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+// Mengembalikan nama meja lama (” = tadinya tanpa meja).
+func (q *Queries) FnbOrderMove(ctx context.Context, arg FnbOrderMoveParams) (string, error) {
+	row := q.db.QueryRow(ctx, fnbOrderMove, arg.TableID, arg.TenantID, arg.ID)
+	var from_table string
+	err := row.Scan(&from_table)
+	return from_table, err
 }
 
 const fnbOrderMoveSale = `-- name: FnbOrderMoveSale :exec
@@ -800,9 +911,8 @@ func (q *Queries) FnbOrderOutlet(ctx context.Context, arg FnbOrderOutletParams) 
 }
 
 const fnbOrdersOpen = `-- name: FnbOrdersOpen :many
-SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at,
-       (SELECT count(*) FROM fnb_order_lines l WHERE l.tenant_id = o.tenant_id AND l.order_id = o.id)::int AS line_count
-FROM fnb_orders o
+SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at, o.table_id, coalesce(t.name, '')::text AS table_name
+FROM fnb_orders o LEFT JOIN fnb_tables t ON t.tenant_id = o.tenant_id AND t.id = o.table_id
 WHERE o.tenant_id = $1 AND o.outlet_id = $2 AND o.status = 'open'
 ORDER BY o.created_at, o.id
 `
@@ -819,7 +929,8 @@ type FnbOrdersOpenRow struct {
 	ServiceType string
 	Label       string
 	CreatedAt   pgtype.Timestamptz
-	LineCount   int32
+	TableID     pgtype.UUID
+	TableName   string
 }
 
 func (q *Queries) FnbOrdersOpen(ctx context.Context, arg FnbOrdersOpenParams) ([]FnbOrdersOpenRow, error) {
@@ -838,7 +949,8 @@ func (q *Queries) FnbOrdersOpen(ctx context.Context, arg FnbOrdersOpenParams) ([
 			&i.ServiceType,
 			&i.Label,
 			&i.CreatedAt,
-			&i.LineCount,
+			&i.TableID,
+			&i.TableName,
 		); err != nil {
 			return nil, err
 		}
@@ -848,6 +960,187 @@ func (q *Queries) FnbOrdersOpen(ctx context.Context, arg FnbOrdersOpenParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const fnbTableForUpdate = `-- name: FnbTableForUpdate :one
+SELECT id, name, area, active FROM fnb_tables WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE
+`
+
+type FnbTableForUpdateParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	ID       uuid.UUID
+}
+
+type FnbTableForUpdateRow struct {
+	ID     uuid.UUID
+	Name   string
+	Area   string
+	Active bool
+}
+
+func (q *Queries) FnbTableForUpdate(ctx context.Context, arg FnbTableForUpdateParams) (FnbTableForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, fnbTableForUpdate, arg.TenantID, arg.OutletID, arg.ID)
+	var i FnbTableForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Area,
+		&i.Active,
+	)
+	return i, err
+}
+
+const fnbTableInsert = `-- name: FnbTableInsert :one
+INSERT INTO fnb_tables (tenant_id, outlet_id, name, area) VALUES ($1, $2, $3, $4) RETURNING id, name, area, active
+`
+
+type FnbTableInsertParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	Name     string
+	Area     string
+}
+
+type FnbTableInsertRow struct {
+	ID     uuid.UUID
+	Name   string
+	Area   string
+	Active bool
+}
+
+func (q *Queries) FnbTableInsert(ctx context.Context, arg FnbTableInsertParams) (FnbTableInsertRow, error) {
+	row := q.db.QueryRow(ctx, fnbTableInsert,
+		arg.TenantID,
+		arg.OutletID,
+		arg.Name,
+		arg.Area,
+	)
+	var i FnbTableInsertRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Area,
+		&i.Active,
+	)
+	return i, err
+}
+
+const fnbTableList = `-- name: FnbTableList :many
+SELECT id, name, area, active FROM fnb_tables WHERE tenant_id = $1 AND outlet_id = $2 ORDER BY area, name
+`
+
+type FnbTableListParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+}
+
+type FnbTableListRow struct {
+	ID     uuid.UUID
+	Name   string
+	Area   string
+	Active bool
+}
+
+func (q *Queries) FnbTableList(ctx context.Context, arg FnbTableListParams) ([]FnbTableListRow, error) {
+	rows, err := q.db.Query(ctx, fnbTableList, arg.TenantID, arg.OutletID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbTableListRow
+	for rows.Next() {
+		var i FnbTableListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Area,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fnbTableLock = `-- name: FnbTableLock :one
+SELECT name, active FROM fnb_tables WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR NO KEY UPDATE
+`
+
+type FnbTableLockParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	ID       uuid.UUID
+}
+
+type FnbTableLockRow struct {
+	Name   string
+	Active bool
+}
+
+// Mengunci meja: semua yang akan menempati atau mengarsipkannya antre, jadi FnbTableOccupied sesudahnya pasti terbaru.
+func (q *Queries) FnbTableLock(ctx context.Context, arg FnbTableLockParams) (FnbTableLockRow, error) {
+	row := q.db.QueryRow(ctx, fnbTableLock, arg.TenantID, arg.OutletID, arg.ID)
+	var i FnbTableLockRow
+	err := row.Scan(&i.Name, &i.Active)
+	return i, err
+}
+
+const fnbTableOccupied = `-- name: FnbTableOccupied :one
+SELECT EXISTS (SELECT 1 FROM fnb_orders WHERE tenant_id = $1 AND table_id = $2::uuid AND status = 'open')
+`
+
+type FnbTableOccupiedParams struct {
+	TenantID uuid.UUID
+	TableID  uuid.UUID
+}
+
+func (q *Queries) FnbTableOccupied(ctx context.Context, arg FnbTableOccupiedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, fnbTableOccupied, arg.TenantID, arg.TableID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const fnbTableUpdate = `-- name: FnbTableUpdate :one
+UPDATE fnb_tables SET name = $3, area = $4, active = $5 WHERE tenant_id = $1 AND id = $2 RETURNING id, name, area, active
+`
+
+type FnbTableUpdateParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+	Name     string
+	Area     string
+	Active   bool
+}
+
+type FnbTableUpdateRow struct {
+	ID     uuid.UUID
+	Name   string
+	Area   string
+	Active bool
+}
+
+func (q *Queries) FnbTableUpdate(ctx context.Context, arg FnbTableUpdateParams) (FnbTableUpdateRow, error) {
+	row := q.db.QueryRow(ctx, fnbTableUpdate,
+		arg.TenantID,
+		arg.ID,
+		arg.Name,
+		arg.Area,
+		arg.Active,
+	)
+	var i FnbTableUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Area,
+		&i.Active,
+	)
+	return i, err
 }
 
 const getAppSetting = `-- name: GetAppSetting :one

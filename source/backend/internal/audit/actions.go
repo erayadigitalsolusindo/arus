@@ -177,6 +177,12 @@ const (
 	EntityFnbOrder       = "fnb_order"
 	ActionFnbOrderCreate = "fnb_order.create"
 	ActionFnbOrderCancel = "fnb_order.cancel"
+	ActionFnbOrderMove   = "fnb_order.move"
+	ActionFnbOrderMerge  = "fnb_order.merge"
+
+	EntityFnbTable       = "fnb_table"
+	ActionFnbTableCreate = "fnb_table.create"
+	ActionFnbTableUpdate = "fnb_table.update"
 )
 
 // Piutang member (penjualan kredit).

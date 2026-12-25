@@ -29,7 +29,10 @@ import (
 // menunjuk nota batal itu (tidak dibuka lagi; bila perlu ditagih ulang, buat pesanan baru).
 var (
 	ErrFnbDisabled = errors.New("Mode Restoran tidak aktif di outlet ini")
-	ErrOrderClosed = errors.New("pesanan sudah dibayar atau dibatalkan")
+	ErrOrderClosed = errors.New("pesanan sudah dibayar, dibatalkan, atau digabung")
+	// Satu meja memuat paling banyak satu pesanan terbuka; rombongan yang bergabung memakai gabung meja.
+	ErrTableOccupied    = errors.New("meja sedang dipakai pesanan lain")
+	ErrTableUnavailable = errors.New("meja tidak ada atau sudah diarsipkan")
 )
 
 const maxOrderLabel = 60
@@ -39,6 +42,8 @@ type OrderInput struct {
 	ServiceType string   `json:"service_type"` // dine_in | takeaway
 	Label       string   `json:"label"`        // nama bebas, boleh kosong
 	Lines       []LineIn `json:"lines"`
+	// TableID = meja di outlet aktif (opsional; hanya dine_in).
+	TableID *uuid.UUID `json:"table_id"`
 }
 
 type Order struct {
@@ -52,6 +57,12 @@ type Order struct {
 	SaleID       *uuid.UUID `json:"sale_id,omitempty"`
 	CancelReason string     `json:"cancel_reason,omitempty"`
 	LineCount    int        `json:"line_count"`
+	TableID      *uuid.UUID `json:"table_id,omitempty"`
+	TableName    string     `json:"table_name,omitempty"`
+	// MergedInto = pesanan yang sekarang memuat item pesanan ini (status merged).
+	MergedInto *uuid.UUID `json:"merged_into,omitempty"`
+	// Total berjalan tanpa isian kasir; hanya di daftar. Kosong = harganya tidak bisa dihitung.
+	Total string `json:"total,omitempty"`
 	// Quote = isi dan total pesanan yang masih terbuka (tidak ada di daftar).
 	Quote *Quote `json:"quote,omitempty"`
 }
@@ -88,10 +99,19 @@ func (s *Service) CreateOrder(ctx context.Context, a authz.Actor, key string, in
 	if !ok || utf8.RuneCountInString(label) > maxOrderLabel {
 		f["label"] = sanitize.Invalid
 	}
+	head := "order|" + a.OutletID.String() + "|" + in.ServiceType + "|" + label
+	var tableID uuid.UUID
+	if in.TableID != nil {
+		tableID = *in.TableID
+		head += "|" + tableID.String()
+		if in.ServiceType == "takeaway" {
+			f["table_id"] = sanitize.Invalid
+		}
+	}
 	if len(f) > 0 {
 		return Order{}, false, f
 	}
-	h := orderHash("order|"+a.OutletID.String()+"|"+in.ServiceType+"|"+label, n)
+	h := orderHash(head, n)
 	return s.commitOrder(ctx, a, func(tx pgx.Tx) (uuid.UUID, error) {
 		q := gen.New(tx)
 		out, err := q.FnbOrderOutlet(ctx, gen.FnbOrderOutletParams{TenantID: a.TenantID, ID: a.OutletID})
@@ -100,6 +120,11 @@ func (s *Service) CreateOrder(ctx context.Context, a authz.Actor, key string, in
 			return uuid.Nil, ErrOutletInactive
 		case err != nil:
 			return uuid.Nil, err
+		}
+		// Meja dikunci sebelum kunci idempoten dicek: kiriman ulang yang serentak mendapat pesanannya, bukan "meja terisi".
+		var tableErr error
+		if in.TableID != nil {
+			_, tableErr = claimTable(ctx, q, a, tableID)
 		}
 		if err := orderReplay(ctx, q, a.TenantID, key, h); err != nil {
 			return uuid.Nil, err
@@ -110,11 +135,15 @@ func (s *Service) CreateOrder(ctx context.Context, a authz.Actor, key string, in
 		if !out.FnbEnabled {
 			return uuid.Nil, ErrFnbDisabled
 		}
+		if tableErr != nil {
+			return uuid.Nil, tableErr
+		}
 		no, err := q.FnbOrderNextNo(ctx, gen.FnbOrderNextNoParams{TenantID: a.TenantID, OutletID: a.OutletID, Day: out.LocalDay})
 		if err != nil {
 			return uuid.Nil, err
 		}
-		id, err := q.FnbOrderInsert(ctx, gen.FnbOrderInsertParams{TenantID: a.TenantID, OutletID: a.OutletID, Day: out.LocalDay, QueueNo: no, ServiceType: in.ServiceType, Label: label})
+		id, err := q.FnbOrderInsert(ctx, gen.FnbOrderInsertParams{TenantID: a.TenantID, OutletID: a.OutletID, Day: out.LocalDay, QueueNo: no, ServiceType: in.ServiceType, Label: label,
+			TableID: pgtype.UUID{Bytes: tableID, Valid: in.TableID != nil}})
 		if err != nil {
 			return uuid.Nil, err
 		}
@@ -124,6 +153,106 @@ func (s *Service) CreateOrder(ctx context.Context, a authz.Actor, key string, in
 		return id, audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: audit.ActionFnbOrderCreate, Entity: audit.EntityFnbOrder, EntityID: id.String(),
 			Details: map[string]any{"queue_no": no, "service_type": in.ServiceType, "label": label, "lines": len(n.lines)}})
 	})
+}
+
+// claimTable mengunci meja di outlet aktif dan memastikan bisa ditempati; mengembalikan namanya.
+func claimTable(ctx context.Context, q *gen.Queries, a authz.Actor, id uuid.UUID) (string, error) {
+	t, err := q.FnbTableLock(ctx, gen.FnbTableLockParams{TenantID: a.TenantID, OutletID: a.OutletID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !t.Active) {
+		return "", ErrTableUnavailable
+	}
+	if err != nil {
+		return "", err
+	}
+	busy, err := q.FnbTableOccupied(ctx, gen.FnbTableOccupiedParams{TenantID: a.TenantID, TableID: id})
+	if err == nil && busy {
+		err = ErrTableOccupied
+	}
+	return t.Name, err
+}
+
+// MoveOrder memindahkan pesanan terbuka ke meja lain yang kosong. Aman diulang: sudah di meja itu = tidak ada perubahan.
+func (s *Service) MoveOrder(ctx context.Context, a authz.Actor, id, table uuid.UUID) (Order, error) {
+	o, _, err := s.commitOrder(ctx, a, func(tx pgx.Tx) (uuid.UUID, error) {
+		q := gen.New(tx)
+		o, err := lockOrder(ctx, q, a, id)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		if o.Status != "open" {
+			return uuid.Nil, ErrOrderClosed
+		}
+		if o.ServiceType != "dine_in" {
+			return uuid.Nil, FieldErrors{"table_id": sanitize.Invalid}
+		}
+		if o.TableID.Valid && o.TableID.Bytes == table {
+			return id, nil
+		}
+		to, err := claimTable(ctx, q, a, table)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		from, err := q.FnbOrderMove(ctx, gen.FnbOrderMoveParams{TenantID: a.TenantID, ID: id, TableID: table})
+		if err != nil {
+			return uuid.Nil, err
+		}
+		return id, audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: audit.ActionFnbOrderMove, Entity: audit.EntityFnbOrder, EntityID: id.String(),
+			Details: map[string]any{"queue_no": o.QueueNo, "label": o.Label, "from": from, "to": to}})
+	})
+	return o, err
+}
+
+// MergeOrder memasukkan semua item pesanan id ke pesanan into lalu menutup id; mejanya menjadi kosong. Mengembalikan pesanan
+// into. Aman diulang: sudah digabung ke into = tidak ada perubahan.
+func (s *Service) MergeOrder(ctx context.Context, a authz.Actor, id, into uuid.UUID) (Order, error) {
+	if id == into {
+		return Order{}, FieldErrors{"into": sanitize.Invalid}
+	}
+	o, _, err := s.commitOrder(ctx, a, func(tx pgx.Tx) (uuid.UUID, error) {
+		q := gen.New(tx)
+		pair, err := q.FnbOrderLockPair(ctx, gen.FnbOrderLockPairParams{TenantID: a.TenantID, OutletID: a.OutletID, Ids: []uuid.UUID{id, into}})
+		if err != nil {
+			return uuid.Nil, err
+		}
+		if len(pair) != 2 {
+			return uuid.Nil, ErrNotFound
+		}
+		src, dst := pair[0], pair[1]
+		if src.ID != id {
+			src, dst = dst, src
+		}
+		if src.MergedInto.Valid && src.MergedInto.Bytes == into {
+			return into, nil
+		}
+		if src.Status != "open" || dst.Status != "open" {
+			return uuid.Nil, ErrOrderClosed
+		}
+		moved, rows, err := sentLines(ctx, q, a.TenantID, id)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		kept, _, err := sentLines(ctx, q, a.TenantID, into)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		if len(moved)+len(kept) > maxLines {
+			return uuid.Nil, FieldErrors{"lines": codeTooMany}
+		}
+		if err := q.FnbOrderMerge(ctx, gen.FnbOrderMergeParams{TenantID: a.TenantID, ID: id, IntoID: into}); err != nil {
+			return uuid.Nil, err
+		}
+		return into, audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: audit.ActionFnbOrderMerge, Entity: audit.EntityFnbOrder, EntityID: id.String(),
+			Details: map[string]any{"queue_no": src.QueueNo, "day": src.Day.Time.Format("2006-01-02"), "label": src.Label, "into": into.String(), "into_queue_no": dst.QueueNo, "into_label": dst.Label, "lines": auditLines(rows)}})
+	})
+	return o, err
+}
+
+func auditLines(rows []gen.FnbOrderLinesRow) []map[string]string {
+	items := make([]map[string]string, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, map[string]string{"name": r.Name, "qty": r.Qty.String()})
+	}
+	return items
 }
 
 // AddOrderLines menambah satu kiriman item ke pesanan yang masih terbuka.
@@ -192,18 +321,22 @@ func lockOrder(ctx context.Context, q *gen.Queries, a authz.Actor, id uuid.UUID)
 	return o, err
 }
 
-// sentLines membaca item pesanan sebagai baris hitung.
+// sentLines membaca item pesanan (termasuk dari pesanan yang digabung ke dalamnya) sebagai baris hitung.
 func sentLines(ctx context.Context, q *gen.Queries, tenant, order uuid.UUID) ([]normLine, []gen.FnbOrderLinesRow, error) {
-	rows, err := q.FnbOrderLines(ctx, gen.FnbOrderLinesParams{TenantID: tenant, OrderID: order})
+	rows, err := q.FnbOrderLines(ctx, gen.FnbOrderLinesParams{TenantID: tenant, OrderIds: []uuid.UUID{order}})
 	if err != nil {
 		return nil, nil, err
 	}
 	out := make([]normLine, 0, len(rows))
 	for _, r := range rows {
-		sel := menuoption.Parse(r.Options)
-		out = append(out, normLine{in: LineIn{ItemID: r.ItemID, UnitID: &r.UnitID}, qty: r.Qty, note: r.Note, optSig: menuoption.Signature(menuoption.IDs(sel)), sent: &sel})
+		out = append(out, sentLine(r))
 	}
 	return out, rows, nil
+}
+
+func sentLine(r gen.FnbOrderLinesRow) normLine {
+	sel := menuoption.Parse(r.Options)
+	return normLine{in: LineIn{ItemID: r.ItemID, UnitID: &r.UnitID}, qty: r.Qty, note: r.Note, optSig: menuoption.Signature(menuoption.IDs(sel)), sent: &sel}
 }
 
 // addBatch menyimpan satu kiriman. Baris pesanan sudah dikunci (atau baru dibuat) oleh pemanggil.
@@ -214,8 +347,10 @@ func (s *Service) addBatch(ctx context.Context, tx pgx.Tx, a authz.Actor, order 
 		return err
 	}
 	batchNo := int32(1)
-	if len(rows) > 0 {
-		batchNo = rows[len(rows)-1].BatchNo + 1
+	for _, r := range rows {
+		if r.OrderID == order { // kiriman dari pesanan yang digabung punya nomornya sendiri
+			batchNo = max(batchNo, r.BatchNo+1)
+		}
 	}
 	if len(n.lines)+len(sent) > maxLines {
 		return FieldErrors{"lines": codeTooMany}
@@ -258,18 +393,58 @@ func (s *Service) addBatch(ctx context.Context, tx pgx.Tx, a authz.Actor, order 
 	return nil
 }
 
-// OpenOrders = pesanan terbuka di outlet aktif, terlama dulu.
+// OpenOrders = pesanan terbuka di outlet aktif beserta total berjalannya, terlama dulu.
 func (s *Service) OpenOrders(ctx context.Context, a authz.Actor) ([]Order, error) {
 	out := []Order{}
 	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
-		rows, err := gen.New(tx).FnbOrdersOpen(ctx, gen.FnbOrdersOpenParams{TenantID: a.TenantID, OutletID: a.OutletID})
-		for _, r := range rows {
-			out = append(out, Order{ID: r.ID, QueueNo: int(r.QueueNo), Day: r.Day.Time.Format("2006-01-02"), ServiceType: r.ServiceType, Label: r.Label,
-				Status: "open", CreatedAt: r.CreatedAt.Time, LineCount: int(r.LineCount)})
+		q := gen.New(tx)
+		rows, err := q.FnbOrdersOpen(ctx, gen.FnbOrdersOpenParams{TenantID: a.TenantID, OutletID: a.OutletID})
+		if err != nil || len(rows) == 0 {
+			return err
 		}
-		return err
+		ids := make([]uuid.UUID, len(rows))
+		for i, r := range rows {
+			ids[i] = r.ID
+		}
+		lines, err := q.FnbOrderLines(ctx, gen.FnbOrderLinesParams{TenantID: a.TenantID, OrderIds: ids})
+		if err != nil {
+			return err
+		}
+		byOrder, itemIDs, seen := map[uuid.UUID][]normLine{}, []uuid.UUID{}, map[uuid.UUID]bool{}
+		for _, l := range lines {
+			byOrder[l.RootID] = append(byOrder[l.RootID], sentLine(l))
+			if !seen[l.ItemID] {
+				seen[l.ItemID] = true
+				itemIDs = append(itemIDs, l.ItemID)
+			}
+		}
+		outlet, err := q.SalesOutletInfo(ctx, gen.SalesOutletInfoParams{TenantID: a.TenantID, ID: a.OutletID})
+		if err != nil {
+			return err
+		}
+		infos, err := s.loadInfo(ctx, q, a, itemIDs, outlet.FnbEnabled)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			o := Order{ID: r.ID, QueueNo: int(r.QueueNo), Day: r.Day.Time.Format("2006-01-02"), ServiceType: r.ServiceType, Label: r.Label,
+				Status: "open", CreatedAt: r.CreatedAt.Time, LineCount: len(byOrder[r.ID]), TableID: uuidPtr(r.TableID), TableName: r.TableName}
+			if _, t, fe := price(norm{lines: byOrder[r.ID]}, infos, outlet.TaxStorePct, outlet.TaxGovPct); len(fe) == 0 {
+				o.Total = t.total.StringFixed(2)
+			}
+			out = append(out, o)
+		}
+		return nil
 	})
 	return out, err
+}
+
+func uuidPtr(v pgtype.UUID) *uuid.UUID {
+	if !v.Valid {
+		return nil
+	}
+	id := uuid.UUID(v.Bytes)
+	return &id
 }
 
 func (s *Service) GetOrder(ctx context.Context, a authz.Actor, id uuid.UUID) (Order, error) {
@@ -313,11 +488,8 @@ func (s *Service) quoteOrder(ctx context.Context, a authz.Actor, id uuid.UUID, n
 			return err
 		}
 		out = Order{ID: o.ID, QueueNo: int(o.QueueNo), Day: o.Day.Time.Format("2006-01-02"), ServiceType: o.ServiceType, Label: o.Label, Status: o.Status,
-			CreatedAt: o.CreatedAt.Time, CancelReason: o.CancelReason, LineCount: len(sent)}
-		if o.SaleID.Valid {
-			v := uuid.UUID(o.SaleID.Bytes)
-			out.SaleID = &v
-		}
+			CreatedAt: o.CreatedAt.Time, CancelReason: o.CancelReason, LineCount: len(sent),
+			SaleID: uuidPtr(o.SaleID), TableID: uuidPtr(o.TableID), TableName: o.TableName, MergedInto: uuidPtr(o.MergedInto)}
 		if o.Status != "open" {
 			return nil
 		}
@@ -396,12 +568,8 @@ func (s *Service) CancelOrder(ctx context.Context, a authz.Actor, id uuid.UUID, 
 		if err := q.FnbOrderCancel(ctx, gen.FnbOrderCancelParams{TenantID: a.TenantID, ID: id, Reason: pgtype.Text{String: reason, Valid: true}}); err != nil {
 			return uuid.Nil, err
 		}
-		items := make([]map[string]string, 0, len(rows))
-		for _, r := range rows {
-			items = append(items, map[string]string{"name": r.Name, "qty": r.Qty.String()})
-		}
 		return id, audit.Record(ctx, tx, audit.FromActor(a), audit.Entry{Action: audit.ActionFnbOrderCancel, Entity: audit.EntityFnbOrder, EntityID: id.String(),
-			Details: map[string]any{"queue_no": o.QueueNo, "day": o.Day.Time.Format("2006-01-02"), "label": o.Label, "reason": reason, "lines": items}})
+			Details: map[string]any{"queue_no": o.QueueNo, "day": o.Day.Time.Format("2006-01-02"), "label": o.Label, "reason": reason, "lines": auditLines(rows)}})
 	})
 	return o, err
 }
