@@ -46,7 +46,7 @@ type group struct {
 // Hitungan sumber lain sudah ada di sources.go: aktifkan dengan menambah grupnya di sini. Metode bayar ikut di sharedGroup (lihat Settings).
 var groups = []group{
 	{sharedGroup, nil, []string{MapInventory, MapStockVariance}},
-	{"sales", []string{SourceSalesDaily, SourceSalesReturnsDaily}, []string{MapSalesRevenue, MapOtherIncome, MapServiceIncome, MapReceivable, MapCOGS,
+	{"sales", []string{SourceSalesDaily, SourceSalesReturnsDaily, SourceReservationsDaily}, []string{MapSalesRevenue, MapOtherIncome, MapServiceIncome, MapReceivable, MapCOGS,
 		MapTaxOut, MapFeeExpense, MapConsignmentPayable, MapCommissionIncome}},
 	{"purchases", []string{SourcePurchasesDaily, SourcePurchaseReturnsDaily}, []string{MapPayable, MapTaxIn}},
 	{"stock_counts", []string{SourceStockCountsDaily}, nil},
@@ -143,6 +143,15 @@ func (b *jb) serviceRole() string {
 		return MapOtherIncome
 	}
 	return MapServiceIncome
+}
+
+// dpAccount = akun uang muka DP reservasi (kewajiban), dari metode "DP Reservasi". Selama belum dipetakan dipakai akun piutang: DP
+// menjadi saldo kredit pelanggan di sana, jadi jurnal tetap terkirim dan DP tidak pernah tampil sebagai pendapatan.
+func (b *jb) dpAccount(method uuid.UUID) string {
+	if code := b.acc[methodKey(method)]; code != "" {
+		return code
+	}
+	return b.role(MapReceivable)
 }
 
 // drMethod/crMethod: akun dari metode bayar.

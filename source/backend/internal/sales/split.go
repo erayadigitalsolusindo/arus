@@ -282,6 +282,7 @@ type splitCalc struct {
 	parts  [][]portion // per nama
 	shares []share
 	bills  [][]int // indeks nama per tagihan
+	dp     string  // Split.Deposit
 }
 
 func (s *Service) splitOrder(ctx context.Context, tx pgx.Tx, a authz.Actor, id uuid.UUID, service string, raw []byte) (splitCalc, error) {
@@ -292,6 +293,11 @@ func (s *Service) splitOrder(ctx context.Context, tx pgx.Tx, a authz.Actor, id u
 		return c, err
 	}
 	c.paid, c.doc, c.n.split = paid, doc, true
+	deposits, err := orderDeposits(ctx, q, a.TenantID, id)
+	if err != nil {
+		return c, err
+	}
+	c.dp = deposits[id]
 	if len(paid) == 0 {
 		c.n.discount, c.n.applyTax = doc.Discount, doc.ApplyTax
 	}
@@ -451,12 +457,14 @@ type Split struct {
 	Total     string          `json:"total"`
 	Paid      string          `json:"paid"`
 	Remaining string          `json:"remaining"`
+	// Deposit = DP reservasi yang memotong tagihan yang dibayar berikutnya; sisanya terbawa. Tidak mengurangi Remaining.
+	Deposit string `json:"deposit,omitempty"`
 }
 
 func (c splitCalc) view() Split {
 	out := Split{Version: c.doc.Version, Names: c.names(seq(len(c.doc.Names))), Discount: c.doc.Discount.StringFixed(2), ApplyTax: c.doc.ApplyTax, Locked: len(c.paid) > 0,
 		Lines: []SplitItem{}, Bills: []SplitBillView{}, PaidSales: []SplitPaid{},
-		Total: c.t.total.Add(c.n.settled.total).StringFixed(2), Paid: c.n.settled.total.StringFixed(2), Remaining: c.t.total.StringFixed(2)}
+		Total: c.t.total.Add(c.n.settled.total).StringFixed(2), Paid: c.n.settled.total.StringFixed(2), Remaining: c.t.total.StringFixed(2), Deposit: c.dp}
 	unassigned := map[int]bool{}
 	for _, p := range c.parts[len(c.doc.Names)] {
 		unassigned[p.line] = true
@@ -733,6 +741,9 @@ func (s *Service) PaySplit(ctx context.Context, a authz.Actor, id uuid.UUID, key
 				return FieldErrors{fmt.Sprintf("payments.%d.payer", i): sanitize.Invalid}
 			}
 		}
+		if n.deposits, err = lockDeposits(ctx, q, a.TenantID, id); err != nil {
+			return err
+		}
 		n.service, n.rate = o.ServiceType, c.n.rate
 		position := c.bill(bill, &n)
 		if err := s.save(ctx, tx, a, n, key, h, in.Approval, nil); err != nil {
@@ -759,6 +770,9 @@ func (s *Service) PaySplit(ctx context.Context, a authz.Actor, id uuid.UUID, key
 		}
 		if !left {
 			if err := q.FnbOrderMarkPaid(ctx, gen.FnbOrderMarkPaidParams{TenantID: a.TenantID, ID: id, SaleID: pgtype.UUID{Bytes: ex.ID, Valid: true}}); err != nil {
+				return err
+			}
+			if err := refundLeftover(ctx, tx, a, n.deposits, ex.ID); err != nil {
 				return err
 			}
 		}

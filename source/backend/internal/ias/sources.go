@@ -16,6 +16,7 @@ import (
 const (
 	SourceSalesDaily           = "sales_daily"
 	SourceSalesReturnsDaily    = "sales_returns_daily"
+	SourceReservationsDaily    = "reservation_deposits_daily"
 	SourcePurchasesDaily       = "purchases_daily"
 	SourcePurchaseReturnsDaily = "purchase_returns_daily"
 	SourceReceivablesDaily     = "receivable_payments_daily"
@@ -30,6 +31,7 @@ const (
 var dailySources = []dailySource{
 	{SourceSalesDaily, "Penjualan", "nota", computeSales},
 	{SourceSalesReturnsDaily, "Retur penjualan", "nota", computeSalesReturns},
+	{SourceReservationsDaily, "DP reservasi", "transaksi", computeReservations},
 	{SourcePurchasesDaily, "Pembelian", "nota", computePurchases},
 	{SourcePurchaseReturnsDaily, "Retur pembelian", "nota", computePurchaseReturns},
 	{SourceReceivablesDaily, "Pelunasan piutang", "transaksi", computeReceivablePayments},
@@ -77,6 +79,10 @@ func computeSales(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID,
 		net := x.Amount.Add(x.Surcharge).Sub(x.Fee) // uang yang benar-benar masuk setelah dipotong MDR
 		if x.Kind == "cash" {
 			net = net.Sub(tot.ChangeGiven) // kembalian keluar dari laci tunai
+		}
+		if x.Kind == "reservation" {
+			b.post(b.dpAccount(x.MethodID), net, "DP reservasi dipakai") // uangnya sudah dicatat saat DP diterima
+			continue
 		}
 		b.drMethod(x.MethodID, x.Name, net, "Penerimaan "+x.Name)
 	}
@@ -134,6 +140,33 @@ func computeSalesReturns(ctx context.Context, q *gen.Queries, tenant, outlet uui
 	b.drRole(MapInventory, cost, "Persediaan kembali")
 	b.crRole(MapCOGS, cost, "Pembalikan HPP")
 	return tot.N, nil
+}
+
+// DP reservasi sebelum menjadi pembayaran nota: diterima (D kas/bank, K uang muka), dikembalikan (kebalikannya), hangus (D uang muka,
+// K pendapatan lain; bukan penjualan). Pajak atas DP hangus belum ditentukan, jadi tidak ada barisnya.
+func computeReservations(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID, w dayWindow, b *jb) (int64, error) {
+	rows, err := q.IasReservationMoves(ctx, gen.IasReservationMovesParams{TenantID: tenant, OutletID: outlet, CreatedAt: w.t0, CreatedAt_2: w.t1})
+	if err != nil || len(rows) == 0 {
+		return 0, err
+	}
+	dp, err := q.IasReservationMethod(ctx, tenant)
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	for _, r := range rows {
+		n += r.N
+		switch r.Kind {
+		case "FORFEIT":
+			b.crRole(MapOtherIncome, r.Amount.Neg(), "DP reservasi hangus")
+		case "REFUND":
+			b.drMethod(r.MethodID.Bytes, r.Name, r.Amount, "DP reservasi dikembalikan via "+r.Name)
+		default:
+			b.drMethod(r.MethodID.Bytes, r.Name, r.Amount, "DP reservasi diterima via "+r.Name)
+		}
+		b.post(b.dpAccount(dp), r.Amount.Neg(), "Uang muka DP reservasi")
+	}
+	return n, nil
 }
 
 // Pembelian (biaya lain ikut menambah nilai persediaan; tunai dibayar dari metode tunai):

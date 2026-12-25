@@ -194,7 +194,7 @@ func (s *Service) Cash(ctx context.Context, a authz.Actor, l Ledger, kind string
 			return e
 		case !mActive:
 			return FieldErrors{"method_id": "METHOD_INACTIVE"}
-		case mKind == KindDeposit || mKind == KindSupplierCredit:
+		case mKind == KindDeposit || mKind == KindSupplierCredit || mKind == KindReservation:
 			return FieldErrors{"method_id": sanitize.Invalid} // saldo titipan tidak bisa diisi dari saldo titipan
 		case mKind != "cash" && n.ref == "":
 			return FieldErrors{"ref_no": sanitize.Required}

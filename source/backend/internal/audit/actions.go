@@ -182,6 +182,15 @@ const (
 	ActionFnbOrderMerge  = "fnb_order.merge"
 	ActionFnbBillPay     = "fnb_order.bill_pay" // satu tagihan split bill dibayar
 
+	EntityReservation        = "reservation"
+	ActionReservationCreate  = "reservation.create"
+	ActionReservationUpdate  = "reservation.update"
+	ActionReservationArrive  = "reservation.arrive"
+	ActionReservationCancel  = "reservation.cancel"
+	ActionReservationNoShow  = "reservation.no_show"
+	ActionReservationDeposit = "reservation.deposit" // terima DP
+	ActionReservationSettle  = "reservation.settle"  // sisa DP dikembalikan atau hangus di luar pembatalan reservasi
+
 	EntityFnbTable       = "fnb_table"
 	ActionFnbTableCreate = "fnb_table.create"
 	ActionFnbTableUpdate = "fnb_table.update"

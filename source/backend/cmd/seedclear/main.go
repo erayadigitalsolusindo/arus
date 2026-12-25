@@ -46,6 +46,8 @@ type step struct {
 
 var steps = []step{
 	// ── Rantai penjualan ────────────────────────────────────────────────
+	{"fnb_deposit_movements", `DELETE FROM fnb_deposit_movements WHERE tenant_id = $1`},
+	{"fnb_reservations", `DELETE FROM fnb_reservations WHERE tenant_id = $1`},
 	{"fnb_orders", `DELETE FROM fnb_orders WHERE tenant_id = $1`}, // kiriman & barisnya ikut (CASCADE)
 	{"fnb_order_counters", `DELETE FROM fnb_order_counters WHERE tenant_id = $1`},
 	{"sales_return_lines", `DELETE FROM sales_return_lines WHERE tenant_id = $1`},
@@ -101,6 +103,8 @@ var countTables = []struct {
 	name string
 	sql  string
 }{
+	{"fnb_reservations", `SELECT count(*) FROM fnb_reservations WHERE tenant_id = $1`},
+	{"fnb_deposit_movements", `SELECT count(*) FROM fnb_deposit_movements WHERE tenant_id = $1`},
 	{"fnb_orders", `SELECT count(*) FROM fnb_orders WHERE tenant_id = $1`},
 	{"sales", `SELECT count(*) FROM sales WHERE tenant_id = $1`},
 	{"sale_lines", `SELECT count(*) FROM sale_lines WHERE tenant_id = $1`},

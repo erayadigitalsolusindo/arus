@@ -290,6 +290,8 @@ type Sale struct {
 	EraPayPending bool `json:"erapay_pending"`
 	// QueueNo = nomor antrean Mode Restoran yang tampil di dapur; 0 = nota tanpa pesanan.
 	QueueNo int `json:"queue_no,omitempty"`
+	// DepositRefund = kelebihan DP reservasi yang dikembalikan tunai saat nota ini melunasi pesanannya (tidak termasuk Change).
+	DepositRefund string `json:"deposit_refund,omitempty"`
 }
 
 // CostInfo = satu baris rincian biaya lain-lain pada nota.
@@ -434,6 +436,8 @@ type norm struct {
 	paidBase map[uuid.UUID]dec
 	split    bool
 	calc     *billCalc
+	// deposits = DP reservasi pesanan ini (sudah dikunci); memotong tagihan sebagai pembayaran.
+	deposits []gen.FnbDepositBalancesRow
 }
 
 type serviceRate struct {
@@ -986,8 +990,8 @@ func resolvePayments(ctx context.Context, q *gen.Queries, a authz.Actor, n norm)
 			return n, FieldErrors{"payments": "INTERNAL"}
 		case !active:
 			f[k+"method_id"] = "METHOD_INACTIVE"
-		case kind == wallet.KindSupplierCredit:
-			f[k+"method_id"] = sanitize.Invalid // kredit pemasok bukan alat bayar nota
+		case kind == wallet.KindSupplierCredit || kind == wallet.KindReservation:
+			f[k+"method_id"] = sanitize.Invalid // kredit pemasok bukan alat bayar nota; DP reservasi hanya dipasang server
 		}
 		p.methodID, p.name, p.method = &id, name, kind
 		// Snapshot = tarif efektif: pada transaksi kecil (aturan BI) persen 0 dan nominal = MDR flat.
@@ -1224,6 +1228,13 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 	if n, fe = resolvePayments(ctx, q, a, n); len(fe) > 0 {
 		return fe
 	}
+	dp, useDP, err := depositPayment(ctx, q, a.TenantID, n.deposits, t.total)
+	if err != nil {
+		return err
+	}
+	if useDP {
+		n.payments = append(n.payments, dp)
+	}
 	if t, fe = settle(n, t); len(fe) > 0 {
 		return fe
 	}
@@ -1387,6 +1398,9 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 			return err
 		}
 	}
+	if err := useDeposits(ctx, q, a, n.deposits, dp.amount, hdr.ID); err != nil {
+		return err
+	}
 	if err := s.linkExternalPayments(ctx, tx, a.TenantID, hdr.ID, eraCharges); err != nil {
 		return err
 	}
@@ -1461,6 +1475,9 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 		"member": mc.code(), "points_earned": mc.earn, "points_redeemed": n.redeemApplied(mc), "vouchers": vc.codes()}
 	if t.service.IsPositive() {
 		details["service_charge"], details["service_pct"] = t.service.String(), t.servicePct.String()
+	}
+	if useDP {
+		details["deposit_used"] = dp.amount.StringFixed(2)
 	}
 	if t.receivable.IsPositive() {
 		details["receivable"] = t.receivable.String()
@@ -1628,6 +1645,15 @@ func (s *Service) Get(ctx context.Context, a authz.Actor, id uuid.UUID) (Sale, e
 		for _, p := range ps {
 			out.Payments = append(out.Payments, Payment{Method: p.Method, MethodID: p.MethodID, MethodName: p.MethodName, Amount: p.Amount.StringFixed(2), RefNo: p.RefNo, GatewayRef: p.GatewayRef, Gateway: p.Gateway,
 				FeePct: p.FeePct.StringFixed(2), Fee: p.FeeAmount.StringFixed(2), FeeBearer: p.FeeBearer, UniqueCode: uniqueCodeStr(p.UniqueCode), Payer: p.Payer})
+			if p.Method == wallet.KindReservation {
+				back, err := q.FnbDepositRefundBySale(ctx, gen.FnbDepositRefundBySaleParams{TenantID: a.TenantID, SaleID: id})
+				if err != nil {
+					return err
+				}
+				if back.IsPositive() {
+					out.DepositRefund = back.StringFixed(2)
+				}
+			}
 		}
 		return nil
 	})

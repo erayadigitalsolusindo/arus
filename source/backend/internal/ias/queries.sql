@@ -188,3 +188,13 @@ JOIN cash_shifts s ON s.tenant_id = c.tenant_id AND s.id = c.shift_id
 JOIN payment_methods m ON m.tenant_id = c.tenant_id AND m.id = c.method_id
 WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.status = 'closed' AND s.closed_at >= $3 AND s.closed_at < $4 AND c.diff <> 0
 GROUP BY m.id, m.name ORDER BY m.name;
+
+-- name: IasReservationMoves :many
+-- DP reservasi yang memindahkan uang atau hangus. Pemakaiannya di nota sudah ada di IasSalesPayments.
+SELECT d.kind, m.id AS method_id, coalesce(m.name, '')::text AS name, count(*)::bigint AS n, sum(d.amount)::numeric(18,2) AS amount
+FROM fnb_deposit_movements d LEFT JOIN payment_methods m ON m.tenant_id = d.tenant_id AND m.id = d.method_id
+WHERE d.tenant_id = $1 AND d.outlet_id = $2 AND d.kind IN ('RECEIVE', 'REFUND', 'FORFEIT') AND d.created_at >= $3 AND d.created_at < $4
+GROUP BY d.kind, m.id, m.name ORDER BY d.kind, m.name;
+
+-- name: IasReservationMethod :one
+SELECT id FROM payment_methods WHERE tenant_id = $1 AND kind = 'reservation';

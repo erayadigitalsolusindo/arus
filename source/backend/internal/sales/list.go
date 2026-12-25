@@ -155,10 +155,14 @@ WITH b AS (
   SELECT 'supplier_credit_cashout', c.method_id, c.method, -c.amount
   FROM supplier_credit_movements c, b
   WHERE c.tenant_id = $1 AND c.outlet_id = $2 AND c.kind = 'CASH_OUT' AND ($3::bool OR c.actor_id = $4) AND c.created_at >= b.t0 AND c.created_at < b.t1
+  UNION ALL
+  SELECT CASE d.kind WHEN 'RECEIVE' THEN 'reservation_deposit' ELSE 'reservation_refund' END, d.method_id, d.method, d.amount
+  FROM fnb_deposit_movements d, b
+  WHERE d.tenant_id = $1 AND d.outlet_id = $2 AND d.method_id IS NOT NULL AND ($3::bool OR d.actor_id = $4) AND d.created_at >= b.t0 AND d.created_at < b.t1
 )
 SELECT x.src, x.method_id, pm.name, x.kind, sum(x.amt), count(*)
 FROM x JOIN payment_methods pm ON pm.tenant_id = $1 AND pm.id = x.method_id
-WHERE x.kind NOT IN ('deposit', 'supplier_credit')
+WHERE x.kind NOT IN ('deposit', 'supplier_credit', 'reservation')
 GROUP BY x.src, x.method_id, pm.name, x.kind
 ORDER BY x.src, (x.kind <> 'cash'), pm.name`
 
@@ -175,7 +179,7 @@ func cashierFlows(ctx context.Context, tx pgx.Tx, a authz.Actor, t0, t1 time.Tim
 	amt := map[uuid.UUID]decimal.Decimal{}
 	var order []uuid.UUID
 	add := func(id uuid.UUID, name, kind string, v decimal.Decimal) {
-		if kind == "deposit" || kind == "supplier_credit" {
+		if kind == "deposit" || kind == "supplier_credit" || kind == "reservation" {
 			return
 		}
 		if _, ok := drawer[id]; !ok {

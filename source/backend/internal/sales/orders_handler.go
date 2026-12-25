@@ -36,6 +36,102 @@ func (h *Handler) OrderRoutes(r chi.Router) {
 	})
 }
 
+// ReservationRoutes: /reservations — reservasi meja di outlet aktif. Pelayan boleh mencatat, mengubah, menerima tamu, dan membatalkan
+// yang tanpa DP; semua yang menyangkut uang DP hanya kasir.
+func (h *Handler) ReservationRoutes(r chi.Router) {
+	r.Route("/reservations", func(r chi.Router) {
+		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
+		view := authz.RequireAny([2]string{Module, authz.ActView}, authz.AsWaiter)
+		order, pay := authz.RequireAny([2]string{Module, authz.ActCreate}, authz.AsWaiter), authz.Require(Module, authz.ActCreate)
+		r.With(view).Get("/", h.ListReservations)
+		r.With(order).Post("/", h.CreateReservation)
+		r.With(order).Put("/{id}", h.UpdateReservation)
+		r.With(order).Post("/{id}/arrive", h.ArriveReservation)
+		r.With(pay).Post("/{id}/deposit", h.ReceiveDeposit)
+		r.With(order).Post("/{id}/settle", h.SettleReservation) // saldo DP > 0 ditolak untuk pelayan di service
+	})
+}
+
+func (h *Handler) ListReservations(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.Reservations(r.Context(), actor(r), r.URL.Query().Get("date"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) CreateReservation(w http.ResponseWriter, r *http.Request) {
+	var req ReservationInput
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	out, replayed, err := h.svc.CreateReservation(r.Context(), actor(r), r.Header.Get("Idempotency-Key"), req)
+	h.reservationSaved(w, r, out, replayed, err)
+}
+
+func (h *Handler) UpdateReservation(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req ReservationInput
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	out, err := h.svc.UpdateReservation(r.Context(), actor(r), id, req)
+	h.reservationSaved(w, r, out, false, err)
+}
+
+// ArriveReservation: body {table_id} opsional = meja pengganti. Pesanannya ada di order_id.
+func (h *Handler) ArriveReservation(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		TableID *uuid.UUID `json:"table_id"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	out, err := h.svc.ArriveReservation(r.Context(), actor(r), id, req.TableID)
+	h.reservationSaved(w, r, out, false, err)
+}
+
+func (h *Handler) ReceiveDeposit(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req ReceiveInput
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	out, replayed, err := h.svc.ReceiveDeposit(r.Context(), actor(r), id, r.Header.Get("Idempotency-Key"), req)
+	h.reservationSaved(w, r, out, replayed, err)
+}
+
+func (h *Handler) SettleReservation(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req SettleInput
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	out, replayed, err := h.svc.SettleReservation(r.Context(), actor(r), id, r.Header.Get("Idempotency-Key"), req)
+	h.reservationSaved(w, r, out, replayed, err)
+}
+
+func (h *Handler) reservationSaved(w http.ResponseWriter, r *http.Request, out Reservation, replayed bool, err error) {
+	if err == nil {
+		h.orderChanged(actor(r), actor(r).OutletID)
+	}
+	h.saved(w, r, out, replayed, err)
+}
+
 // canPay: false = pelayan.
 func canPay(a authz.Actor) bool { return a.Perms.Has(Module, authz.ActCreate) }
 

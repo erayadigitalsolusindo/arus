@@ -225,6 +225,18 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusConflict, "SALE_SPLIT", "Nota dari split bill tidak bisa diedit. Batalkan notanya; selama pesanannya masih terbuka, itemnya kembali ke sisa tagihan.")
 	case errors.Is(err, ErrTableOccupied):
 		httpx.Error(w, http.StatusConflict, "TABLE_OCCUPIED", "Meja ini sedang dipakai pesanan yang belum dibayar.")
+	case errors.Is(err, ErrTableReserved):
+		httpx.Error(w, http.StatusConflict, "TABLE_RESERVED", "Meja ini dipesan untuk reservasi. Pakai meja lain, atau pindahkan atau batalkan reservasinya dulu.")
+	case errors.Is(err, ErrReservationConflict):
+		httpx.Error(w, http.StatusConflict, "RESERVATION_CONFLICT", "Meja ini sudah dipesan tamu lain di jam yang berdekatan (jarak minimal 2 jam).")
+	case errors.Is(err, ErrReservationClosed):
+		httpx.Error(w, http.StatusConflict, "RESERVATION_CLOSED", "Reservasi ini sudah selesai atau dibatalkan di perangkat lain.")
+	case errors.Is(err, ErrDepositInUse):
+		httpx.Error(w, http.StatusConflict, "DEPOSIT_IN_USE", "DP ini masih menempel ke pesanan yang terbuka. Bayar atau batalkan pesanannya dulu.")
+	case errors.Is(err, ErrDepositCashier):
+		httpx.Error(w, http.StatusForbidden, "DEPOSIT_CASHIER_ONLY", "Reservasi yang sudah ber-DP hanya bisa dibatalkan kasir.")
+	case errors.Is(err, ErrSaleDeposit):
+		httpx.Error(w, http.StatusConflict, "SALE_DEPOSIT", "Nota yang memakai DP reservasi tidak bisa diedit. Batalkan notanya; DP-nya kembali ke reservasi.")
 	case errors.Is(err, ErrTableUnavailable):
 		httpx.Error(w, http.StatusConflict, "TABLE_UNAVAILABLE", "Meja tidak ditemukan atau sudah diarsipkan.")
 	case errors.As(err, &fields):

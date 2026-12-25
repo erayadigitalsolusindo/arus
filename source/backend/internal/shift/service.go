@@ -246,7 +246,7 @@ func (s *Service) Current(ctx context.Context, a authz.Actor) (*Shift, error) {
 
 // recapSQL: $1 tenant, $2 outlet, $3 kasir, $4..$5 rentang waktu [t0, t1). Penjualan = nota completed milik kasir itu
 // (revisi membawa kasir & waktu nota asli sehingga tetap jatuh di shift aslinya). Arus lain = dokumen uang yang dibuat
-// petugas itu di outlet itu. Metode saldo titipan (deposit/kredit pemasok) bukan uang laci.
+// petugas itu di outlet itu. Metode saldo titipan (deposit/kredit pemasok/DP reservasi) bukan uang laci.
 const recapSQL = `
 WITH x AS (
   SELECT 'sale' AS src, p.method_id, p.method AS kind,
@@ -281,10 +281,14 @@ WITH x AS (
   SELECT 'supplier_credit_cashout', c.method_id, c.method, -c.amount
   FROM supplier_credit_movements c
   WHERE c.tenant_id = $1 AND c.outlet_id = $2 AND c.kind = 'CASH_OUT' AND c.actor_id = $3 AND c.created_at >= $4 AND c.created_at < $5
+  UNION ALL
+  SELECT CASE d.kind WHEN 'RECEIVE' THEN 'reservation_deposit' ELSE 'reservation_refund' END, d.method_id, d.method, d.amount
+  FROM fnb_deposit_movements d
+  WHERE d.tenant_id = $1 AND d.outlet_id = $2 AND d.method_id IS NOT NULL AND d.actor_id = $3 AND d.created_at >= $4 AND d.created_at < $5
 )
 SELECT x.src, x.method_id, pm.name, x.kind, sum(x.amt), count(*)
 FROM x JOIN payment_methods pm ON pm.tenant_id = $1 AND pm.id = x.method_id
-WHERE x.kind NOT IN ('deposit', 'supplier_credit')
+WHERE x.kind NOT IN ('deposit', 'supplier_credit', 'reservation')
 GROUP BY x.src, x.method_id, pm.name, x.kind`
 
 type recap struct {
@@ -639,7 +643,7 @@ func (s *Service) Close(ctx context.Context, a authz.Actor, id uuid.UUID, key st
 		}
 		for _, mid := range extra {
 			var name, kind string
-			err := tx.QueryRow(ctx, `SELECT name, kind FROM payment_methods WHERE tenant_id = $1 AND id = $2 AND kind NOT IN ('deposit', 'supplier_credit')`,
+			err := tx.QueryRow(ctx, `SELECT name, kind FROM payment_methods WHERE tenant_id = $1 AND id = $2 AND kind NOT IN ('deposit', 'supplier_credit', 'reservation')`,
 				a.TenantID, mid).Scan(&name, &kind)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return FieldErrors{"counts": sanitize.Invalid}

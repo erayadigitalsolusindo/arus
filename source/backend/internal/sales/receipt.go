@@ -26,6 +26,8 @@ type Receipt struct {
 	// Bill = tagihan sementara dari pesanan yang BELUM dibayar: Sale tidak punya nomor nota, id, maupun pembayaran.
 	Bill      bool   `json:"bill,omitempty"`
 	TableName string `json:"table_name,omitempty"`
+	// Deposit = DP reservasi yang akan memotong tagihan sementara ini.
+	Deposit string `json:"deposit,omitempty"`
 	// Payer = struk ini hanya bagian orang itu (tagihan per nama, atau struk per nama dari nota Sale.DocNo yang sudah lunas).
 	Payer string `json:"payer,omitempty"`
 }

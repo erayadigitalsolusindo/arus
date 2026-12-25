@@ -310,7 +310,7 @@ func loadMethods(ctx context.Context, pool *pgxpool.Pool, tid uuid.UUID) ([]meth
 		if m.kind == "cash" && cash.id == uuid.Nil {
 			cash = m
 		}
-		if m.kind != "deposit" && m.kind != "supplier_credit" {
+		if m.kind != "deposit" && m.kind != "supplier_credit" && m.kind != "reservation" {
 			all = append(all, m)
 		}
 	}

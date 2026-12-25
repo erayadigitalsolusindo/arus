@@ -96,6 +96,7 @@ func TestWaiterReachesOnlyOrderRoutes(t *testing.T) {
 		"GET /orders/",
 		"GET /orders/{id}",
 		"GET /orders/{id}/split",
+		"GET /reservations/",
 		"POST /approvals/check",
 		"POST /kitchen/lines/status",
 		"POST /orders/",
@@ -106,8 +107,12 @@ func TestWaiterReachesOnlyOrderRoutes(t *testing.T) {
 		"POST /orders/{id}/move",
 		"POST /orders/{id}/quote",
 		"POST /orders/{id}/split/bill",
+		"POST /reservations/",
+		"POST /reservations/{id}/arrive",
+		"POST /reservations/{id}/settle", // saldo DP > 0 ditolak di service (DEPOSIT_CASHIER_ONLY)
 		"POST /sales/quote",
 		"PUT /orders/{id}/split",
+		"PUT /reservations/{id}",
 	}
 	slices.Sort(want)
 	waiter := extra(`{"waiter":["view"]}`)
@@ -116,7 +121,7 @@ func TestWaiterReachesOnlyOrderRoutes(t *testing.T) {
 	}
 	// Kasir tetap boleh semuanya, dan hanya kasir yang membayar.
 	cashier := extra(`{"sales_orders":["view","create"],"items":["view"]}`)
-	for _, s := range append(want, "POST /sales/", "POST /orders/{id}/pay", "POST /orders/{id}/split/pay", "POST /shifts/open") {
+	for _, s := range append(want, "POST /sales/", "POST /orders/{id}/pay", "POST /orders/{id}/split/pay", "POST /reservations/{id}/deposit", "POST /shifts/open") {
 		if !slices.Contains(cashier, s) {
 			t.Errorf("kasir kehilangan %s", s)
 		}

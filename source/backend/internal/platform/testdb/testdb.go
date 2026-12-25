@@ -110,7 +110,8 @@ func (e Env) NewTenant(t *testing.T) Tenant {
 	e.Exec(t, `INSERT INTO tenants (id, code, name) VALUES ($1, $2, 'UJI-UANG')`, n.ID, "uu-"+n.ID.String()[:8])
 	e.Exec(t, `INSERT INTO outlets (id, tenant_id, code, name) VALUES ($1, $3, 'a', 'Outlet A'), ($2, $3, 'b', 'Outlet B')`, n.Outlet, n.Outlet2, n.ID)
 	e.Exec(t, `INSERT INTO payment_methods (id, tenant_id, name, kind, is_system) VALUES ($1, $5, 'Tunai', 'cash', true),
-		($2, $5, 'Transfer', 'transfer', false), ($3, $5, 'Deposit Member', 'deposit', true), ($4, $5, 'Kredit Pemasok', 'supplier_credit', true)`,
+		($2, $5, 'Transfer', 'transfer', false), ($3, $5, 'Deposit Member', 'deposit', true), ($4, $5, 'Kredit Pemasok', 'supplier_credit', true),
+		(gen_random_uuid(), $5, 'DP Reservasi', 'reservation', true)`,
 		n.Cash, n.Transfer, n.Deposit, n.SupplierCredit, n.ID)
 	n.User = e.NewUser(t, n, "x", "{}", n.Outlet, n.Outlet2)
 	return n

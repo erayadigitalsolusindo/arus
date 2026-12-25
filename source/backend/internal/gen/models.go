@@ -347,6 +347,26 @@ type ErapayWebhookEvent struct {
 	ReceivedAt pgtype.Timestamptz
 }
 
+type FnbDepositMovement struct {
+	ID             int64
+	TenantID       uuid.UUID
+	OutletID       uuid.UUID
+	ReservationID  uuid.UUID
+	Kind           string
+	Amount         decimal.Decimal
+	BalanceAfter   decimal.Decimal
+	SaleID         pgtype.UUID
+	Method         pgtype.Text
+	MethodID       pgtype.UUID
+	RefNo          string
+	ShiftID        pgtype.UUID
+	ActorID        pgtype.UUID
+	ApprovedBy     pgtype.UUID
+	IdempotencyKey pgtype.Text
+	RequestHash    pgtype.Text
+	CreatedAt      pgtype.Timestamptz
+}
+
 type FnbOrder struct {
 	ID           uuid.UUID
 	TenantID     uuid.UUID
@@ -432,6 +452,24 @@ type FnbOrderLineStatus struct {
 	ServedAt  pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
 	UpdatedBy pgtype.UUID
+}
+
+type FnbReservation struct {
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	OutletID       uuid.UUID
+	Name           string
+	Phone          string
+	Guests         int32
+	ReservedAt     pgtype.Timestamptz
+	TableID        pgtype.UUID
+	Note           string
+	Status         string
+	OrderID        pgtype.UUID
+	IdempotencyKey string
+	RequestHash    string
+	CreatedBy      pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
 }
 
 type FnbSoldOut struct {
@@ -781,6 +819,7 @@ type Outlet struct {
 	ServicePct      decimal.Decimal
 	ServiceTaxable  bool
 	ServiceTakeaway bool
+	FnbDpPolicy     string
 }
 
 type OwnerPayout struct {

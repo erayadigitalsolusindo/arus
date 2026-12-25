@@ -559,7 +559,7 @@ func (s *Service) Pay(ctx context.Context, a authz.Actor, id uuid.UUID, key stri
 			return e
 		case !mActive:
 			return FieldErrors{"method_id": "METHOD_INACTIVE"}
-		case mKind == wallet.KindDeposit:
+		case mKind == wallet.KindDeposit || mKind == wallet.KindReservation:
 			return FieldErrors{"method_id": sanitize.Invalid} // deposit member bukan alat bayar hutang pemasok
 		}
 		var (

@@ -68,9 +68,9 @@ func TestLifecycle(t *testing.T) {
 	svc := NewService(app)
 	a, b := authz.Actor{TenantID: tenant}, authz.Actor{TenantID: other}
 
-	// Bawaan: hanya Tunai + Deposit Member + Kredit Pemasok (sistem), Tunai di urutan pertama dan bersifat sistem.
+	// Bawaan: hanya Tunai + Deposit Member + Kredit Pemasok + DP Reservasi (sistem), Tunai di urutan pertama dan bersifat sistem.
 	list, total, err := svc.List(ctx, a, ListParams{})
-	if err != nil || total != 3 || list[0].Name != "Tunai" || !list[0].System || list[0].Kind != KindCash {
+	if err != nil || total != 4 || list[0].Name != "Tunai" || !list[0].System || list[0].Kind != KindCash {
 		t.Fatalf("bawaan: %+v %d %v", list, total, err)
 	}
 	cash := list[0]

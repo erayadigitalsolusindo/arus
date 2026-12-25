@@ -117,6 +117,12 @@ func lockForEdit(ctx context.Context, q *gen.Queries, a authz.Actor, id uuid.UUI
 		} else if split {
 			return row, ErrSaleSplit
 		}
+		// Edit menyusun ulang pembayaran dari isian kasir, sedangkan DP hanya boleh dipasang server.
+		if dp, err := q.SaleUsesDeposit(ctx, gen.SaleUsesDepositParams{TenantID: a.TenantID, SaleID: row.ID}); err != nil {
+			return row, err
+		} else if dp {
+			return row, ErrSaleDeposit
+		}
 	}
 	hasReturns, err := q.SaleHasReturns(ctx, gen.SaleHasReturnsParams{TenantID: a.TenantID, SaleID: row.ID})
 	if err != nil {
@@ -148,6 +154,10 @@ func (s *Service) approveEdit(ctx context.Context, tx pgx.Tx, a authz.Actor, out
 // poin member dikoreksi, dan pemakaian kupon dikembalikan. Pengurangan stok yang dilakukan ulang oleh revisi dijaga
 // oleh stock.Apply seperti penjualan biasa.
 func reverseEffects(ctx context.Context, tx pgx.Tx, q *gen.Queries, a authz.Actor, orig gen.SalesLockForEditRow) error {
+	// Sebelum stok, seperti pembayaran pesanan (reservasi → stok): batal nota dan bayar tagihan berikutnya tidak saling mengunci.
+	if err := returnDeposits(ctx, q, a, orig.ID); err != nil {
+		return err
+	}
 	ls, err := q.SalesLinesForReverse(ctx, gen.SalesLinesForReverseParams{TenantID: a.TenantID, SaleID: orig.ID})
 	if err != nil {
 		return err
@@ -201,6 +211,14 @@ func (s *Service) Void(ctx context.Context, a authz.Actor, id uuid.UUID, in Void
 		ap, err := s.approveEdit(ctx, tx, a, orig.OutletID, in.Approval)
 		if err != nil {
 			return err
+		}
+		// DP yang kembali butuh Mode Restoran untuk diselesaikan; outlet dikunci supaya mode tidak dimatikan di sela ini.
+		if dp, err := q.SaleUsesDeposit(ctx, gen.SaleUsesDepositParams{TenantID: a.TenantID, SaleID: id}); err != nil {
+			return err
+		} else if dp {
+			if _, err := lockFnbOutlet(ctx, q, a.TenantID, orig.OutletID); err != nil {
+				return err
+			}
 		}
 		if err := reverseEffects(ctx, tx, q, a, orig); err != nil {
 			return err

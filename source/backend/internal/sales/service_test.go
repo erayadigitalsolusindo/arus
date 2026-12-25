@@ -84,7 +84,7 @@ func newEnv(t *testing.T) *env {
 const defaultMethodsSQL = `INSERT INTO payment_methods (tenant_id, name, kind, is_system)
 	VALUES ($1, 'Tunai', 'cash', true), ($1, 'Transfer', 'transfer', false), ($1, 'Debit', 'debit', false),
 	       ($1, 'Kartu Kredit', 'credit_card', false), ($1, 'E-Wallet', 'ewallet', false),
-	       ($1, 'Deposit Member', 'deposit', true), ($1, 'Kredit Pemasok', 'supplier_credit', true)`
+	       ($1, 'Deposit Member', 'deposit', true), ($1, 'Kredit Pemasok', 'supplier_credit', true), ($1, 'DP Reservasi', 'reservation', true)`
 
 // item membuat barang berharga `price`, HPP `cost`, dan stok display `qty`.
 func (e *env) item(t *testing.T, kind, price, cost string, qty int, allowNeg bool) uuid.UUID {

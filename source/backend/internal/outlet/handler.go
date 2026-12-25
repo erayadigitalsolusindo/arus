@@ -71,12 +71,13 @@ type request struct {
 	ServicePct      json.Number `json:"service_pct"`
 	ServiceTaxable  *bool       `json:"service_taxable"`
 	ServiceTakeaway *bool       `json:"service_takeaway"`
+	FnbDpPolicy     string      `json:"fnb_dp_policy"` // opsional; tidak dikirim = tidak diubah
 }
 
 func (r request) input(creating bool) (Input, bool) {
 	in := Input{Code: r.Code, Name: r.Name, Timezone: r.Timezone, TaxStorePct: r.TaxStorePct.String(), TaxGovPct: r.TaxGovPct.String(), Active: true,
 		Address: r.Address, Phone: r.Phone, ReceiptHeader: r.ReceiptHeader, ReceiptFooter: r.ReceiptFooter, Latitude: r.Latitude, Longitude: r.Longitude,
-		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService, ServicePct: r.ServicePct.String(), ServiceTaxable: r.ServiceTaxable, ServiceTakeaway: r.ServiceTakeaway}
+		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService, ServicePct: r.ServicePct.String(), ServiceTaxable: r.ServiceTaxable, ServiceTakeaway: r.ServiceTakeaway, FnbDpPolicy: r.FnbDpPolicy}
 	if !creating {
 		if r.Active == nil {
 			return in, false
@@ -216,6 +217,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusConflict, "LAST_OUTLET", "Outlet aktif terakhir tidak boleh dinonaktifkan.")
 	case errors.Is(err, ErrOpenOrders):
 		httpx.Error(w, http.StatusConflict, "FNB_ORDERS_OPEN", "Mode Restoran tidak dapat dimatikan selama masih ada pesanan terbuka. Bayar atau batalkan pesanannya dulu.")
+	case errors.Is(err, ErrOpenDeposits):
+		httpx.Error(w, http.StatusConflict, "FNB_DEPOSITS_OPEN", "Mode Restoran tidak dapat dimatikan selama masih ada DP reservasi yang belum selesai. Pakai, kembalikan, atau hanguskan DP-nya dulu.")
 	case errors.Is(err, ErrCurrentOutlet):
 		httpx.Error(w, http.StatusConflict, "CURRENT_OUTLET", "Outlet yang sedang dipakai tidak boleh dinonaktifkan. Pindah outlet dulu.")
 	default:

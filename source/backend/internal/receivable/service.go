@@ -410,7 +410,7 @@ func (s *Service) Pay(ctx context.Context, a authz.Actor, id uuid.UUID, key stri
 			return e
 		case !m.Active:
 			return FieldErrors{"method_id": "METHOD_INACTIVE"}
-		case m.Kind == wallet.KindSupplierCredit:
+		case m.Kind == wallet.KindSupplierCredit || m.Kind == wallet.KindReservation:
 			return FieldErrors{"method_id": sanitize.Invalid} // kredit pemasok bukan alat bayar piutang member
 		}
 		out, e := q.ReceivablePayOutlet(ctx, gen.ReceivablePayOutletParams{TenantID: a.TenantID, ID: a.OutletID})

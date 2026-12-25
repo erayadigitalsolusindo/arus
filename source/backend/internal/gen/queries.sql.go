@@ -580,6 +580,140 @@ func (q *Queries) FnbCancels(ctx context.Context, arg FnbCancelsParams) ([]FnbCa
 	return items, nil
 }
 
+const fnbDepositBalances = `-- name: FnbDepositBalances :many
+SELECT r.id, r.outlet_id, coalesce(sum(m.amount), 0)::numeric AS balance,
+       coalesce(-sum(m.amount) FILTER (WHERE m.kind IN ('USE', 'RETURN') AND m.sale_id = $1::uuid), 0)::numeric AS used
+FROM fnb_reservations r
+LEFT JOIN fnb_deposit_movements m ON m.tenant_id = r.tenant_id AND m.outlet_id = r.outlet_id AND m.reservation_id = r.id
+WHERE r.tenant_id = $2 AND r.id = ANY ($3::uuid[]) GROUP BY r.id, r.outlet_id, r.created_at ORDER BY r.created_at, r.id
+`
+
+type FnbDepositBalancesParams struct {
+	SaleID   pgtype.UUID
+	TenantID uuid.UUID
+	Ids      []uuid.UUID
+}
+
+type FnbDepositBalancesRow struct {
+	ID       uuid.UUID
+	OutletID uuid.UUID
+	Balance  decimal.Decimal
+	Used     decimal.Decimal
+}
+
+// balance = saldo DP; used = yang sedang dipakai nota sale_id. Reservasinya sudah dikunci pemanggil.
+func (q *Queries) FnbDepositBalances(ctx context.Context, arg FnbDepositBalancesParams) ([]FnbDepositBalancesRow, error) {
+	rows, err := q.db.Query(ctx, fnbDepositBalances, arg.SaleID, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbDepositBalancesRow
+	for rows.Next() {
+		var i FnbDepositBalancesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OutletID,
+			&i.Balance,
+			&i.Used,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fnbDepositByKey = `-- name: FnbDepositByKey :one
+SELECT reservation_id, request_hash FROM fnb_deposit_movements WHERE tenant_id = $1 AND idempotency_key = $2
+`
+
+type FnbDepositByKeyParams struct {
+	TenantID       uuid.UUID
+	IdempotencyKey pgtype.Text
+}
+
+type FnbDepositByKeyRow struct {
+	ReservationID uuid.UUID
+	RequestHash   pgtype.Text
+}
+
+func (q *Queries) FnbDepositByKey(ctx context.Context, arg FnbDepositByKeyParams) (FnbDepositByKeyRow, error) {
+	row := q.db.QueryRow(ctx, fnbDepositByKey, arg.TenantID, arg.IdempotencyKey)
+	var i FnbDepositByKeyRow
+	err := row.Scan(&i.ReservationID, &i.RequestHash)
+	return i, err
+}
+
+const fnbDepositInsert = `-- name: FnbDepositInsert :execrows
+INSERT INTO fnb_deposit_movements (tenant_id, outlet_id, reservation_id, kind, amount, balance_after, sale_id, method, method_id, ref_no, shift_id, actor_id,
+                                   approved_by, idempotency_key, request_hash)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        (SELECT c.id FROM cash_shifts c WHERE c.tenant_id = $1 AND c.outlet_id = $2 AND c.user_id = $11::uuid AND c.status = 'open'),
+        $11, $12, $13, $14)
+ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
+`
+
+type FnbDepositInsertParams struct {
+	TenantID       uuid.UUID
+	OutletID       uuid.UUID
+	ReservationID  uuid.UUID
+	Kind           string
+	Amount         decimal.Decimal
+	BalanceAfter   decimal.Decimal
+	SaleID         pgtype.UUID
+	Method         pgtype.Text
+	MethodID       pgtype.UUID
+	RefNo          string
+	ActorID        pgtype.UUID
+	ApprovedBy     pgtype.UUID
+	IdempotencyKey pgtype.Text
+	RequestHash    pgtype.Text
+}
+
+// Shift = shift terbuka pelakunya di outlet itu; tanpa shift hanya RETURN yang lolos (CHECK).
+func (q *Queries) FnbDepositInsert(ctx context.Context, arg FnbDepositInsertParams) (int64, error) {
+	result, err := q.db.Exec(ctx, fnbDepositInsert,
+		arg.TenantID,
+		arg.OutletID,
+		arg.ReservationID,
+		arg.Kind,
+		arg.Amount,
+		arg.BalanceAfter,
+		arg.SaleID,
+		arg.Method,
+		arg.MethodID,
+		arg.RefNo,
+		arg.ActorID,
+		arg.ApprovedBy,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const fnbDepositRefundBySale = `-- name: FnbDepositRefundBySale :one
+SELECT coalesce(-sum(amount), 0)::numeric FROM fnb_deposit_movements WHERE tenant_id = $1 AND sale_id = $2::uuid AND kind = 'REFUND'
+`
+
+type FnbDepositRefundBySaleParams struct {
+	TenantID uuid.UUID
+	SaleID   uuid.UUID
+}
+
+func (q *Queries) FnbDepositRefundBySale(ctx context.Context, arg FnbDepositRefundBySaleParams) (decimal.Decimal, error) {
+	row := q.db.QueryRow(ctx, fnbDepositRefundBySale, arg.TenantID, arg.SaleID)
+	var column_1 decimal.Decimal
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const fnbLinePaymentInsert = `-- name: FnbLinePaymentInsert :exec
 INSERT INTO fnb_order_line_payments (tenant_id, order_id, line_id, sale_id, sale_position, payer, payer_no, qty, unit_price, amount, exact)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -682,6 +816,90 @@ type FnbOrderCancelParams struct {
 func (q *Queries) FnbOrderCancel(ctx context.Context, arg FnbOrderCancelParams) error {
 	_, err := q.db.Exec(ctx, fnbOrderCancel, arg.Reason, arg.TenantID, arg.ID)
 	return err
+}
+
+const fnbOrderDeposits = `-- name: FnbOrderDeposits :many
+WITH RECURSIVE parts AS (
+    SELECT o.id AS root_id, o.id FROM fnb_orders o WHERE o.tenant_id = $1 AND o.id = ANY ($2::uuid[])
+    UNION ALL
+    SELECT p.root_id, c.id FROM parts p JOIN fnb_orders c ON c.tenant_id = $1 AND c.merged_into = p.id
+)
+SELECT p.root_id, sum(m.amount)::numeric AS amount
+FROM parts p
+JOIN fnb_reservations r ON r.tenant_id = $1 AND r.order_id = p.id
+JOIN fnb_deposit_movements m ON m.tenant_id = r.tenant_id AND m.outlet_id = r.outlet_id AND m.reservation_id = r.id
+GROUP BY p.root_id HAVING sum(m.amount) > 0
+`
+
+type FnbOrderDepositsParams struct {
+	TenantID uuid.UUID
+	OrderIds []uuid.UUID
+}
+
+type FnbOrderDepositsRow struct {
+	RootID uuid.UUID
+	Amount decimal.Decimal
+}
+
+// DP yang masih bisa dipakai per pesanan, termasuk dari pesanan yang digabung ke dalamnya (berantai).
+func (q *Queries) FnbOrderDeposits(ctx context.Context, arg FnbOrderDepositsParams) ([]FnbOrderDepositsRow, error) {
+	rows, err := q.db.Query(ctx, fnbOrderDeposits, arg.TenantID, arg.OrderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbOrderDepositsRow
+	for rows.Next() {
+		var i FnbOrderDepositsRow
+		if err := rows.Scan(&i.RootID, &i.Amount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fnbOrderFinalStatus = `-- name: FnbOrderFinalStatus :many
+WITH RECURSIVE up AS (
+    SELECT x.id AS start_id, x.status, x.merged_into FROM fnb_orders x WHERE x.tenant_id = $1 AND x.id = ANY ($2::uuid[])
+    UNION ALL
+    SELECT up.start_id, x.status, x.merged_into FROM up JOIN fnb_orders x ON x.tenant_id = $1 AND x.id = up.merged_into
+)
+SELECT start_id, status FROM up WHERE merged_into IS NULL
+`
+
+type FnbOrderFinalStatusParams struct {
+	TenantID uuid.UUID
+	OrderIds []uuid.UUID
+}
+
+type FnbOrderFinalStatusRow struct {
+	StartID uuid.UUID
+	Status  string
+}
+
+// Status pesanan yang sekarang memuat tiap pesanan (mengikuti gabung meja).
+func (q *Queries) FnbOrderFinalStatus(ctx context.Context, arg FnbOrderFinalStatusParams) ([]FnbOrderFinalStatusRow, error) {
+	rows, err := q.db.Query(ctx, fnbOrderFinalStatus, arg.TenantID, arg.OrderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbOrderFinalStatusRow
+	for rows.Next() {
+		var i FnbOrderFinalStatusRow
+		if err := rows.Scan(&i.StartID, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const fnbOrderGet = `-- name: FnbOrderGet :one
@@ -1249,6 +1467,370 @@ func (q *Queries) FnbOrdersOpen(ctx context.Context, arg FnbOrdersOpenParams) ([
 	return items, nil
 }
 
+const fnbReservationArrive = `-- name: FnbReservationArrive :exec
+UPDATE fnb_reservations SET status = 'arrived', order_id = $1::uuid, table_id = $2 WHERE tenant_id = $3 AND id = $4
+`
+
+type FnbReservationArriveParams struct {
+	OrderID  uuid.UUID
+	TableID  pgtype.UUID
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) FnbReservationArrive(ctx context.Context, arg FnbReservationArriveParams) error {
+	_, err := q.db.Exec(ctx, fnbReservationArrive,
+		arg.OrderID,
+		arg.TableID,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const fnbReservationByKey = `-- name: FnbReservationByKey :one
+SELECT id, request_hash FROM fnb_reservations WHERE tenant_id = $1 AND idempotency_key = $2
+`
+
+type FnbReservationByKeyParams struct {
+	TenantID       uuid.UUID
+	IdempotencyKey string
+}
+
+type FnbReservationByKeyRow struct {
+	ID          uuid.UUID
+	RequestHash string
+}
+
+func (q *Queries) FnbReservationByKey(ctx context.Context, arg FnbReservationByKeyParams) (FnbReservationByKeyRow, error) {
+	row := q.db.QueryRow(ctx, fnbReservationByKey, arg.TenantID, arg.IdempotencyKey)
+	var i FnbReservationByKeyRow
+	err := row.Scan(&i.ID, &i.RequestHash)
+	return i, err
+}
+
+const fnbReservationClose = `-- name: FnbReservationClose :exec
+UPDATE fnb_reservations SET status = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type FnbReservationCloseParams struct {
+	Status   string
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) FnbReservationClose(ctx context.Context, arg FnbReservationCloseParams) error {
+	_, err := q.db.Exec(ctx, fnbReservationClose, arg.Status, arg.TenantID, arg.ID)
+	return err
+}
+
+const fnbReservationInsert = `-- name: FnbReservationInsert :one
+INSERT INTO fnb_reservations (tenant_id, outlet_id, name, phone, guests, reserved_at, table_id, note, idempotency_key, request_hash, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id
+`
+
+type FnbReservationInsertParams struct {
+	TenantID       uuid.UUID
+	OutletID       uuid.UUID
+	Name           string
+	Phone          string
+	Guests         int32
+	ReservedAt     pgtype.Timestamptz
+	TableID        pgtype.UUID
+	Note           string
+	IdempotencyKey string
+	RequestHash    string
+	CreatedBy      pgtype.UUID
+}
+
+func (q *Queries) FnbReservationInsert(ctx context.Context, arg FnbReservationInsertParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, fnbReservationInsert,
+		arg.TenantID,
+		arg.OutletID,
+		arg.Name,
+		arg.Phone,
+		arg.Guests,
+		arg.ReservedAt,
+		arg.TableID,
+		arg.Note,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.CreatedBy,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const fnbReservationLock = `-- name: FnbReservationLock :one
+SELECT id, tenant_id, outlet_id, name, phone, guests, reserved_at, table_id, note, status, order_id, idempotency_key, request_hash, created_by, created_at FROM fnb_reservations WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE
+`
+
+type FnbReservationLockParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) FnbReservationLock(ctx context.Context, arg FnbReservationLockParams) (FnbReservation, error) {
+	row := q.db.QueryRow(ctx, fnbReservationLock, arg.TenantID, arg.OutletID, arg.ID)
+	var i FnbReservation
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.OutletID,
+		&i.Name,
+		&i.Phone,
+		&i.Guests,
+		&i.ReservedAt,
+		&i.TableID,
+		&i.Note,
+		&i.Status,
+		&i.OrderID,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const fnbReservationLockByOrder = `-- name: FnbReservationLockByOrder :many
+WITH RECURSIVE parts AS (
+    SELECT o.id FROM fnb_orders o WHERE o.tenant_id = $1 AND o.id = $2
+    UNION ALL
+    SELECT c.id FROM parts p JOIN fnb_orders c ON c.tenant_id = $1 AND c.merged_into = p.id
+)
+SELECT r.id FROM fnb_reservations r WHERE r.tenant_id = $1 AND r.order_id IN (SELECT id FROM parts) ORDER BY r.id FOR UPDATE
+`
+
+type FnbReservationLockByOrderParams struct {
+	TenantID uuid.UUID
+	OrderID  uuid.UUID
+}
+
+// Hanya mengunci; saldonya dibaca pernyataan berikutnya supaya memuat hasil transaksi yang baru saja ditunggu.
+func (q *Queries) FnbReservationLockByOrder(ctx context.Context, arg FnbReservationLockByOrderParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, fnbReservationLockByOrder, arg.TenantID, arg.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fnbReservationLockBySale = `-- name: FnbReservationLockBySale :many
+SELECT r.id FROM fnb_reservations r
+WHERE r.tenant_id = $1 AND r.id IN (SELECT m.reservation_id FROM fnb_deposit_movements m WHERE m.tenant_id = $1 AND m.sale_id = $2::uuid)
+ORDER BY r.id FOR UPDATE
+`
+
+type FnbReservationLockBySaleParams struct {
+	TenantID uuid.UUID
+	SaleID   uuid.UUID
+}
+
+func (q *Queries) FnbReservationLockBySale(ctx context.Context, arg FnbReservationLockBySaleParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, fnbReservationLockBySale, arg.TenantID, arg.SaleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fnbReservationMoves = `-- name: FnbReservationMoves :many
+SELECT m.reservation_id, m.kind, m.amount, m.created_at, coalesce(p.name, '')::text AS method, m.ref_no, coalesce(u.name, '')::text AS actor,
+       coalesce(ap.name, '')::text AS approver, coalesce(s.doc_no, '')::text AS sale_doc_no
+FROM fnb_deposit_movements m
+LEFT JOIN payment_methods p ON p.tenant_id = m.tenant_id AND p.id = m.method_id
+LEFT JOIN users u  ON u.tenant_id = m.tenant_id AND u.id = m.actor_id
+LEFT JOIN users ap ON ap.tenant_id = m.tenant_id AND ap.id = m.approved_by
+LEFT JOIN sales s  ON s.tenant_id = m.tenant_id AND s.id = m.sale_id
+WHERE m.tenant_id = $1 AND m.outlet_id = $2 AND m.reservation_id = ANY ($3::uuid[]) ORDER BY m.id
+`
+
+type FnbReservationMovesParams struct {
+	TenantID       uuid.UUID
+	OutletID       uuid.UUID
+	ReservationIds []uuid.UUID
+}
+
+type FnbReservationMovesRow struct {
+	ReservationID uuid.UUID
+	Kind          string
+	Amount        decimal.Decimal
+	CreatedAt     pgtype.Timestamptz
+	Method        string
+	RefNo         string
+	Actor         string
+	Approver      string
+	SaleDocNo     string
+}
+
+func (q *Queries) FnbReservationMoves(ctx context.Context, arg FnbReservationMovesParams) ([]FnbReservationMovesRow, error) {
+	rows, err := q.db.Query(ctx, fnbReservationMoves, arg.TenantID, arg.OutletID, arg.ReservationIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbReservationMovesRow
+	for rows.Next() {
+		var i FnbReservationMovesRow
+		if err := rows.Scan(
+			&i.ReservationID,
+			&i.Kind,
+			&i.Amount,
+			&i.CreatedAt,
+			&i.Method,
+			&i.RefNo,
+			&i.Actor,
+			&i.Approver,
+			&i.SaleDocNo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fnbReservationUpdate = `-- name: FnbReservationUpdate :exec
+UPDATE fnb_reservations SET name = $1, phone = $2, guests = $3, reserved_at = $4, table_id = $5, note = $6
+WHERE tenant_id = $7 AND id = $8
+`
+
+type FnbReservationUpdateParams struct {
+	Name       string
+	Phone      string
+	Guests     int32
+	ReservedAt pgtype.Timestamptz
+	TableID    pgtype.UUID
+	Note       string
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+}
+
+func (q *Queries) FnbReservationUpdate(ctx context.Context, arg FnbReservationUpdateParams) error {
+	_, err := q.db.Exec(ctx, fnbReservationUpdate,
+		arg.Name,
+		arg.Phone,
+		arg.Guests,
+		arg.ReservedAt,
+		arg.TableID,
+		arg.Note,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const fnbReservations = `-- name: FnbReservations :many
+SELECT r.id, r.name, r.phone, r.guests, r.reserved_at, r.table_id, coalesce(t.name, '')::text AS table_name, r.note, r.status, r.order_id,
+       coalesce(d.balance, 0)::numeric AS balance, coalesce(u.name, '')::text AS created_by
+FROM fnb_reservations r
+LEFT JOIN fnb_tables t ON t.tenant_id = r.tenant_id AND t.id = r.table_id
+LEFT JOIN users u ON u.tenant_id = r.tenant_id AND u.id = r.created_by
+LEFT JOIN LATERAL (SELECT sum(m.amount) AS balance FROM fnb_deposit_movements m
+                   WHERE m.tenant_id = r.tenant_id AND m.outlet_id = r.outlet_id AND m.reservation_id = r.id) d ON true
+WHERE r.tenant_id = $1 AND r.outlet_id = $2
+  AND CASE WHEN $3::uuid IS NOT NULL THEN r.id = $3::uuid
+           WHEN $4::bool THEN r.reserved_at < $5::timestamptz AND d.balance > 0
+           ELSE r.reserved_at >= $5::timestamptz AND r.reserved_at < $6::timestamptz END
+ORDER BY r.reserved_at, r.id
+`
+
+type FnbReservationsParams struct {
+	TenantID  uuid.UUID
+	OutletID  uuid.UUID
+	OnlyID    pgtype.UUID
+	Unsettled bool
+	T0        pgtype.Timestamptz
+	T1        pgtype.Timestamptz
+}
+
+type FnbReservationsRow struct {
+	ID         uuid.UUID
+	Name       string
+	Phone      string
+	Guests     int32
+	ReservedAt pgtype.Timestamptz
+	TableID    pgtype.UUID
+	TableName  string
+	Note       string
+	Status     string
+	OrderID    pgtype.UUID
+	Balance    decimal.Decimal
+	CreatedBy  string
+}
+
+// only_id terisi = satu reservasi; selain itu semua pada [t0, t1), atau (unsettled) yang lewat sebelum t0 tetapi DP-nya belum selesai.
+func (q *Queries) FnbReservations(ctx context.Context, arg FnbReservationsParams) ([]FnbReservationsRow, error) {
+	rows, err := q.db.Query(ctx, fnbReservations,
+		arg.TenantID,
+		arg.OutletID,
+		arg.OnlyID,
+		arg.Unsettled,
+		arg.T0,
+		arg.T1,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbReservationsRow
+	for rows.Next() {
+		var i FnbReservationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Phone,
+			&i.Guests,
+			&i.ReservedAt,
+			&i.TableID,
+			&i.TableName,
+			&i.Note,
+			&i.Status,
+			&i.OrderID,
+			&i.Balance,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const fnbSaleShares = `-- name: FnbSaleShares :many
 SELECT payer, sale_position, qty, amount FROM fnb_order_line_payments WHERE tenant_id = $1 AND sale_id = $2 ORDER BY payer_no, sale_position
 `
@@ -1430,6 +2012,33 @@ type FnbTableOccupiedParams struct {
 
 func (q *Queries) FnbTableOccupied(ctx context.Context, arg FnbTableOccupiedParams) (bool, error) {
 	row := q.db.QueryRow(ctx, fnbTableOccupied, arg.TenantID, arg.TableID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const fnbTableReserved = `-- name: FnbTableReserved :one
+SELECT EXISTS (SELECT 1 FROM fnb_reservations WHERE tenant_id = $1 AND table_id = $2::uuid AND status = 'booked' AND id <> $3
+               AND reserved_at > $4::timestamptz AND reserved_at < $5::timestamptz)
+`
+
+type FnbTableReservedParams struct {
+	TenantID uuid.UUID
+	TableID  uuid.UUID
+	ExceptID uuid.UUID
+	After    pgtype.Timestamptz
+	Before   pgtype.Timestamptz
+}
+
+// Meja ditahan reservasi lain di sekitar waktu itu (batasnya di reservations.go).
+func (q *Queries) FnbTableReserved(ctx context.Context, arg FnbTableReservedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, fnbTableReserved,
+		arg.TenantID,
+		arg.TableID,
+		arg.ExceptID,
+		arg.After,
+		arg.Before,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -2343,6 +2952,71 @@ func (q *Queries) IasReceivablePayments(ctx context.Context, arg IasReceivablePa
 			&i.Amount,
 			&i.Fee,
 			&i.Surcharge,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iasReservationMethod = `-- name: IasReservationMethod :one
+SELECT id FROM payment_methods WHERE tenant_id = $1 AND kind = 'reservation'
+`
+
+func (q *Queries) IasReservationMethod(ctx context.Context, tenantID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, iasReservationMethod, tenantID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const iasReservationMoves = `-- name: IasReservationMoves :many
+SELECT d.kind, m.id AS method_id, coalesce(m.name, '')::text AS name, count(*)::bigint AS n, sum(d.amount)::numeric(18,2) AS amount
+FROM fnb_deposit_movements d LEFT JOIN payment_methods m ON m.tenant_id = d.tenant_id AND m.id = d.method_id
+WHERE d.tenant_id = $1 AND d.outlet_id = $2 AND d.kind IN ('RECEIVE', 'REFUND', 'FORFEIT') AND d.created_at >= $3 AND d.created_at < $4
+GROUP BY d.kind, m.id, m.name ORDER BY d.kind, m.name
+`
+
+type IasReservationMovesParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	CreatedAt_2 pgtype.Timestamptz
+}
+
+type IasReservationMovesRow struct {
+	Kind     string
+	MethodID pgtype.UUID
+	Name     string
+	N        int64
+	Amount   decimal.Decimal
+}
+
+// DP reservasi yang memindahkan uang atau hangus. Pemakaiannya di nota sudah ada di IasSalesPayments.
+func (q *Queries) IasReservationMoves(ctx context.Context, arg IasReservationMovesParams) ([]IasReservationMovesRow, error) {
+	rows, err := q.db.Query(ctx, iasReservationMoves,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IasReservationMovesRow
+	for rows.Next() {
+		var i IasReservationMovesRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.MethodID,
+			&i.Name,
+			&i.N,
+			&i.Amount,
 		); err != nil {
 			return nil, err
 		}
@@ -6749,9 +7423,9 @@ func (q *Queries) OutletAssignUser(ctx context.Context, arg OutletAssignUserPara
 }
 
 const outletCreate = `-- name: OutletCreate :one
-INSERT INTO outlets (tenant_id, code, name, tax_store_pct, tax_gov_pct, timezone, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-RETURNING id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway
+INSERT INTO outlets (tenant_id, code, name, tax_store_pct, tax_gov_pct, timezone, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway, fnb_dp_policy)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+RETURNING id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway, fnb_dp_policy
 `
 
 type OutletCreateParams struct {
@@ -6772,6 +7446,7 @@ type OutletCreateParams struct {
 	ServicePct      decimal.Decimal
 	ServiceTaxable  bool
 	ServiceTakeaway bool
+	FnbDpPolicy     string
 }
 
 type OutletCreateRow struct {
@@ -6794,6 +7469,7 @@ type OutletCreateRow struct {
 	ServicePct      decimal.Decimal
 	ServiceTaxable  bool
 	ServiceTakeaway bool
+	FnbDpPolicy     string
 }
 
 func (q *Queries) OutletCreate(ctx context.Context, arg OutletCreateParams) (OutletCreateRow, error) {
@@ -6815,6 +7491,7 @@ func (q *Queries) OutletCreate(ctx context.Context, arg OutletCreateParams) (Out
 		arg.ServicePct,
 		arg.ServiceTaxable,
 		arg.ServiceTakeaway,
+		arg.FnbDpPolicy,
 	)
 	var i OutletCreateRow
 	err := row.Scan(
@@ -6837,12 +7514,13 @@ func (q *Queries) OutletCreate(ctx context.Context, arg OutletCreateParams) (Out
 		&i.ServicePct,
 		&i.ServiceTaxable,
 		&i.ServiceTakeaway,
+		&i.FnbDpPolicy,
 	)
 	return i, err
 }
 
 const outletGet = `-- name: OutletGet :one
-SELECT id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway
+SELECT id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway, fnb_dp_policy
 FROM outlets WHERE tenant_id = $1 AND id = $2
 `
 
@@ -6871,6 +7549,7 @@ type OutletGetRow struct {
 	ServicePct      decimal.Decimal
 	ServiceTaxable  bool
 	ServiceTakeaway bool
+	FnbDpPolicy     string
 }
 
 func (q *Queries) OutletGet(ctx context.Context, arg OutletGetParams) (OutletGetRow, error) {
@@ -6896,8 +7575,26 @@ func (q *Queries) OutletGet(ctx context.Context, arg OutletGetParams) (OutletGet
 		&i.ServicePct,
 		&i.ServiceTaxable,
 		&i.ServiceTakeaway,
+		&i.FnbDpPolicy,
 	)
 	return i, err
+}
+
+const outletHasOpenDeposits = `-- name: OutletHasOpenDeposits :one
+SELECT EXISTS (SELECT 1 FROM fnb_deposit_movements WHERE tenant_id = $1 AND outlet_id = $2 GROUP BY reservation_id HAVING sum(amount) > 0)
+`
+
+type OutletHasOpenDepositsParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+}
+
+// shortcut: menjumlah seluruh riwayat DP outlet; simpan saldo per reservasi bila riwayatnya sudah ratusan ribu baris.
+func (q *Queries) OutletHasOpenDeposits(ctx context.Context, arg OutletHasOpenDepositsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, outletHasOpenDeposits, arg.TenantID, arg.OutletID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const outletHasOpenOrders = `-- name: OutletHasOpenOrders :one
@@ -6917,7 +7614,7 @@ func (q *Queries) OutletHasOpenOrders(ctx context.Context, arg OutletHasOpenOrde
 }
 
 const outletList = `-- name: OutletList :many
-SELECT id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway
+SELECT id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway, fnb_dp_policy
 FROM outlets WHERE tenant_id = $1 ORDER BY created_at, code
 `
 
@@ -6941,6 +7638,7 @@ type OutletListRow struct {
 	ServicePct      decimal.Decimal
 	ServiceTaxable  bool
 	ServiceTakeaway bool
+	FnbDpPolicy     string
 }
 
 func (q *Queries) OutletList(ctx context.Context, tenantID uuid.UUID) ([]OutletListRow, error) {
@@ -6972,6 +7670,7 @@ func (q *Queries) OutletList(ctx context.Context, tenantID uuid.UUID) ([]OutletL
 			&i.ServicePct,
 			&i.ServiceTaxable,
 			&i.ServiceTakeaway,
+			&i.FnbDpPolicy,
 		); err != nil {
 			return nil, err
 		}
@@ -7011,9 +7710,9 @@ func (q *Queries) OutletLockActive(ctx context.Context, tenantID uuid.UUID) ([]u
 const outletUpdate = `-- name: OutletUpdate :one
 UPDATE outlets SET name = $3, tax_store_pct = $4, tax_gov_pct = $5, timezone = $6, active = $7,
     address = $8, phone = $9, receipt_header = $10, receipt_footer = $11, latitude = $12, longitude = $13,
-    fnb_enabled = $14, fnb_service = $15, service_pct = $16, service_taxable = $17, service_takeaway = $18
+    fnb_enabled = $14, fnb_service = $15, service_pct = $16, service_taxable = $17, service_takeaway = $18, fnb_dp_policy = $19
 WHERE tenant_id = $1 AND id = $2
-RETURNING id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway
+RETURNING id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable, service_takeaway, fnb_dp_policy
 `
 
 type OutletUpdateParams struct {
@@ -7035,6 +7734,7 @@ type OutletUpdateParams struct {
 	ServicePct      decimal.Decimal
 	ServiceTaxable  bool
 	ServiceTakeaway bool
+	FnbDpPolicy     string
 }
 
 type OutletUpdateRow struct {
@@ -7057,6 +7757,7 @@ type OutletUpdateRow struct {
 	ServicePct      decimal.Decimal
 	ServiceTaxable  bool
 	ServiceTakeaway bool
+	FnbDpPolicy     string
 }
 
 func (q *Queries) OutletUpdate(ctx context.Context, arg OutletUpdateParams) (OutletUpdateRow, error) {
@@ -7079,6 +7780,7 @@ func (q *Queries) OutletUpdate(ctx context.Context, arg OutletUpdateParams) (Out
 		arg.ServicePct,
 		arg.ServiceTaxable,
 		arg.ServiceTakeaway,
+		arg.FnbDpPolicy,
 	)
 	var i OutletUpdateRow
 	err := row.Scan(
@@ -7101,6 +7803,7 @@ func (q *Queries) OutletUpdate(ctx context.Context, arg OutletUpdateParams) (Out
 		&i.ServicePct,
 		&i.ServiceTaxable,
 		&i.ServiceTakeaway,
+		&i.FnbDpPolicy,
 	)
 	return i, err
 }
@@ -10166,6 +10869,22 @@ type SaleIsSplitParams struct {
 
 func (q *Queries) SaleIsSplit(ctx context.Context, arg SaleIsSplitParams) (bool, error) {
 	row := q.db.QueryRow(ctx, saleIsSplit, arg.TenantID, arg.SaleID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const saleUsesDeposit = `-- name: SaleUsesDeposit :one
+SELECT EXISTS (SELECT 1 FROM sale_payments WHERE tenant_id = $1 AND sale_id = $2 AND method = 'reservation')
+`
+
+type SaleUsesDepositParams struct {
+	TenantID uuid.UUID
+	SaleID   uuid.UUID
+}
+
+func (q *Queries) SaleUsesDeposit(ctx context.Context, arg SaleUsesDepositParams) (bool, error) {
+	row := q.db.QueryRow(ctx, saleUsesDeposit, arg.TenantID, arg.SaleID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

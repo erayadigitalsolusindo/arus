@@ -191,6 +191,7 @@ func mountModules(r chi.Router, d appDeps) error {
 	salesH.Routes(r)
 	salesH.ReturnRoutes(r)
 	salesH.OrderRoutes(r)
+	salesH.ReservationRoutes(r)
 	receivableSvc := receivable.NewService(d.Pool)
 	receivable.NewHandler(receivableSvc, perms, tokens, d.Log).Routes(r)
 	posshortcut.NewHandler(posshortcut.NewService(d.Pool), perms, tokens, d.Log).Routes(r)

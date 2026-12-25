@@ -630,7 +630,7 @@ func (s *Service) CreateSaleReturn(ctx context.Context, a authz.Actor, key strin
 			switch {
 			case !active:
 				return FieldErrors{"refund_method_id": "METHOD_INACTIVE"}
-			case methodKind == wallet.KindSupplierCredit:
+			case methodKind == wallet.KindSupplierCredit || methodKind == wallet.KindReservation:
 				return FieldErrors{"refund_method_id": sanitize.Invalid}
 			case methodKind == wallet.KindDeposit && !sale.hasMember:
 				return FieldErrors{"refund_method_id": codeMemberRequired} // deposit hanya untuk nota ber-member

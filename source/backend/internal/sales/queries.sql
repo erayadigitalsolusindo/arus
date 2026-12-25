@@ -482,3 +482,116 @@ SELECT payer, sale_position, qty, amount FROM fnb_order_line_payments WHERE tena
 
 -- name: SaleIsSplit :one
 SELECT EXISTS (SELECT 1 FROM fnb_order_line_payments WHERE tenant_id = @tenant_id AND sale_id = @sale_id);
+
+-- name: FnbTableReserved :one
+-- Meja ditahan reservasi lain di sekitar waktu itu (batasnya di reservations.go).
+SELECT EXISTS (SELECT 1 FROM fnb_reservations WHERE tenant_id = @tenant_id AND table_id = @table_id::uuid AND status = 'booked' AND id <> @except_id
+               AND reserved_at > @after::timestamptz AND reserved_at < @before::timestamptz);
+
+-- name: FnbReservationInsert :one
+INSERT INTO fnb_reservations (tenant_id, outlet_id, name, phone, guests, reserved_at, table_id, note, idempotency_key, request_hash, created_by)
+VALUES (@tenant_id, @outlet_id, @name, @phone, @guests, @reserved_at, sqlc.narg('table_id'), @note, @idempotency_key, @request_hash, sqlc.narg('created_by'))
+ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id;
+
+-- name: FnbReservationByKey :one
+SELECT id, request_hash FROM fnb_reservations WHERE tenant_id = $1 AND idempotency_key = $2;
+
+-- name: FnbReservationLock :one
+SELECT * FROM fnb_reservations WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id FOR UPDATE;
+
+-- name: FnbReservationUpdate :exec
+UPDATE fnb_reservations SET name = @name, phone = @phone, guests = @guests, reserved_at = @reserved_at, table_id = sqlc.narg('table_id'), note = @note
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: FnbReservationArrive :exec
+UPDATE fnb_reservations SET status = 'arrived', order_id = @order_id::uuid, table_id = sqlc.narg('table_id') WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: FnbReservationClose :exec
+UPDATE fnb_reservations SET status = @status WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: FnbReservations :many
+-- only_id terisi = satu reservasi; selain itu semua pada [t0, t1), atau (unsettled) yang lewat sebelum t0 tetapi DP-nya belum selesai.
+SELECT r.id, r.name, r.phone, r.guests, r.reserved_at, r.table_id, coalesce(t.name, '')::text AS table_name, r.note, r.status, r.order_id,
+       coalesce(d.balance, 0)::numeric AS balance, coalesce(u.name, '')::text AS created_by
+FROM fnb_reservations r
+LEFT JOIN fnb_tables t ON t.tenant_id = r.tenant_id AND t.id = r.table_id
+LEFT JOIN users u ON u.tenant_id = r.tenant_id AND u.id = r.created_by
+LEFT JOIN LATERAL (SELECT sum(m.amount) AS balance FROM fnb_deposit_movements m
+                   WHERE m.tenant_id = r.tenant_id AND m.outlet_id = r.outlet_id AND m.reservation_id = r.id) d ON true
+WHERE r.tenant_id = @tenant_id AND r.outlet_id = @outlet_id
+  AND CASE WHEN sqlc.narg('only_id')::uuid IS NOT NULL THEN r.id = sqlc.narg('only_id')::uuid
+           WHEN @unsettled::bool THEN r.reserved_at < @t0::timestamptz AND d.balance > 0
+           ELSE r.reserved_at >= @t0::timestamptz AND r.reserved_at < @t1::timestamptz END
+ORDER BY r.reserved_at, r.id;
+
+-- name: FnbOrderFinalStatus :many
+-- Status pesanan yang sekarang memuat tiap pesanan (mengikuti gabung meja).
+WITH RECURSIVE up AS (
+    SELECT x.id AS start_id, x.status, x.merged_into FROM fnb_orders x WHERE x.tenant_id = @tenant_id AND x.id = ANY (@order_ids::uuid[])
+    UNION ALL
+    SELECT up.start_id, x.status, x.merged_into FROM up JOIN fnb_orders x ON x.tenant_id = @tenant_id AND x.id = up.merged_into
+)
+SELECT start_id, status FROM up WHERE merged_into IS NULL;
+
+-- name: FnbReservationMoves :many
+SELECT m.reservation_id, m.kind, m.amount, m.created_at, coalesce(p.name, '')::text AS method, m.ref_no, coalesce(u.name, '')::text AS actor,
+       coalesce(ap.name, '')::text AS approver, coalesce(s.doc_no, '')::text AS sale_doc_no
+FROM fnb_deposit_movements m
+LEFT JOIN payment_methods p ON p.tenant_id = m.tenant_id AND p.id = m.method_id
+LEFT JOIN users u  ON u.tenant_id = m.tenant_id AND u.id = m.actor_id
+LEFT JOIN users ap ON ap.tenant_id = m.tenant_id AND ap.id = m.approved_by
+LEFT JOIN sales s  ON s.tenant_id = m.tenant_id AND s.id = m.sale_id
+WHERE m.tenant_id = @tenant_id AND m.outlet_id = @outlet_id AND m.reservation_id = ANY (@reservation_ids::uuid[]) ORDER BY m.id;
+
+-- name: FnbOrderDeposits :many
+-- DP yang masih bisa dipakai per pesanan, termasuk dari pesanan yang digabung ke dalamnya (berantai).
+WITH RECURSIVE parts AS (
+    SELECT o.id AS root_id, o.id FROM fnb_orders o WHERE o.tenant_id = @tenant_id AND o.id = ANY (@order_ids::uuid[])
+    UNION ALL
+    SELECT p.root_id, c.id FROM parts p JOIN fnb_orders c ON c.tenant_id = @tenant_id AND c.merged_into = p.id
+)
+SELECT p.root_id, sum(m.amount)::numeric AS amount
+FROM parts p
+JOIN fnb_reservations r ON r.tenant_id = @tenant_id AND r.order_id = p.id
+JOIN fnb_deposit_movements m ON m.tenant_id = r.tenant_id AND m.outlet_id = r.outlet_id AND m.reservation_id = r.id
+GROUP BY p.root_id HAVING sum(m.amount) > 0;
+
+-- name: FnbReservationLockByOrder :many
+-- Hanya mengunci; saldonya dibaca pernyataan berikutnya supaya memuat hasil transaksi yang baru saja ditunggu.
+WITH RECURSIVE parts AS (
+    SELECT o.id FROM fnb_orders o WHERE o.tenant_id = @tenant_id AND o.id = @order_id
+    UNION ALL
+    SELECT c.id FROM parts p JOIN fnb_orders c ON c.tenant_id = @tenant_id AND c.merged_into = p.id
+)
+SELECT r.id FROM fnb_reservations r WHERE r.tenant_id = @tenant_id AND r.order_id IN (SELECT id FROM parts) ORDER BY r.id FOR UPDATE;
+
+-- name: FnbReservationLockBySale :many
+SELECT r.id FROM fnb_reservations r
+WHERE r.tenant_id = @tenant_id AND r.id IN (SELECT m.reservation_id FROM fnb_deposit_movements m WHERE m.tenant_id = @tenant_id AND m.sale_id = @sale_id::uuid)
+ORDER BY r.id FOR UPDATE;
+
+-- name: FnbDepositBalances :many
+-- balance = saldo DP; used = yang sedang dipakai nota sale_id. Reservasinya sudah dikunci pemanggil.
+SELECT r.id, r.outlet_id, coalesce(sum(m.amount), 0)::numeric AS balance,
+       coalesce(-sum(m.amount) FILTER (WHERE m.kind IN ('USE', 'RETURN') AND m.sale_id = sqlc.narg('sale_id')::uuid), 0)::numeric AS used
+FROM fnb_reservations r
+LEFT JOIN fnb_deposit_movements m ON m.tenant_id = r.tenant_id AND m.outlet_id = r.outlet_id AND m.reservation_id = r.id
+WHERE r.tenant_id = @tenant_id AND r.id = ANY (@ids::uuid[]) GROUP BY r.id, r.outlet_id, r.created_at ORDER BY r.created_at, r.id;
+
+-- name: FnbDepositByKey :one
+SELECT reservation_id, request_hash FROM fnb_deposit_movements WHERE tenant_id = $1 AND idempotency_key = $2;
+
+-- name: FnbDepositInsert :execrows
+-- Shift = shift terbuka pelakunya di outlet itu; tanpa shift hanya RETURN yang lolos (CHECK).
+INSERT INTO fnb_deposit_movements (tenant_id, outlet_id, reservation_id, kind, amount, balance_after, sale_id, method, method_id, ref_no, shift_id, actor_id,
+                                   approved_by, idempotency_key, request_hash)
+VALUES (@tenant_id, @outlet_id, @reservation_id, @kind, @amount, @balance_after, sqlc.narg('sale_id'), sqlc.narg('method'), sqlc.narg('method_id'), @ref_no,
+        (SELECT c.id FROM cash_shifts c WHERE c.tenant_id = @tenant_id AND c.outlet_id = @outlet_id AND c.user_id = sqlc.narg('actor_id')::uuid AND c.status = 'open'),
+        sqlc.narg('actor_id'), sqlc.narg('approved_by'), sqlc.narg('idempotency_key'), sqlc.narg('request_hash'))
+ON CONFLICT (tenant_id, idempotency_key) DO NOTHING;
+
+-- name: FnbDepositRefundBySale :one
+SELECT coalesce(-sum(amount), 0)::numeric FROM fnb_deposit_movements WHERE tenant_id = @tenant_id AND sale_id = @sale_id::uuid AND kind = 'REFUND';
+
+-- name: SaleUsesDeposit :one
+SELECT EXISTS (SELECT 1 FROM sale_payments WHERE tenant_id = @tenant_id AND sale_id = @sale_id AND method = 'reservation');

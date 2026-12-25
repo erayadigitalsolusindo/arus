@@ -65,7 +65,7 @@ func TestDangerResetPaymentMethods(t *testing.T) {
 	if sales+lines+pays != 0 {
 		t.Fatalf("transaksi tersisa: sales=%d lines=%d pays=%d", sales, lines, pays)
 	}
-	if names != "Deposit Member,Kredit Pemasok,Tunai" {
+	if names != "DP Reservasi,Deposit Member,Kredit Pemasok,Tunai" {
 		t.Fatalf("metode setelah reset: %s (sebelum %d)", names, before)
 	}
 	var fee string
@@ -74,7 +74,7 @@ func TestDangerResetPaymentMethods(t *testing.T) {
 		t.Fatalf("nama Tunai kembali awal: %s", fee)
 	}
 	var other int
-	if err := e.admin.QueryRow(ctx, `SELECT count(*) FROM payment_methods WHERE tenant_id = $1`, e.other).Scan(&other); err != nil || other != 7 {
+	if err := e.admin.QueryRow(ctx, `SELECT count(*) FROM payment_methods WHERE tenant_id = $1`, e.other).Scan(&other); err != nil || other != 8 {
 		t.Fatalf("tenant lain tersentuh: %d %v", other, err)
 	}
 

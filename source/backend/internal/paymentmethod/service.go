@@ -40,6 +40,8 @@ const (
 	KindDeposit        = "deposit"         // Deposit Member: bayar nota/piutang member, tujuan dana kembali retur penjualan
 	KindSupplierCredit = "supplier_credit" // Kredit Pemasok: bayar hutang pemasok, tujuan dana kembali retur pembelian
 
+	KindReservation    = "reservation"     // DP Reservasi: memotong tagihan pesanan; dipasang server, tidak pernah dipilih kasir
+
 	maxName  = 60
 	maxLimit = 100
 	defLimit = 25
@@ -56,8 +58,10 @@ var (
 // Kinds = jenis dasar yang sah (urutan tampil).
 var Kinds = []string{KindCash, KindTransfer, KindDebit, KindCreditCard, KindEWallet}
 
-// IsInternal: jenis saldo titipan (deposit member / kredit pemasok).
-func IsInternal(k string) bool { return k == KindDeposit || k == KindSupplierCredit }
+// IsInternal: jenis saldo titipan (deposit member / kredit pemasok / DP reservasi).
+func IsInternal(k string) bool {
+	return k == KindDeposit || k == KindSupplierCredit || k == KindReservation
+}
 
 // Konteks lookup: menentukan jenis internal mana yang ikut tampil. Kosong = hanya jenis dasar.
 const (
@@ -76,6 +80,8 @@ func LookupFor(ctx, kind string) bool {
 		return ctx == ForSale || ctx == ForReceivable || ctx == ForSaleReturn
 	case KindSupplierCredit:
 		return ctx == ForPayable || ctx == ForPurchaseReturn
+	case KindReservation:
+		return false
 	}
 	return true
 }
@@ -216,7 +222,7 @@ func smallTx(in Input, kind string, f FieldErrors) (limit, flat decimal.Decimal)
 }
 
 var defaults = []struct{ name, kind string }{
-	{"Tunai", KindCash}, {"Deposit Member", KindDeposit}, {"Kredit Pemasok", KindSupplierCredit},
+	{"Tunai", KindCash}, {"Deposit Member", KindDeposit}, {"Kredit Pemasok", KindSupplierCredit}, {"DP Reservasi", KindReservation},
 }
 
 // SeedDefaults mengisi metode bawaan; dipanggil Register di dalam transaksi pembuatan tenant.

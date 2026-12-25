@@ -148,7 +148,7 @@ func (s *Service) CreatePayout(ctx context.Context, a authz.Actor, owner uuid.UU
 			return e
 		case !mActive:
 			return FieldErrors{"method_id": "METHOD_INACTIVE"}
-		case mKind == "deposit" || mKind == "supplier_credit":
+		case mKind == "deposit" || mKind == "supplier_credit" || mKind == "reservation":
 			return FieldErrors{"method_id": sanitize.Invalid} // saldo titipan bukan sumber uang setoran
 		case mKind != "cash" && ref == "":
 			return FieldErrors{"ref_no": sanitize.Required}

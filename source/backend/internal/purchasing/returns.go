@@ -635,7 +635,7 @@ func (s *Service) CreateReturn(ctx context.Context, a authz.Actor, key string, i
 				return e
 			case !active:
 				return FieldErrors{"refund_method_id": "METHOD_INACTIVE"}
-			case kind == wallet.KindDeposit:
+			case kind == wallet.KindDeposit || kind == wallet.KindReservation:
 				return FieldErrors{"refund_method_id": sanitize.Invalid} // deposit member bukan untuk pemasok
 			case kind != "cash" && kind != wallet.KindSupplierCredit && n.ref == "":
 				return FieldErrors{"refund_ref": sanitize.Required}

@@ -71,6 +71,9 @@ type Order struct {
 	Total string `json:"total,omitempty"`
 	// Paid = jumlah nota split bill yang sudah dibayar; kosong = belum ada.
 	Paid string `json:"paid,omitempty"`
+	// Deposit = DP reservasi yang akan memotong tagihan berikutnya (bukan bagian dari Paid); kosong = tidak ada. Sisa yang ditagih =
+	// Total − Paid − Deposit di daftar, atau Quote.Total − Deposit, paling sedikit nol (kelebihannya dikembalikan ke tamu).
+	Deposit string `json:"deposit,omitempty"`
 	// Cancels = item yang dibatalkan (termasuk dari pesanan yang digabung ke dalamnya); tidak ikut Quote. Tidak ada di daftar.
 	Cancels []ItemCancel `json:"cancels,omitempty"`
 	// Quote = isi dan total pesanan yang masih terbuka (tidak ada di daftar); hanya bagian yang belum dibayar.
@@ -143,7 +146,7 @@ func (s *Service) CreateOrder(ctx context.Context, a authz.Actor, key string, in
 		// Meja dikunci sebelum kunci idempoten dicek: kiriman ulang yang serentak mendapat pesanannya, bukan "meja terisi".
 		var tableErr error
 		if in.TableID != nil {
-			_, tableErr = claimTable(ctx, q, a, tableID)
+			_, tableErr = claimTable(ctx, q, a, tableID, uuid.Nil)
 		}
 		if err := orderReplay(ctx, q, a.TenantID, key, h); err != nil {
 			return uuid.Nil, err
@@ -174,8 +177,9 @@ func (s *Service) CreateOrder(ctx context.Context, a authz.Actor, key string, in
 	})
 }
 
-// claimTable mengunci meja di outlet aktif dan memastikan bisa ditempati; mengembalikan namanya.
-func claimTable(ctx context.Context, q *gen.Queries, a authz.Actor, id uuid.UUID) (string, error) {
+// claimTable mengunci meja di outlet aktif dan memastikan bisa ditempati; mengembalikan namanya. reservation = reservasi yang tamunya
+// sedang datang; meja yang ditahan untuk reservasi lain ditolak.
+func claimTable(ctx context.Context, q *gen.Queries, a authz.Actor, id, reservation uuid.UUID) (string, error) {
 	t, err := q.FnbTableLock(ctx, gen.FnbTableLockParams{TenantID: a.TenantID, OutletID: a.OutletID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !t.Active) {
 		return "", ErrTableUnavailable
@@ -186,6 +190,13 @@ func claimTable(ctx context.Context, q *gen.Queries, a authz.Actor, id uuid.UUID
 	busy, err := q.FnbTableOccupied(ctx, gen.FnbTableOccupiedParams{TenantID: a.TenantID, TableID: id})
 	if err == nil && busy {
 		err = ErrTableOccupied
+	}
+	if err != nil {
+		return "", err
+	}
+	held, err := tableReserved(ctx, q, a.TenantID, id, reservation, time.Now(), reservedHold)
+	if err == nil && held {
+		err = ErrTableReserved
 	}
 	return t.Name, err
 }
@@ -207,7 +218,7 @@ func (s *Service) MoveOrder(ctx context.Context, a authz.Actor, id, table uuid.U
 		if o.TableID.Valid && o.TableID.Bytes == table {
 			return id, nil
 		}
-		to, err := claimTable(ctx, q, a, table)
+		to, err := claimTable(ctx, q, a, table, uuid.Nil)
 		if err != nil {
 			return uuid.Nil, err
 		}
@@ -509,8 +520,12 @@ func (s *Service) OpenOrders(ctx context.Context, a authz.Actor) ([]Order, error
 		if err != nil {
 			return err
 		}
+		deposits, err := orderDeposits(ctx, q, a.TenantID, ids...)
+		if err != nil {
+			return err
+		}
 		for _, r := range rows {
-			o := Order{ID: r.ID, QueueNo: int(r.QueueNo), Day: r.Day.Time.Format("2006-01-02"), ServiceType: r.ServiceType, Label: r.Label,
+			o := Order{Deposit: deposits[r.ID], ID: r.ID, QueueNo: int(r.QueueNo), Day: r.Day.Time.Format("2006-01-02"), ServiceType: r.ServiceType, Label: r.Label,
 				Status: "open", CreatedAt: r.CreatedAt.Time, TableID: uuidPtr(r.TableID), TableName: r.TableName}
 			n := norm{service: r.ServiceType}
 			if _, err := n.setOrder(byOrder[r.ID], slices.DeleteFunc(slices.Clone(paid), func(p gen.FnbOrderPaidSalesRow) bool { return p.OrderID != r.ID }), r.Split); err != nil {
@@ -582,6 +597,11 @@ func (s *Service) quoteOrder(ctx context.Context, a authz.Actor, id uuid.UUID, n
 		out = Order{ID: o.ID, QueueNo: int(o.QueueNo), Day: o.Day.Time.Format("2006-01-02"), ServiceType: o.ServiceType, Label: o.Label, Status: o.Status,
 			CreatedAt: o.CreatedAt.Time, CancelReason: o.CancelReason, LineCount: len(n.lines) - next, Paid: n.settled.paidText(),
 			SaleID: uuidPtr(o.SaleID), TableID: uuidPtr(o.TableID), TableName: o.TableName, MergedInto: uuidPtr(o.MergedInto)}
+		deposits, err := orderDeposits(ctx, q, a.TenantID, id)
+		if err != nil {
+			return err
+		}
+		out.Deposit = deposits[id]
 		ids := make([]uuid.UUID, len(rows))
 		for i, r := range rows {
 			ids[i] = r.ID
@@ -645,7 +665,7 @@ func (s *Service) OrderBill(ctx context.Context, a authz.Actor, id uuid.UUID, in
 
 func (s *Service) billReceipt(ctx context.Context, a authz.Actor, o Order, q Quote, n norm) (Receipt, error) {
 	zero := decimal.Zero.StringFixed(2)
-	out := Receipt{Bill: true, TableName: o.TableName, Sale: Sale{Status: o.Status, OutletID: a.OutletID, CreatedAt: time.Now(), Note: n.note, QueueNo: o.QueueNo, Revision: 1,
+	out := Receipt{Bill: true, TableName: o.TableName, Deposit: o.Deposit, Sale: Sale{Status: o.Status, OutletID: a.OutletID, CreatedAt: time.Now(), Note: n.note, QueueNo: o.QueueNo, Revision: 1,
 		Lines: q.Lines, Payments: []Payment{}, Vouchers: q.Vouchers, RedeemAmount: q.RedeemAmount, OtherCosts: []CostInfo{},
 		Subtotal: q.Subtotal, Discount: q.Discount, ServicePct: q.ServicePct, ServiceTaxable: q.ServiceTaxable, ServiceCharge: q.ServiceCharge,
 		TaxStorePct: q.TaxStorePct, TaxGovPct: q.TaxGovPct, TaxStore: q.TaxStore, TaxGov: q.TaxGov, OtherCost: q.OtherCost, Total: q.Total,
@@ -704,6 +724,12 @@ func (s *Service) PayOrder(ctx context.Context, a authz.Actor, id uuid.UUID, key
 		} else if len(paid) > 0 {
 			return ErrOrderPartlyPaid
 		}
+		if len(n.lines) == 0 { // tamu reservasi yang belum memesan
+			return FieldErrors{"lines": sanitize.Required}
+		}
+		if n.deposits, err = lockDeposits(ctx, q, a.TenantID, id); err != nil {
+			return err
+		}
 		n.service = o.ServiceType // sesudah hash: jenis dari pesanan, bukan dari isian kasir
 		if err := s.save(ctx, tx, a, n, key, h, in.Approval, nil); err != nil {
 			return err
@@ -712,7 +738,10 @@ func (s *Service) PayOrder(ctx context.Context, a authz.Actor, id uuid.UUID, key
 		if err != nil {
 			return err
 		}
-		return q.FnbOrderMarkPaid(ctx, gen.FnbOrderMarkPaidParams{TenantID: a.TenantID, ID: id, SaleID: pgtype.UUID{Bytes: ex.ID, Valid: true}})
+		if err := q.FnbOrderMarkPaid(ctx, gen.FnbOrderMarkPaidParams{TenantID: a.TenantID, ID: id, SaleID: pgtype.UUID{Bytes: ex.ID, Valid: true}}); err != nil {
+			return err
+		}
+		return refundLeftover(ctx, tx, a, n.deposits, ex.ID)
 	})
 }
 

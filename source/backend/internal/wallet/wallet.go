@@ -27,6 +27,7 @@ type dec = decimal.Decimal
 const (
 	KindDeposit        = "deposit"
 	KindSupplierCredit = "supplier_credit"
+	KindReservation    = "reservation" // DP reservasi (ledger-nya fnb_deposit_movements, dikelola modul sales)
 )
 
 // Ledger = satu jenis saldo.

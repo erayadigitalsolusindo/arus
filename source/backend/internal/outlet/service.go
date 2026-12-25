@@ -33,6 +33,7 @@ var (
 	ErrCurrentOutlet = errors.New("outlet yang sedang dipakai tidak boleh dinonaktifkan")
 	ErrNotAccessible = errors.New("tidak punya akses ke outlet ini")
 	ErrOpenOrders    = errors.New("masih ada pesanan terbuka di outlet ini")
+	ErrOpenDeposits  = errors.New("masih ada DP reservasi yang belum selesai di outlet ini")
 )
 
 // FieldErrors = kode galat per field (REQUIRED/INVALID/TOO_LONG), diterjemahkan klien.
@@ -54,6 +55,12 @@ const (
 const (
 	FnbPayLater = "pay_later"
 	FnbPayFirst = "pay_first"
+)
+
+// Nasib DP reservasi saat tamu batal atau tidak datang (R10a, R10b).
+const (
+	DpRefund  = "refund"  // dikembalikan ke tamu
+	DpForfeit = "forfeit" // hangus, menjadi pendapatan lain
 )
 
 var codeRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,19}$`)
@@ -82,6 +89,7 @@ type Outlet struct {
 	ServicePct      decimal.Decimal `json:"service_pct"`
 	ServiceTaxable  bool            `json:"service_taxable"`
 	ServiceTakeaway bool            `json:"service_takeaway"`
+	FnbDpPolicy     string          `json:"fnb_dp_policy"` // DpRefund | DpForfeit
 }
 
 type Service struct {
@@ -116,6 +124,7 @@ type Input struct {
 	ServicePct      string
 	ServiceTaxable  *bool
 	ServiceTakeaway *bool
+	FnbDpPolicy     string // kosong = tidak diubah (saat membuat: DpRefund)
 }
 
 type clean struct {
@@ -173,6 +182,9 @@ func validate(in Input, creating bool) (clean, FieldErrors) {
 	if in.FnbService != "" && !oneOf(in.FnbService, FnbPayLater, FnbPayFirst) {
 		f["fnb_service"] = "INVALID"
 	}
+	if in.FnbDpPolicy != "" && !oneOf(in.FnbDpPolicy, DpRefund, DpForfeit) {
+		f["fnb_dp_policy"] = "INVALID"
+	}
 	if len(f) > 0 {
 		return clean{}, f
 	}
@@ -228,7 +240,7 @@ func outletOf[R outletRow](row R) Outlet {
 	r := gen.OutletListRow(row)
 	return Outlet{Latitude: numF(r.Latitude), Longitude: numF(r.Longitude), ID: r.ID, Code: r.Code, Name: r.Name, TaxStorePct: r.TaxStorePct, TaxGovPct: r.TaxGovPct, Timezone: r.Timezone,
 		Active: r.Active, CreatedAt: r.CreatedAt.Time, Address: r.Address, Phone: r.Phone, ReceiptHeader: r.ReceiptHeader, ReceiptFooter: r.ReceiptFooter,
-		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService, ServicePct: r.ServicePct, ServiceTaxable: r.ServiceTaxable, ServiceTakeaway: r.ServiceTakeaway}
+		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService, ServicePct: r.ServicePct, ServiceTaxable: r.ServiceTaxable, ServiceTakeaway: r.ServiceTakeaway, FnbDpPolicy: r.FnbDpPolicy}
 }
 
 // fnb = nilai Mode Restoran yang disimpan: yang tidak dikirim klien memakai nilai lama.
@@ -303,7 +315,7 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in Input) (*Out
 		var err error
 		row, err = q.OutletCreate(ctx, gen.OutletCreateParams{TenantID: actor.TenantID, Code: c.code, Name: c.name, TaxStorePct: c.taxStore, TaxGovPct: c.taxGov, Timezone: c.tz,
 			Address: c.receipt.address, Phone: c.receipt.phone, ReceiptHeader: c.receipt.header, ReceiptFooter: c.receipt.footer, Latitude: c.lat, Longitude: c.lng,
-			FnbEnabled: fnbOn, FnbService: fnbService, ServicePct: svcPct, ServiceTaxable: svcTaxable, ServiceTakeaway: svcTakeaway})
+			FnbEnabled: fnbOn, FnbService: fnbService, ServicePct: svcPct, ServiceTaxable: svcTaxable, ServiceTakeaway: svcTakeaway, FnbDpPolicy: cmp.Or(in.FnbDpPolicy, DpRefund)})
 		if err != nil {
 			return err
 		}
@@ -316,7 +328,7 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in Input) (*Out
 		return audit.Record(ctx, tx, audit.FromActor(actor), audit.Entry{
 			Action: audit.ActionOutletCreate, Entity: audit.EntityOutlet, EntityID: row.ID.String(),
 			Details: map[string]any{"code": row.Code, "name": row.Name, "fnb_enabled": row.FnbEnabled, "fnb_service": row.FnbService,
-				"service_pct": row.ServicePct.String(), "service_taxable": row.ServiceTaxable, "service_takeaway": row.ServiceTakeaway},
+				"service_pct": row.ServicePct.String(), "service_taxable": row.ServiceTaxable, "service_takeaway": row.ServiceTakeaway, "fnb_dp_policy": row.FnbDpPolicy},
 		})
 	})
 	var pgErr *pgconn.PgError
@@ -368,10 +380,15 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 			} else if open {
 				return ErrOpenOrders
 			}
+			if open, err := q.OutletHasOpenDeposits(ctx, gen.OutletHasOpenDepositsParams{TenantID: actor.TenantID, OutletID: id}); err != nil {
+				return err
+			} else if open {
+				return ErrOpenDeposits
+			}
 		}
 		row, err = q.OutletUpdate(ctx, gen.OutletUpdateParams{TenantID: actor.TenantID, ID: id, Name: c.name, TaxStorePct: c.taxStore, TaxGovPct: c.taxGov, Timezone: c.tz, Active: in.Active,
 			Address: c.receipt.address, Phone: c.receipt.phone, ReceiptHeader: c.receipt.header, ReceiptFooter: c.receipt.footer, Latitude: c.lat, Longitude: c.lng,
-			FnbEnabled: fnbOn, FnbService: fnbService, ServicePct: svcPct, ServiceTaxable: svcTaxable, ServiceTakeaway: svcTakeaway})
+			FnbEnabled: fnbOn, FnbService: fnbService, ServicePct: svcPct, ServiceTaxable: svcTaxable, ServiceTakeaway: svcTakeaway, FnbDpPolicy: cmp.Or(in.FnbDpPolicy, cur.FnbDpPolicy)})
 		if err != nil {
 			return err
 		}
@@ -382,12 +399,12 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 					"address": cur.Address, "phone": cur.Phone, "receipt_header": cur.ReceiptHeader, "receipt_footer": cur.ReceiptFooter,
 					"latitude": numF(cur.Latitude), "longitude": numF(cur.Longitude),
 					"fnb_enabled": cur.FnbEnabled, "fnb_service": cur.FnbService,
-					"service_pct": cur.ServicePct.String(), "service_taxable": cur.ServiceTaxable, "service_takeaway": cur.ServiceTakeaway},
+					"service_pct": cur.ServicePct.String(), "service_taxable": cur.ServiceTaxable, "service_takeaway": cur.ServiceTakeaway, "fnb_dp_policy": cur.FnbDpPolicy},
 				"after": map[string]any{"name": row.Name, "timezone": row.Timezone, "tax_store_pct": row.TaxStorePct.String(), "tax_gov_pct": row.TaxGovPct.String(), "active": row.Active,
 					"address": row.Address, "phone": row.Phone, "receipt_header": row.ReceiptHeader, "receipt_footer": row.ReceiptFooter,
 					"latitude": numF(row.Latitude), "longitude": numF(row.Longitude),
 					"fnb_enabled": row.FnbEnabled, "fnb_service": row.FnbService,
-					"service_pct": row.ServicePct.String(), "service_taxable": row.ServiceTaxable, "service_takeaway": row.ServiceTakeaway},
+					"service_pct": row.ServicePct.String(), "service_taxable": row.ServiceTaxable, "service_takeaway": row.ServiceTakeaway, "fnb_dp_policy": row.FnbDpPolicy},
 			},
 		})
 	})
