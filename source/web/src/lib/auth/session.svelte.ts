@@ -157,7 +157,7 @@ export function posOnly(): boolean {
 /** Role yang izinnya hanya `waiter`: seperti "Hanya Kasir", tidak punya halaman lain selain layar pelayan. */
 export function waiterOnly(): boolean {
   const p = session.permissions;
-  return can('waiter') && Object.keys(p).every((k) => k === 'waiter' || k.startsWith('_') || !(p[k] as string[]).length);
+  return p['*'] !== true && can('waiter') && Object.keys(p).every((k) => k === 'waiter' || k.startsWith('_') || !(p[k] as string[]).length);
 }
 
 /** Halaman awal setelah masuk: layar kasir untuk akun "Hanya Kasir", layar pelayan untuk akun pelayan, selain itu dasbor. */
