@@ -29,7 +29,7 @@ export default {
   loaded: '{shown} dari {total} baris · {actors} pelaku',
   noMatch: 'Tidak ada baris yang cocok dengan pencarian.',
   tailing: 'Menunggu entri baru…',
-  entities: { ias: 'IAS', user: 'Pengguna', role: 'Role', outlet: 'Outlet', session: 'Sesi', tenant: 'Tenant', unit: 'Satuan', category: 'Kategori', brand: 'Brand', principal: 'Principal', supplier: 'Suplier', salesperson: 'Salesman', option_group: 'Pilihan Menu', fnb_order: 'Pesanan', fnb_table: 'Meja', item: 'Item', member: 'Member', member_level: 'Level Member', voucher: 'Kupon', payment_method: 'Metode Pembayaran', danger_zone: 'Danger Zone', purchase: 'Pembelian', purchase_return: 'Retur Pembelian', sale_return: 'Retur Penjualan', member_deposit: 'Deposit Member', supplier_credit: 'Kredit Pemasok', shift: 'Shift Kasir', },
+  entities: { ias: 'IAS', user: 'Pengguna', role: 'Role', outlet: 'Outlet', session: 'Sesi', tenant: 'Tenant', unit: 'Satuan', category: 'Kategori', brand: 'Brand', principal: 'Principal', supplier: 'Suplier', salesperson: 'Salesman', option_group: 'Pilihan Menu', fnb_order: 'Pesanan', fnb_table: 'Meja', fnb_station: 'Stasiun Dapur', item: 'Item', member: 'Member', member_level: 'Level Member', voucher: 'Kupon', payment_method: 'Metode Pembayaran', danger_zone: 'Danger Zone', purchase: 'Pembelian', purchase_return: 'Retur Pembelian', sale_return: 'Retur Penjualan', member_deposit: 'Deposit Member', supplier_credit: 'Kredit Pemasok', shift: 'Shift Kasir', },
   actions: {
     receivable_opening: 'Mencatat saldo awal piutang',
     receivable_opening_void: 'Membatalkan saldo awal piutang',
@@ -97,6 +97,9 @@ export default {
     fnb_order_merge: 'Menggabungkan pesanan',
     fnb_table_create: 'Menambah meja',
     fnb_table_update: 'Mengubah meja',
+    fnb_station_create: 'Menambah stasiun dapur',
+    fnb_station_update: 'Mengubah stasiun dapur',
+    fnb_station_route: 'Mengarahkan kategori ke stasiun dapur',
     brand_create: 'Menambah brand',
     brand_update: 'Mengubah brand',
     brand_active: 'Mengubah status brand',

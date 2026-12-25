@@ -38,10 +38,8 @@
     }
   }
   $effect(() => {
-    void refresh;
+    void refresh; // naik juga saat perangkat lain membuka atau membayar meja
     void load();
-    const timer = setInterval(load, 15_000); // perangkat lain juga membuka dan membayar meja
-    return () => clearInterval(timer);
   });
 
   async function cancel(e: SubmitEvent) {

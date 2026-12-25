@@ -262,6 +262,7 @@ const errors: Messages['errors'] = {
   TABLE_OCCUPIED: 'This table is in use by an unpaid order.',
   TABLE_UNAVAILABLE: 'This table was not found or has been archived.',
   TABLE_NAME_TAKEN: 'This outlet already has a table with that name. If it is archived, restore it.',
+  STATION_NAME_TAKEN: 'This outlet already has a station with that name. If it is archived, restore it.',
   FIELD_OPTION_REQUIRED: 'A required option has not been chosen. Remove this line and add it again.',
   FIELD_OPTION_TOO_MANY: 'Too many options chosen. Remove this line and add it again.',
   FIELD_OPTION_UNAVAILABLE: 'An option is sold out or has changed. Remove this line and add it again.',

@@ -441,6 +441,7 @@
       <span class="grid place-items-center size-14 mx-auto rounded-full bg-[color-mix(in_oklab,var(--color-success-500)_18%,transparent)] text-[var(--color-success-600)]"><i class="icon-check text-[28px]"></i></span>
       <div class="text-[12px] text-[var(--text-tertiary)]">{edit ? t('pos.edit.newDoc') : t('pos.paidDoc')}</div>
       <div class="font-mono text-[20px] font-bold">{done.doc_no}</div>
+      {#if done.queue_no}<div class="text-[26px] font-extrabold">{t('pos.orders.no', { no: done.queue_no })}</div>{/if}
       <dl class="text-[13px] space-y-1 text-start max-w-xs mx-auto">
         <div class="flex justify-between"><dt>{t('pos.payTotal')}</dt><dd class="font-semibold tabular-nums">{money(toCents(done.total))}</dd></div>
         <div class="flex justify-between"><dt>{t('pos.payPaid')}</dt><dd class="tabular-nums">{money(toCents(done.paid))}</dd></div>

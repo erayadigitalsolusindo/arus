@@ -10,9 +10,7 @@
   // Outlet aktif berubah (atau komponen dibuka) → sambung ulang.
   $effect(() => {
     void session.outlet?.id;
-    live.stop();
-    live.clear();
-    live.start();
+    live.restart();
     return () => live.stop();
   });
 

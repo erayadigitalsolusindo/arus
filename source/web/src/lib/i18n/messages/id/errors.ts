@@ -261,6 +261,7 @@ export default {
   TABLE_OCCUPIED: 'Meja ini sedang dipakai pesanan yang belum dibayar.',
   TABLE_UNAVAILABLE: 'Meja ini tidak ditemukan atau sudah diarsipkan.',
   TABLE_NAME_TAKEN: 'Nama meja ini sudah ada di outlet ini. Bila mejanya diarsipkan, aktifkan lagi.',
+  STATION_NAME_TAKEN: 'Nama stasiun ini sudah ada di outlet ini. Bila stasiunnya diarsipkan, aktifkan lagi.',
   FIELD_OPTION_REQUIRED: 'Ada pilihan wajib yang belum dipilih. Hapus baris ini lalu tambahkan lagi.',
   FIELD_OPTION_TOO_MANY: 'Pilihan melebihi batas. Hapus baris ini lalu tambahkan lagi.',
   FIELD_OPTION_UNAVAILABLE: 'Pilihan sedang habis atau sudah berubah. Hapus baris ini lalu tambahkan lagi.',

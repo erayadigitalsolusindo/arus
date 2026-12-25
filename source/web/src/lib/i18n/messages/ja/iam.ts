@@ -18,6 +18,7 @@ const iam: Messages['iam'] = {
     brands: 'ブランドデータ',
     principals: 'プリンシパルデータ',
     sales_orders: '受注',
+    kitchen: 'キッチン画面',
     price_override: '価格変更の承認（PIN）',
     outlet_switch: '店舗切替の承認（PIN）',
     sale_edit: 'レシート編集/取消の承認（PIN）',

@@ -31,6 +31,8 @@
   import { shifts, type Shift } from '#lib/shift/api.ts';
   import MenuOptionsModal from '#lib/components/MenuOptionsModal.svelte';
   import OrdersModal from '#lib/components/OrdersModal.svelte';
+  import OrderStatusModal from '#lib/components/OrderStatusModal.svelte';
+  import { KitchenBoard } from '#lib/kitchen/board.svelte.ts';
   import { loadFloor, orders, type Order, type ServiceType } from '#lib/orders/api.ts';
   import type { FnbTable } from '#lib/outlets/api.ts';
   import VoucherModal from '#lib/components/VoucherModal.svelte';
@@ -251,7 +253,7 @@
     resetCart();
     eraFlash(t('pos.erapay.bgParked', { no: r.no }));
   }
-  // Notifikasi QRIS tampil di atas layar (tidak menutupi tombol/tabel di bawah).
+  // Notifikasi QRIS dan pesanan siap tampil di atas layar (tidak menutupi tombol/tabel di bawah).
   let eraToast = $state('');
   let eraToastTimer: ReturnType<typeof setTimeout>;
   function eraFlash(msg: string) {
@@ -557,7 +559,8 @@
     ...(salesperson ? { salesperson_id: salesperson.id } : {}),
     ...(vouchers.length ? { voucher_codes: vouchers } : {}),
     ...(member ? { member_id: member.id, ...(redeemPoints > 0 ? { redeem_points: redeemPoints } : {}) } : {}),
-    ...(withNote && saleNote() ? { note: saleNote() } : {})
+    ...(withNote && saleNote() ? { note: saleNote() } : {}),
+    ...(forPay && activeFnbService() && !order && !editSale ? { service_type: orderService, ...(newTable && orderService === 'dine_in' ? { table_id: newTable.id } : {}) } : {})
   });
 
   // Persetujuan ubah harga: penyetuju + PIN hanya di memori halaman ini; dibuang saat nota selesai/keranjang dikosongkan.
@@ -672,7 +675,6 @@
     if (cart.some((l) => l.override || l.disc)) return flash(t('pos.orders.noOverride'));
     if (order) return void saveItems();
     orderLabel = '';
-    orderService = 'dine_in';
     orderTable = newTable?.id ?? '';
     orderAsk = true;
     void loadFreeTables();
@@ -695,6 +697,7 @@
   function startAt(x: FnbTable) {
     if (order && !leaveOrder()) return;
     newTable = { id: x.id, name: x.name };
+    orderService = 'dine_in';
     mobileTab = 'items';
     closeOrders();
     searchEl?.focus();
@@ -842,6 +845,28 @@
     redeem = '';
     vouchers = [];
   }
+  // ---------- Dapur: apa yang siap diantar ----------
+  let statusOpen = $state(false);
+  let floorTick = $state(0); // naik = ada pesanan yang berubah di perangkat mana pun
+  const board = new KitchenBoard((next, prev) => {
+    floorTick++;
+    const readyLines = (b: typeof next) => b.tickets.filter((x) => !x.cancelled).flatMap((x) => x.lines.filter((l) => l.status === 'ready').map((l) => ({ l, x })));
+    const known = new Set(readyLines(prev).map(({ l }) => l.id));
+    const fresh = readyLines(next).filter(({ l }) => !known.has(l.id));
+    if (!fresh.length) return;
+    payChime([1175, 1568, 1175]);
+    const { x } = fresh[0];
+    eraFlash(t('kitchen.nowReady', { order: [t('pos.orders.no', { no: x.queue_no }), x.table_name].filter(Boolean).join(' · '), items: fresh.filter((f) => f.x === x).map(({ l }) => l.name).join(', ') }));
+  });
+  const readyCount = $derived(board.data?.tickets.filter((x) => !x.cancelled).reduce((n, x) => n + x.lines.filter((l) => l.status === 'ready').length, 0) ?? 0);
+  const fnb = $derived(activeFnbService() !== null);
+  $effect(() => {
+    void session.outlet?.id;
+    if (!fnb) return;
+    board.restart();
+    return () => board.stop();
+  });
+
   // Meja milik outlet: pindah outlet = pilihannya lepas.
   $effect(() => {
     void session.outlet?.id;
@@ -1018,6 +1043,7 @@
     cart = [];
     order = null;
     newTable = null;
+    orderService = 'dine_in';
     approval = null;
     note = '';
     otherCost = '';
@@ -1432,6 +1458,12 @@
       <span class="min-w-0 grow truncate text-[13px] font-bold">{t('pos.orders.newAt', { table: newTable.name })}</span>
       <button type="button" class="{btn} shrink-0" onclick={() => (newTable = null)}>{t('pos.pendingCancel')}</button>
     </div>
+  {:else if fnb && !editSale}
+    <div class="mx-3 mt-2 flex shrink-0 gap-1.5" role="group" aria-label={t('pos.orders.service')}>
+      {#each ['dine_in', 'takeaway'] as const as s (s)}
+        <button type="button" class="{btn} grow {orderService === s ? '!border-[var(--color-primary-500)] !bg-[color-mix(in_oklab,var(--color-primary-500)_12%,transparent)] font-bold' : ''}" aria-pressed={orderService === s} onclick={() => (orderService = s)}><i class={s === 'dine_in' ? 'icon-utensils' : 'icon-shopping-bag'}></i> {t(`pos.orders.${s}`)}</button>
+      {/each}
+    </div>
   {/if}
 {/snippet}
 
@@ -1459,6 +1491,7 @@
       <button type="button" class="btn btn-sm max-w-40 shrink-0" title={t('pos.orders.button')} onclick={() => (ordersMode = 'open')}>
         <i class="icon-utensils text-[14px]"></i><span class="truncate">{order ? order.table || t('pos.orders.no', { no: order.no }) : (newTable?.name ?? t('pos.orders.tables'))}</span>
       </button>
+      <button type="button" class="btn btn-sm shrink-0 {readyCount ? '!bg-[var(--color-success-600)] !text-white' : ''}" aria-label={`${t('kitchen.order')} (${readyCount})`} title={t('kitchen.order')} onclick={() => (statusOpen = true)}><i class="icon-concierge-bell text-[14px]"></i>{#if readyCount}<b class="tabular-nums">{readyCount}</b>{/if}</button>
     {/if}
     <button type="button" class="header-icon-btn hidden sm:inline-flex" aria-label={t('pos.keys.title')} title={`${t('pos.keys.title')} (F1)`} onclick={() => (keysOpen = true)}>
       <i class="icon-keyboard text-[17px]"></i>
@@ -1547,7 +1580,7 @@
       {/if}
 
       <span class="grow"></span>
-      <button type="button" class="btn btn-sm w-full" disabled title={t('pos.soon')}>{t('pos.orderStatus')}</button>
+      <button type="button" class="btn btn-sm w-full" disabled={!fnb} title={fnb ? undefined : t('pos.soon')} onclick={() => (statusOpen = true)}>{t('pos.orderStatus')}</button>
     </aside>
 
     <!-- Kolom tengah: pencarian + katalog -->
@@ -2199,6 +2232,7 @@
         {#if activeFnbService() && !editSale}
           <button type="button" class="cl-btn cl-btn-lg cl-btn-primary" disabled={orderSaveDisabled} onclick={askOrder}><i class="icon-utensils"></i> {t('pos.orders.save')}</button>
           <button type="button" class="cl-btn cl-btn-lg" onclick={() => (ordersMode = 'open')}><i class="icon-clipboard-list"></i> {t('pos.orders.button')}</button>
+          <button type="button" class="cl-btn cl-btn-lg {readyCount ? 'cl-btn-success' : ''}" onclick={() => (statusOpen = true)}><i class="icon-concierge-bell"></i> {t('kitchen.order')}{#if readyCount}<b class="ms-1 tabular-nums">{readyCount}</b>{/if}</button>
         {/if}
         <button type="button" class="cl-btn cl-btn-lg cl-btn-warning" disabled={!cart.length || !!editSale || !!order} onclick={askHold}><i class="icon-pause"></i> F7 - {t('pos.pending')}</button>
         <button type="button" class="cl-btn cl-btn-lg" onclick={() => (pendingOpen = true)}>
@@ -2508,11 +2542,11 @@
 {/if}
 
 {#if eraToast}
-  <div role="status" aria-live="polite" class="fixed top-16 left-1/2 -translate-x-1/2 z-[200] max-w-[92vw] px-4 py-2 rounded-md text-[13px] text-white bg-[var(--color-success-600)] shadow-[var(--shadow-lg)]">{eraToast}</div>
+  <div role="status" aria-live="polite" class="fixed top-[4rem] left-1/2 -translate-x-1/2 z-[200] max-w-[92vw] px-4 py-2 rounded-md text-[13px] text-white bg-[var(--color-success-600)] shadow-[var(--shadow-lg)]">{eraToast}</div>
 {/if}
 
 {#if toast}
-  <div role="status" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[200] px-4 py-2 rounded-md text-[13px] text-white bg-[var(--color-danger-600)] shadow-[var(--shadow-lg)]">{toast}</div>
+  <div role="status" class="fixed bottom-[5rem] left-1/2 -translate-x-1/2 z-[200] px-4 py-2 rounded-md text-[13px] text-white bg-[var(--color-danger-600)] shadow-[var(--shadow-lg)]">{toast}</div>
 {/if}
 
 {#if holdAsk}
@@ -2532,7 +2566,11 @@
 {/if}
 
 {#if ordersMode}
-  <OrdersModal busy={orderBusy} mode={ordersMode} current={order ? { id: order.id, title: orderTitle(order) } : null} refresh={orderTick} onopen={(o) => (ordersMode === 'merge' ? mergeOrder(o) : openOrder(o.id))} ontable={(x) => (ordersMode === 'move' ? moveOrder(x) : startAt(x))} onclose={closeOrders} />
+  <OrdersModal busy={orderBusy} mode={ordersMode} current={order ? { id: order.id, title: orderTitle(order) } : null} refresh={orderTick + floorTick} onopen={(o) => (ordersMode === 'merge' ? mergeOrder(o) : openOrder(o.id))} ontable={(x) => (ordersMode === 'move' ? moveOrder(x) : startAt(x))} onclose={closeOrders} />
+{/if}
+
+{#if statusOpen}
+  <OrderStatusModal {board} onclose={() => (statusOpen = false)} />
 {/if}
 
 {#if orderAsk}

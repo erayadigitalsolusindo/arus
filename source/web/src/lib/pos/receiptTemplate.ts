@@ -28,7 +28,7 @@ export const DEFAULT_TEMPLATE = `{logo}
 
 export const TEMPLATE_VARS = [
   'store.name', 'store.outlet', 'store.code', 'store.address', 'store.phone', 'store.header', 'store.footer',
-  'doc_no', 'date', 'cashier', 'member', 'salesperson', 'note', 'status', 'copy',
+  'doc_no', 'queue_no', 'date', 'cashier', 'member', 'salesperson', 'note', 'status', 'copy',
   'subtotal', 'discount', 'tax_store', 'tax_gov', 'other_cost', 'surcharge', 'total', 'paid', 'change', 'receivable', 'saved', 'points_earned'
 ] as const;
 export const ITEM_VARS = ['item.name', 'item.sku', 'item.qty', 'item.unit', 'item.price', 'item.total', 'item.discount', 'item.options'] as const;

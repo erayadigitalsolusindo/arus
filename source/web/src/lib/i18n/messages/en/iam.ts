@@ -18,6 +18,7 @@ const iam: Messages['iam'] = {
     brands: 'Brands',
     principals: 'Principals',
     sales_orders: 'Sales Orders',
+    kitchen: 'Kitchen Display',
     price_override: 'Approve Price Changes (PIN)',
     outlet_switch: 'Approve Outlet Switch (PIN)',
     sale_edit: 'Approve Receipt Edit/Void (PIN)',

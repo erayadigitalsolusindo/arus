@@ -76,6 +76,7 @@ export const nav: NavGroup[] = [
     titleKey: 'nav.group.sales',
     items: [
       { id: 'pos', labelKey: 'nav.pos', icon: 'monitor-smartphone', module: 'sales_orders', href: '/kasir' },
+      { id: 'kitchen', labelKey: 'nav.kitchen', icon: 'chef-hat', module: 'kitchen', href: '/kitchen' },
       {
         id: 'salesOrders',
         labelKey: 'nav.salesOrdersReturns',
@@ -225,6 +226,7 @@ export const nav: NavGroup[] = [
       { id: 'pin', labelKey: 'nav.pin', icon: 'key-round', module: 'price_override', anyOf: ['outlet_switch', 'sale_edit', 'credit_limit', 'shift_close', 'ai_write'], href: '/pin' },
       { id: 'outlets', labelKey: 'nav.outlets', icon: 'store', module: 'outlets', href: '/outlets' },
       { id: 'tables', labelKey: 'nav.tables', icon: 'armchair', module: 'outlets', href: '/tables' },
+      { id: 'stations', labelKey: 'nav.stations', icon: 'cooking-pot', module: 'outlets', href: '/stations' },
       // Hanya Owner: izin `danger_zone` tidak ada di role mana pun, jadi hanya akses penuh (*) yang melihatnya. Server tetap menegakkan Owner.
       { id: 'dangerZone', labelKey: 'nav.dangerZone', icon: 'triangle-alert', module: 'danger_zone', href: '/danger-zone' },
       { id: 'ias', labelKey: 'nav.ias', icon: 'book-open-check', module: 'ias', href: '/ias' },

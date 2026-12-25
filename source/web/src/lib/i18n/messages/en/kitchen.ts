@@ -1,0 +1,51 @@
+import type { Messages } from '../../types.ts';
+
+const kitchen: Messages['kitchen'] = {
+  docTitle: 'Kitchen Display | ACIRABA',
+  title: 'Kitchen',
+  back: 'Leave the kitchen screen',
+  all: 'All',
+  modeOff: 'Restaurant Mode is off in this outlet, so no orders reach the kitchen.',
+  status: { new: 'New', cooking: 'Cooking', ready: 'Ready', served: 'Served' },
+  act: { new: 'Start cooking', cooking: 'Ready', ready: 'Served' },
+  cancelled: 'CANCELLED',
+  seen: 'Got it',
+  extra: 'Added items',
+  unrouted: 'No station yet',
+  pickup: 'Ready to serve',
+  empty: 'Nothing to cook right now.',
+  loading: 'Loading orders…',
+  minutes: '{n} min',
+  hours: '{h} h {n} min',
+  undo: 'Undo',
+  soundOn: 'Sound on',
+  soundOff: 'Sound off',
+  soundTap: 'Tap the screen to turn on sound',
+  offline: 'Connection lost. This list may be out of date; the screen will reconnect by itself.',
+  order: 'Order status',
+  orderHint: 'Orders not fully served yet. Press Served once the food reaches the guest.',
+  orderEmpty: 'No orders are being prepared.',
+  nowReady: 'Ready to serve: {order} ({items})',
+  station: {
+    docTitle: 'Kitchen Stations | ACIRABA',
+    title: 'Kitchen Stations',
+    subtitle: 'Split orders at {outlet} across screens, e.g. kitchen and bar.',
+    open: 'Open kitchen screen',
+    name: 'Station name',
+    namePh: 'e.g. Bar',
+    add: 'Add station',
+    saved: '{name} saved.',
+    edit: 'Edit station',
+    archive: 'Archive',
+    restore: 'Restore',
+    archived: 'Archived',
+    empty: 'No stations yet. Without stations, every order shows on one kitchen screen.',
+    routes: 'Categories to stations',
+    routesHint: 'Categories without a station show on every screen, so their orders are never lost.',
+    noRoute: 'All screens',
+    noCategories: 'No item categories yet.',
+    loadFailed: 'Failed to load stations.'
+  }
+};
+
+export default kitchen;

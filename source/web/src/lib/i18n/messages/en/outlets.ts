@@ -39,7 +39,7 @@ Special lines: {rule} divider, {logo}, and the built-in blocks {@info} {@items} 
 Repeat per item: {each items} … {/each} (also {each payments}).
 
 Store: {store.name} {store.outlet} {store.code} {store.address} {store.phone} {store.header} {store.footer}
-Sale: {doc_no} {date} {cashier} {member} {salesperson} {note} {status} {copy}
+Sale: {doc_no} {queue_no} {date} {cashier} {member} {salesperson} {note} {status} {copy}
 Amounts: {subtotal} {discount} {tax_store} {tax_gov} {other_cost} {surcharge} {total} {paid} {change} {receivable} {saved} {points_earned}
 Per item: {item.name} {item.sku} {item.qty} {item.unit} {item.price} {item.total} {item.discount} {item.options}
 Per payment: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.total} (QRIS unique code and total to pay)`,

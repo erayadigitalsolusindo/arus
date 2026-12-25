@@ -31,7 +31,7 @@ const audit: Messages['audit'] = {
   loaded: '{shown} of {total} lines · {actors} actors',
   noMatch: 'No lines match the search.',
   tailing: 'Waiting for new entries…',
-  entities: { ias: 'IAS', user: 'User', role: 'Role', outlet: 'Outlet', session: 'Session', tenant: 'Tenant', unit: 'Unit', category: 'Category', brand: 'Brand', principal: 'Principal', supplier: 'Supplier', salesperson: 'Salesperson', option_group: 'Menu Options', fnb_order: 'Order', fnb_table: 'Table', item: 'Item', member: 'Member', member_level: 'Member Level', voucher: 'Coupon', payment_method: 'Payment Method', danger_zone: 'Danger Zone', purchase: 'Purchase', purchase_return: 'Purchase Return', sale_return: 'Sales Return', member_deposit: 'Member Deposit', supplier_credit: 'Supplier Credit', shift: 'Cashier Shift', },
+  entities: { ias: 'IAS', user: 'User', role: 'Role', outlet: 'Outlet', session: 'Session', tenant: 'Tenant', unit: 'Unit', category: 'Category', brand: 'Brand', principal: 'Principal', supplier: 'Supplier', salesperson: 'Salesperson', option_group: 'Menu Options', fnb_order: 'Order', fnb_table: 'Table', fnb_station: 'Kitchen Station', item: 'Item', member: 'Member', member_level: 'Member Level', voucher: 'Coupon', payment_method: 'Payment Method', danger_zone: 'Danger Zone', purchase: 'Purchase', purchase_return: 'Purchase Return', sale_return: 'Sales Return', member_deposit: 'Member Deposit', supplier_credit: 'Supplier Credit', shift: 'Cashier Shift', },
   actions: {
     receivable_opening: 'Recorded an opening receivable',
     receivable_opening_void: 'Voided an opening receivable',
@@ -99,6 +99,9 @@ const audit: Messages['audit'] = {
     fnb_order_merge: 'Merged orders',
     fnb_table_create: 'Added a table',
     fnb_table_update: 'Changed a table',
+    fnb_station_create: 'Added a kitchen station',
+    fnb_station_update: 'Changed a kitchen station',
+    fnb_station_route: 'Assigned a category to a kitchen station',
     brand_create: 'Added a brand',
     brand_update: 'Edited a brand',
     brand_active: 'Changed a brand status',

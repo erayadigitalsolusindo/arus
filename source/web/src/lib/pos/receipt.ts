@@ -104,7 +104,7 @@ function receiptVars(rc: Receipt, copy: number) {
     'store.name': store.tenant_name,
     'store.outlet': store.outlet_name && store.outlet_name !== store.tenant_name ? store.outlet_name : '',
     'store.code': store.outlet_code, 'store.address': store.address, 'store.phone': store.phone, 'store.header': store.header, 'store.footer': store.footer,
-    doc_no: sale.doc_no, date: rc.local_time, cashier: sale.cashier, member: sale.member?.name ?? '', salesperson: sale.salesperson?.name ?? '', note: sale.note,
+    doc_no: sale.doc_no, queue_no: sale.queue_no ? String(sale.queue_no) : '', date: rc.local_time, cashier: sale.cashier, member: sale.member?.name ?? '', salesperson: sale.salesperson?.name ?? '', note: sale.note,
     status: sale.status === 'void' ? t('pos.receipt.void') : sale.status === 'superseded' ? t('pos.receipt.superseded') : '',
     copy: copy > 0 ? t('pos.receipt.copy', { n: copy }) : '',
     subtotal: money(sale.subtotal), discount: pos(sale.discount), tax_store: pos(sale.tax_store), tax_gov: pos(sale.tax_gov), other_cost: pos(sale.other_cost),
@@ -157,6 +157,7 @@ export function receiptLines(rc: Receipt, paper: Paper, copy = 0): ReceiptLine[]
 
     info: () =>
       build((push, place) => {
+        if (sale.queue_no) place(t('pos.orders.no', { no: sale.queue_no }), { bold: true });
         push(lr(t('pos.receipt.no'), sale.doc_no, w));
         push(lr(t('pos.receipt.date'), rc.local_time, w));
         push(lr(t('pos.receipt.cashier'), sale.cashier, w));

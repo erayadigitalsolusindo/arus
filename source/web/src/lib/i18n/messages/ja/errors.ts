@@ -262,6 +262,7 @@ const errors: Messages['errors'] = {
   TABLE_OCCUPIED: 'このテーブルは未会計の注文で使用中です。',
   TABLE_UNAVAILABLE: 'このテーブルは見つからないか、アーカイブされています。',
   TABLE_NAME_TAKEN: 'この店舗には同じ名前のテーブルがあります。アーカイブ済みの場合は復元してください。',
+  STATION_NAME_TAKEN: 'この店舗には同じ名前のステーションがあります。アーカイブ済みの場合は復元してください。',
   FIELD_OPTION_REQUIRED: '必須オプションが選択されていません。この行を削除して追加し直してください。',
   FIELD_OPTION_TOO_MANY: 'オプションの選択数が上限を超えています。この行を削除して追加し直してください。',
   FIELD_OPTION_UNAVAILABLE: 'オプションが品切れか変更されています。この行を削除して追加し直してください。',

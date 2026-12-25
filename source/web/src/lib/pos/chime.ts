@@ -1,8 +1,8 @@
 // Nada pendek "pembayaran berhasil" (WebAudio, tanpa berkas suara). Dipanggil untuk semua metode bayar.
-export function payChime() {
+export function payChime(notes = [880, 1318.5]) {
   try {
     const ctx = new AudioContext();
-    [880, 1318.5].forEach((f, i) => {
+    notes.forEach((f, i) => {
       const o = ctx.createOscillator();
       const g = ctx.createGain();
       const t0 = ctx.currentTime + i * 0.14;

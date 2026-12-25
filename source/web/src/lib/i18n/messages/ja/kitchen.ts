@@ -1,0 +1,51 @@
+import type { Messages } from '../../types.ts';
+
+const kitchen: Messages['kitchen'] = {
+  docTitle: 'キッチン画面 | ACIRABA',
+  title: 'キッチン',
+  back: 'キッチン画面を閉じる',
+  all: 'すべて',
+  modeOff: 'この店舗ではレストランモードがオフのため、注文はキッチンに届きません。',
+  status: { new: '新規', cooking: '調理中', ready: '完成', served: '提供済み' },
+  act: { new: '調理開始', cooking: '完成', ready: '提供済み' },
+  cancelled: 'キャンセル',
+  seen: '確認しました',
+  extra: '追加',
+  unrouted: 'ステーション未設定',
+  pickup: '提供待ち',
+  empty: '調理する注文はありません。',
+  loading: '注文を読み込み中…',
+  minutes: '{n}分',
+  hours: '{h}時間{n}分',
+  undo: '元に戻す',
+  soundOn: '音オン',
+  soundOff: '音オフ',
+  soundTap: '画面をタップすると音が鳴ります',
+  offline: '接続が切れました。表示が最新でない可能性があります。自動で再接続します。',
+  order: '注文ステータス',
+  orderHint: 'まだ提供が終わっていない注文です。お客様に届けたら「提供済み」を押してください。',
+  orderEmpty: '準備中の注文はありません。',
+  nowReady: '提供できます: {order}({items})',
+  station: {
+    docTitle: 'キッチンステーション | ACIRABA',
+    title: 'キッチンステーション',
+    subtitle: '{outlet}の注文を、キッチンやバーなど別々の画面に分けます。',
+    open: 'キッチン画面を開く',
+    name: 'ステーション名',
+    namePh: '例: バー',
+    add: 'ステーションを追加',
+    saved: '{name}を保存しました。',
+    edit: 'ステーションを編集',
+    archive: 'アーカイブ',
+    restore: '復元',
+    archived: 'アーカイブ済み',
+    empty: 'ステーションはまだありません。ない場合、すべての注文が1つのキッチン画面に表示されます。',
+    routes: 'カテゴリの割り当て',
+    routesHint: '未割り当てのカテゴリはすべての画面に表示されるため、注文が消えることはありません。',
+    noRoute: 'すべての画面',
+    noCategories: '商品カテゴリがまだありません。',
+    loadFailed: 'ステーションを読み込めませんでした。'
+  }
+};
+
+export default kitchen;

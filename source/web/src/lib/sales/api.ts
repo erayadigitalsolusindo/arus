@@ -1,6 +1,7 @@
 // Klien API penjualan. Uang/qty sebagai string desimal. Harga & total dihitung SERVER; klien hanya mengirim
 // barang, satuan, qty, potongan, dan pembayaran. Idempotency-Key dibuat per percobaan bayar (dipakai ulang saat dicoba lagi).
 import { api } from '#lib/api/client.ts';
+import type { ServiceType } from '#lib/orders/api.ts';
 
 export type PayMethod = 'cash' | 'debit' | 'credit_card' | 'ewallet' | 'transfer' | 'deposit';
 /** Arus uang lain lewat kasir di outlet aktif (bertanda: + masuk, − keluar). */
@@ -35,6 +36,9 @@ export type SaleInput = {
   approval?: { user_id: string; pin: string };
   /** Simpan paksa nota QRIS EraPay yang belum terverifikasi lunas (penyedia down). Wajib approval berizin qris_force. */
   force_erapay?: boolean;
+  /** Hanya penjualan langsung di outlet Mode Restoran: jenis pesanan untuk dapur (kosong = bungkus) dan mejanya. */
+  service_type?: ServiceType;
+  table_id?: string;
 };
 
 /** Piutang yang melekat pada nota kredit (keadaan sekarang). */
@@ -43,6 +47,8 @@ export type SaleCredit = { id: string; amount: string; paid: string; returned: s
 export type Sale = {
   id: string;
   doc_no: string;
+  /** Nomor antrean pesanan (Mode Restoran). */
+  queue_no?: number;
   status: string;
   cashier: string;
   created_at: string;
