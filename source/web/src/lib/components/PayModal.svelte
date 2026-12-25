@@ -189,7 +189,7 @@
         .catch((e) => (error = errorMessage(e)));
     }
   });
-  const approvalOk = $derived(!overLimit || !!baseApproval || (creditApproverId !== '' && /^d{6}$/.test(creditPin)));
+  const approvalOk = $derived(!overLimit || !!baseApproval || (creditApproverId !== '' && /^\d{6}$/.test(creditPin)));
   /** Saldo deposit member (dari quote); pemakaian deposit tidak boleh melebihinya (server tetap memeriksa saat simpan). */
   const depositC = $derived(toCents(member?.deposit ?? '0'));
   const depositUsed = $derived(entered.filter((m) => m.kind === 'deposit').reduce((s, m) => s + amountOf(m), 0n));
