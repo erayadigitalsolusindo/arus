@@ -30,13 +30,13 @@ func testHub(t *testing.T) *Hub {
 	}
 	rdb := redis.NewClient(opt)
 	t.Cleanup(func() { _ = rdb.Close() })
-	h := NewHub(rdb, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewHub(rdb, ChannelSales, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ctx, cancel := context.WithCancel(context.Background())
 	go h.Run(ctx)
 	t.Cleanup(cancel)
 	// Tunggu langganan Redis aktif.
 	for i := 0; i < 50; i++ {
-		if n, _ := rdb.PubSubNumSub(ctx, channel).Result(); n[channel] > 0 {
+		if n, _ := rdb.PubSubNumSub(ctx, ChannelSales).Result(); n[ChannelSales] > 0 {
 			return h
 		}
 		time.Sleep(20 * time.Millisecond)

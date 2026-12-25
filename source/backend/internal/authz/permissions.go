@@ -46,6 +46,7 @@ var Modules = []Module{
 	{"brands", crud},
 	{"principals", crud},
 	{"sales_orders", []string{ActView, ActCreate, ActUpdate, ActDelete, ActApprove}},
+	{"kitchen", []string{ActView, ActUpdate}},         // layar dapur/bar (tanpa harga): lihat tiket; update = ubah statusnya
 	{"price_override", []string{ActView, ActApprove}}, // Owner/Supervisor yang boleh menyetujui ubah harga di kasir lewat PIN
 	{"outlet_switch", []string{ActView, ActApprove}},  // Owner/Supervisor yang boleh menyetujui pindah outlet di kasir lewat PIN
 	{"sale_edit", []string{ActView, ActApprove}},      // Owner/Supervisor yang boleh menyetujui edit/batal nota lewat PIN

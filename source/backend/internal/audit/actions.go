@@ -183,6 +183,11 @@ const (
 	EntityFnbTable       = "fnb_table"
 	ActionFnbTableCreate = "fnb_table.create"
 	ActionFnbTableUpdate = "fnb_table.update"
+
+	EntityFnbStation       = "fnb_station"
+	ActionFnbStationCreate = "fnb_station.create"
+	ActionFnbStationUpdate = "fnb_station.update"
+	ActionFnbStationRoute  = "fnb_station.route" // kategori diarahkan ke stasiun
 )
 
 // Piutang member (penjualan kredit).

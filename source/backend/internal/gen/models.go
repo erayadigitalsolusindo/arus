@@ -394,6 +394,34 @@ type FnbOrderLine struct {
 	Options  []byte
 }
 
+type FnbOrderLineStatus struct {
+	TenantID  uuid.UUID
+	LineID    uuid.UUID
+	Status    string
+	StartedAt pgtype.Timestamptz
+	ReadyAt   pgtype.Timestamptz
+	ServedAt  pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	UpdatedBy pgtype.UUID
+}
+
+type FnbStation struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	OutletID  uuid.UUID
+	Name      string
+	Active    bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+type FnbStationCategory struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	CategoryID uuid.UUID
+	StationID  uuid.UUID
+}
+
 type FnbTable struct {
 	ID        uuid.UUID
 	TenantID  uuid.UUID

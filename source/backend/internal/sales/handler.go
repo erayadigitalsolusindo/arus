@@ -27,6 +27,7 @@ type Handler struct {
 	tokens   *pauth.TokenIssuer
 	log      *slog.Logger
 	notify   func(tenant, outlet uuid.UUID)
+	kitchen  func(tenant, outlet uuid.UUID)
 }
 
 // WithNotifier memasang penerima sinyal "penjualan berubah" (dasbor langsung); dipanggil setelah commit.
@@ -35,7 +36,21 @@ func (h *Handler) WithNotifier(fn func(tenant, outlet uuid.UUID)) *Handler {
 	return h
 }
 
+// WithKitchenNotifier memasang penerima sinyal "pesanan berubah" (layar dapur dan kasir); dipanggil setelah commit.
+func (h *Handler) WithKitchenNotifier(fn func(tenant, outlet uuid.UUID)) *Handler {
+	h.kitchen = fn
+	return h
+}
+
+// orderChanged tidak ditunggu: Redis yang lambat atau mati tidak menahan jawaban ke kasir.
+func (h *Handler) orderChanged(a authz.Actor, outlet uuid.UUID) {
+	if h.kitchen != nil {
+		go h.kitchen(a.TenantID, outlet)
+	}
+}
+
 func (h *Handler) changed(a authz.Actor, outlet uuid.UUID) {
+	h.orderChanged(a, outlet) // nota baru, diedit, atau batal juga mengubah tiket dapur
 	if h.notify != nil {
 		h.notify(a.TenantID, outlet)
 	}

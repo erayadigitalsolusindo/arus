@@ -499,8 +499,8 @@ func (q *Queries) FnbOrderBatchByKey(ctx context.Context, arg FnbOrderBatchByKey
 }
 
 const fnbOrderBatchInsert = `-- name: FnbOrderBatchInsert :execrows
-INSERT INTO fnb_order_batches (tenant_id, order_id, batch_no, idempotency_key, request_hash, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO fnb_order_batches (tenant_id, order_id, batch_no, idempotency_key, request_hash, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, coalesce($7::timestamptz, now()))
 ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
 `
 
@@ -511,6 +511,7 @@ type FnbOrderBatchInsertParams struct {
 	IdempotencyKey string
 	RequestHash    string
 	CreatedBy      pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
 }
 
 func (q *Queries) FnbOrderBatchInsert(ctx context.Context, arg FnbOrderBatchInsertParams) (int64, error) {
@@ -521,6 +522,7 @@ func (q *Queries) FnbOrderBatchInsert(ctx context.Context, arg FnbOrderBatchInse
 		arg.IdempotencyKey,
 		arg.RequestHash,
 		arg.CreatedBy,
+		arg.CreatedAt,
 	)
 	if err != nil {
 		return 0, err
@@ -616,6 +618,41 @@ func (q *Queries) FnbOrderInsert(ctx context.Context, arg FnbOrderInsertParams) 
 		arg.ServiceType,
 		arg.Label,
 		arg.TableID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const fnbOrderInsertPaid = `-- name: FnbOrderInsertPaid :one
+INSERT INTO fnb_orders (tenant_id, outlet_id, day, queue_no, service_type, table_id, status, sale_id, closed_at)
+VALUES ($1, $2, $3, $4, $5,
+        (SELECT t.id FROM fnb_tables t WHERE t.tenant_id = $1 AND t.outlet_id = $2 AND t.id = $6 AND t.active),
+        'paid', $7, now())
+RETURNING id
+`
+
+type FnbOrderInsertPaidParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	Day         pgtype.Date
+	QueueNo     int32
+	ServiceType string
+	TableID     pgtype.UUID
+	SaleID      pgtype.UUID
+}
+
+// Jualan langsung di outlet Mode Restoran: pesanan yang langsung lunas, supaya sampai ke dapur dan punya nomor antrean.
+// Meja yang sudah tidak ada dikosongkan: pembayaran tidak digagalkan karenanya.
+func (q *Queries) FnbOrderInsertPaid(ctx context.Context, arg FnbOrderInsertPaidParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, fnbOrderInsertPaid,
+		arg.TenantID,
+		arg.OutletID,
+		arg.Day,
+		arg.QueueNo,
+		arg.ServiceType,
+		arg.TableID,
+		arg.SaleID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -4104,6 +4141,381 @@ func (q *Queries) ItemUpdate(ctx context.Context, arg ItemUpdateParams) error {
 		arg.ID,
 	)
 	return err
+}
+
+const kitchenCategoryName = `-- name: KitchenCategoryName :one
+SELECT name FROM categories WHERE tenant_id = $1 AND id = $2
+`
+
+type KitchenCategoryNameParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) KitchenCategoryName(ctx context.Context, arg KitchenCategoryNameParams) (string, error) {
+	row := q.db.QueryRow(ctx, kitchenCategoryName, arg.TenantID, arg.ID)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const kitchenLineOrders = `-- name: KitchenLineOrders :many
+WITH RECURSIVE chain AS (
+    SELECT l.id AS line_id, o.status, o.sale_id, o.merged_into
+    FROM fnb_order_lines l JOIN fnb_orders o ON o.tenant_id = $1 AND o.id = l.order_id
+    WHERE l.tenant_id = $1 AND l.id = ANY ($2::uuid[]) AND o.outlet_id = $3
+    UNION ALL
+    SELECT c.line_id, p.status, p.sale_id, p.merged_into FROM chain c JOIN fnb_orders p ON p.tenant_id = $1 AND p.id = c.merged_into
+)
+SELECT c.line_id, (c.status = 'cancelled' OR coalesce(s.status = 'void', false))::boolean AS cancelled
+FROM chain c LEFT JOIN sales s ON s.tenant_id = $1 AND s.id = c.sale_id
+WHERE c.merged_into IS NULL
+`
+
+type KitchenLineOrdersParams struct {
+	TenantID uuid.UUID
+	LineIds  []uuid.UUID
+	OutletID uuid.UUID
+}
+
+type KitchenLineOrdersRow struct {
+	LineID    uuid.UUID
+	Cancelled bool
+}
+
+// Baris milik outlet ini beserta batal/tidaknya pesanan ujung rantainya.
+func (q *Queries) KitchenLineOrders(ctx context.Context, arg KitchenLineOrdersParams) ([]KitchenLineOrdersRow, error) {
+	rows, err := q.db.Query(ctx, kitchenLineOrders, arg.TenantID, arg.LineIds, arg.OutletID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []KitchenLineOrdersRow
+	for rows.Next() {
+		var i KitchenLineOrdersRow
+		if err := rows.Scan(&i.LineID, &i.Cancelled); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kitchenLines = `-- name: KitchenLines :many
+WITH RECURSIVE chain AS (
+    SELECT o.id AS src, o.id AS cur, o.merged_into FROM fnb_orders o
+    WHERE o.tenant_id = $1 AND o.outlet_id = $2 AND (o.status = 'open' OR o.closed_at > now() - interval '24 hours')
+    UNION ALL
+    SELECT c.src, p.id, p.merged_into FROM chain c JOIN fnb_orders p ON p.tenant_id = $1 AND p.id = c.merged_into
+)
+SELECT l.id, l.order_id, l.batch_no, b.created_at AS sent_at, r.queue_no, r.service_type, r.label, coalesce(t.name, '')::text AS table_name,
+       (r.status = 'cancelled' OR coalesce(s.status = 'void', false))::boolean AS cancelled,
+       i.name, u.name AS unit_name, l.qty, l.note, l.options, coalesce(ls.status, 'new')::text AS status, ls.ready_at, st.id AS station_id
+FROM chain c
+JOIN fnb_orders r ON r.tenant_id = $1 AND r.id = c.cur
+JOIN fnb_order_batches b ON b.tenant_id = $1 AND b.order_id = c.src AND b.created_at > now() - interval '24 hours'
+JOIN fnb_order_lines l ON l.tenant_id = $1 AND l.order_id = b.order_id AND l.batch_no = b.batch_no
+JOIN items i ON i.tenant_id = $1 AND i.id = l.item_id
+JOIN units u ON u.tenant_id = $1 AND u.id = l.unit_id
+LEFT JOIN fnb_tables t ON t.tenant_id = $1 AND t.id = r.table_id
+LEFT JOIN sales s ON s.tenant_id = $1 AND s.id = r.sale_id
+LEFT JOIN fnb_order_line_status ls ON ls.tenant_id = $1 AND ls.line_id = l.id
+LEFT JOIN fnb_station_categories sc ON sc.tenant_id = $1 AND sc.outlet_id = $2 AND sc.category_id = i.category_id
+LEFT JOIN fnb_stations st ON st.tenant_id = $1 AND st.id = sc.station_id AND st.active
+WHERE c.merged_into IS NULL AND coalesce(ls.status, 'new') NOT IN ('served', 'cancelled')
+ORDER BY b.created_at, l.order_id, l.batch_no, l.position
+`
+
+type KitchenLinesParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+}
+
+type KitchenLinesRow struct {
+	ID          uuid.UUID
+	OrderID     uuid.UUID
+	BatchNo     int32
+	SentAt      pgtype.Timestamptz
+	QueueNo     int32
+	ServiceType string
+	Label       string
+	TableName   string
+	Cancelled   bool
+	Name        string
+	UnitName    string
+	Qty         decimal.Decimal
+	Note        string
+	Options     []byte
+	Status      string
+	ReadyAt     pgtype.Timestamptz
+	StationID   pgtype.UUID
+}
+
+// Item yang masih urusan dapur: dikirim 24 jam terakhir, belum tersaji, dan (bila batal) belum dinyatakan diketahui dapur.
+// Pesanan asal ditelusuri ke ujung rantai merged_into: nomor, meja, dan status batalnya yang berlaku. Tanpa harga.
+func (q *Queries) KitchenLines(ctx context.Context, arg KitchenLinesParams) ([]KitchenLinesRow, error) {
+	rows, err := q.db.Query(ctx, kitchenLines, arg.TenantID, arg.OutletID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []KitchenLinesRow
+	for rows.Next() {
+		var i KitchenLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.BatchNo,
+			&i.SentAt,
+			&i.QueueNo,
+			&i.ServiceType,
+			&i.Label,
+			&i.TableName,
+			&i.Cancelled,
+			&i.Name,
+			&i.UnitName,
+			&i.Qty,
+			&i.Note,
+			&i.Options,
+			&i.Status,
+			&i.ReadyAt,
+			&i.StationID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kitchenRouteClear = `-- name: KitchenRouteClear :exec
+DELETE FROM fnb_station_categories WHERE tenant_id = $1 AND outlet_id = $2 AND category_id = $3
+`
+
+type KitchenRouteClearParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	CategoryID uuid.UUID
+}
+
+func (q *Queries) KitchenRouteClear(ctx context.Context, arg KitchenRouteClearParams) error {
+	_, err := q.db.Exec(ctx, kitchenRouteClear, arg.TenantID, arg.OutletID, arg.CategoryID)
+	return err
+}
+
+const kitchenRouteSet = `-- name: KitchenRouteSet :exec
+INSERT INTO fnb_station_categories (tenant_id, outlet_id, category_id, station_id) VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, outlet_id, category_id) DO UPDATE SET station_id = excluded.station_id
+`
+
+type KitchenRouteSetParams struct {
+	TenantID   uuid.UUID
+	OutletID   uuid.UUID
+	CategoryID uuid.UUID
+	StationID  uuid.UUID
+}
+
+func (q *Queries) KitchenRouteSet(ctx context.Context, arg KitchenRouteSetParams) error {
+	_, err := q.db.Exec(ctx, kitchenRouteSet,
+		arg.TenantID,
+		arg.OutletID,
+		arg.CategoryID,
+		arg.StationID,
+	)
+	return err
+}
+
+const kitchenRoutes = `-- name: KitchenRoutes :many
+SELECT c.id AS category_id, c.name, sc.station_id
+FROM categories c LEFT JOIN fnb_station_categories sc ON sc.tenant_id = c.tenant_id AND sc.outlet_id = $1 AND sc.category_id = c.id
+WHERE c.tenant_id = $2 AND (c.active OR sc.station_id IS NOT NULL) ORDER BY lower(c.name)
+`
+
+type KitchenRoutesParams struct {
+	OutletID uuid.UUID
+	TenantID uuid.UUID
+}
+
+type KitchenRoutesRow struct {
+	CategoryID uuid.UUID
+	Name       string
+	StationID  pgtype.UUID
+}
+
+// Semua kategori beserta stasiunnya di outlet ini (NULL = belum diarahkan).
+func (q *Queries) KitchenRoutes(ctx context.Context, arg KitchenRoutesParams) ([]KitchenRoutesRow, error) {
+	rows, err := q.db.Query(ctx, kitchenRoutes, arg.OutletID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []KitchenRoutesRow
+	for rows.Next() {
+		var i KitchenRoutesRow
+		if err := rows.Scan(&i.CategoryID, &i.Name, &i.StationID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kitchenSetStatus = `-- name: KitchenSetStatus :execrows
+INSERT INTO fnb_order_line_status AS cur (tenant_id, line_id, status, started_at, updated_by)
+SELECT $1, x.id, $2, CASE WHEN $2::text = 'cooking' THEN now() END, $3::uuid
+FROM unnest($4::uuid[]) AS x (id)
+WHERE $5::text = 'new' OR EXISTS (SELECT 1 FROM fnb_order_line_status e WHERE e.tenant_id = $1 AND e.line_id = x.id)
+ORDER BY x.id
+ON CONFLICT (tenant_id, line_id) DO UPDATE SET
+    status     = excluded.status,
+    started_at = CASE excluded.status WHEN 'new' THEN NULL ELSE coalesce(cur.started_at, excluded.started_at) END,
+    ready_at   = CASE excluded.status WHEN 'ready' THEN coalesce(cur.ready_at, now()) WHEN 'served' THEN cur.ready_at WHEN 'cancelled' THEN cur.ready_at END,
+    served_at  = CASE excluded.status WHEN 'served' THEN now() END,
+    updated_at = now(),
+    updated_by = excluded.updated_by
+WHERE cur.status = $5
+`
+
+type KitchenSetStatusParams struct {
+	TenantID   uuid.UUID
+	ToStatus   string
+	UpdatedBy  pgtype.UUID
+	LineIds    []uuid.UUID
+	FromStatus string
+}
+
+// Hanya baris yang statusnya masih from_status yang berubah: tekan ganda atau dua layar bersamaan tidak melompati langkah.
+// ORDER BY = urutan kunci tetap, jadi dua layar yang mengubah baris yang sama antre, bukan deadlock.
+func (q *Queries) KitchenSetStatus(ctx context.Context, arg KitchenSetStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, kitchenSetStatus,
+		arg.TenantID,
+		arg.ToStatus,
+		arg.UpdatedBy,
+		arg.LineIds,
+		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const kitchenStationInsert = `-- name: KitchenStationInsert :one
+INSERT INTO fnb_stations (tenant_id, outlet_id, name) VALUES ($1, $2, $3) RETURNING id, name, active
+`
+
+type KitchenStationInsertParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	Name     string
+}
+
+type KitchenStationInsertRow struct {
+	ID     uuid.UUID
+	Name   string
+	Active bool
+}
+
+func (q *Queries) KitchenStationInsert(ctx context.Context, arg KitchenStationInsertParams) (KitchenStationInsertRow, error) {
+	row := q.db.QueryRow(ctx, kitchenStationInsert, arg.TenantID, arg.OutletID, arg.Name)
+	var i KitchenStationInsertRow
+	err := row.Scan(&i.ID, &i.Name, &i.Active)
+	return i, err
+}
+
+const kitchenStationLock = `-- name: KitchenStationLock :one
+SELECT name, active FROM fnb_stations WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE
+`
+
+type KitchenStationLockParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	ID       uuid.UUID
+}
+
+type KitchenStationLockRow struct {
+	Name   string
+	Active bool
+}
+
+func (q *Queries) KitchenStationLock(ctx context.Context, arg KitchenStationLockParams) (KitchenStationLockRow, error) {
+	row := q.db.QueryRow(ctx, kitchenStationLock, arg.TenantID, arg.OutletID, arg.ID)
+	var i KitchenStationLockRow
+	err := row.Scan(&i.Name, &i.Active)
+	return i, err
+}
+
+const kitchenStationUpdate = `-- name: KitchenStationUpdate :one
+UPDATE fnb_stations SET name = $1, active = $2 WHERE tenant_id = $3 AND id = $4 RETURNING id, name, active
+`
+
+type KitchenStationUpdateParams struct {
+	Name     string
+	Active   bool
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+type KitchenStationUpdateRow struct {
+	ID     uuid.UUID
+	Name   string
+	Active bool
+}
+
+func (q *Queries) KitchenStationUpdate(ctx context.Context, arg KitchenStationUpdateParams) (KitchenStationUpdateRow, error) {
+	row := q.db.QueryRow(ctx, kitchenStationUpdate,
+		arg.Name,
+		arg.Active,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i KitchenStationUpdateRow
+	err := row.Scan(&i.ID, &i.Name, &i.Active)
+	return i, err
+}
+
+const kitchenStations = `-- name: KitchenStations :many
+SELECT id, name, active FROM fnb_stations WHERE tenant_id = $1 AND outlet_id = $2 ORDER BY lower(name)
+`
+
+type KitchenStationsParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+}
+
+type KitchenStationsRow struct {
+	ID     uuid.UUID
+	Name   string
+	Active bool
+}
+
+func (q *Queries) KitchenStations(ctx context.Context, arg KitchenStationsParams) ([]KitchenStationsRow, error) {
+	rows, err := q.db.Query(ctx, kitchenStations, arg.TenantID, arg.OutletID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []KitchenStationsRow
+	for rows.Next() {
+		var i KitchenStationsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Active); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const memberCodeExists = `-- name: MemberCodeExists :one
@@ -9420,7 +9832,8 @@ SELECT s.id, s.outlet_id, s.doc_no, s.status, s.note, s.subtotal, s.discount, s.
        s.salesperson_id, coalesce(sp.name, '')::text AS salesperson_name,
        s.erapay_pending,
        s.revision, s.root_id, s.supersedes_id, s.superseded_by, coalesce(s.void_reason, '')::text AS void_reason,
-       coalesce(s.revision_reason, '')::text AS revision_reason
+       coalesce(s.revision_reason, '')::text AS revision_reason,
+       coalesce((SELECT o.queue_no FROM fnb_orders o WHERE o.tenant_id = s.tenant_id AND o.sale_id = s.id), 0)::int AS queue_no
 FROM sales s LEFT JOIN salespeople sp ON sp.tenant_id = s.tenant_id AND sp.id = s.salesperson_id
 LEFT JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.cashier_id
 LEFT JOIN members mb ON mb.tenant_id = s.tenant_id AND mb.id = s.member_id
@@ -9470,6 +9883,7 @@ type SalesGetRow struct {
 	SupersededBy    pgtype.UUID
 	VoidReason      string
 	RevisionReason  string
+	QueueNo         int32
 }
 
 func (q *Queries) SalesGet(ctx context.Context, arg SalesGetParams) (SalesGetRow, error) {
@@ -9512,6 +9926,7 @@ func (q *Queries) SalesGet(ctx context.Context, arg SalesGetParams) (SalesGetRow
 		&i.SupersededBy,
 		&i.VoidReason,
 		&i.RevisionReason,
+		&i.QueueNo,
 	)
 	return i, err
 }

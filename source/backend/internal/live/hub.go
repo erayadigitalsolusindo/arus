@@ -14,7 +14,11 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const channel = "live:sales"
+// Kanal Redis; satu Hub = satu kanal.
+const (
+	ChannelSales   = "live:sales"
+	ChannelKitchen = "live:kitchen" // pesanan Mode Restoran dan status dapurnya
+)
 
 type message struct {
 	Tenant uuid.UUID `json:"t"`
@@ -29,18 +33,19 @@ type sub struct {
 // Hub meneruskan pesan Redis Pub/Sub ke klien SSE di proses ini. Satu langganan Redis untuk semua klien.
 type Hub struct {
 	rdb  *redis.Client
+	ch   string
 	log  *slog.Logger
 	mu   sync.Mutex
 	set  map[*sub]struct{}
 	done chan struct{} // ditutup saat Run berakhir (shutdown): aliran SSE ikut berhenti
 }
 
-func NewHub(rdb *redis.Client, log *slog.Logger) *Hub {
-	return &Hub{rdb: rdb, log: log, set: map[*sub]struct{}{}, done: make(chan struct{})}
+func NewHub(rdb *redis.Client, channel string, log *slog.Logger) *Hub {
+	return &Hub{rdb: rdb, ch: channel, log: log, set: map[*sub]struct{}{}, done: make(chan struct{})}
 }
 
-// Notify memberi tahu semua dasbor bahwa penjualan outlet berubah. Dipanggil SETELAH commit; kegagalan hanya dicatat
-// (dasbor tetap menyegarkan diri berkala). outlet = uuid.Nil → semua outlet tenant.
+// Notify memberi tahu semua layar bahwa data outlet berubah. Dipanggil SETELAH commit; kegagalan hanya dicatat
+// (layar tetap menyegarkan diri berkala). outlet = uuid.Nil → semua outlet tenant.
 func (h *Hub) Notify(tenant, outlet uuid.UUID) {
 	if h == nil || h.rdb == nil {
 		return
@@ -48,7 +53,7 @@ func (h *Hub) Notify(tenant, outlet uuid.UUID) {
 	b, _ := json.Marshal(message{Tenant: tenant, Outlet: outlet})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if err := h.rdb.Publish(ctx, channel, b).Err(); err != nil {
+	if err := h.rdb.Publish(ctx, h.ch, b).Err(); err != nil {
 		h.log.Warn("live notify", "err", err)
 	}
 }
@@ -57,7 +62,7 @@ func (h *Hub) Notify(tenant, outlet uuid.UUID) {
 func (h *Hub) Run(ctx context.Context) {
 	defer close(h.done)
 	for ctx.Err() == nil {
-		ps := h.rdb.Subscribe(ctx, channel)
+		ps := h.rdb.Subscribe(ctx, h.ch)
 		if _, err := ps.Receive(ctx); err != nil {
 			_ = ps.Close()
 			if ctx.Err() == nil {

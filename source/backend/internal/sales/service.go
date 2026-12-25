@@ -186,6 +186,10 @@ type Request struct {
 	// sehingga masuk shift & laporan yang benar); Offline mengizinkan stok display minus dan menandai nota.
 	OccurredAt *time.Time `json:"occurred_at"`
 	Offline    bool       `json:"offline"`
+	// Hanya untuk jualan langsung di outlet Mode Restoran (diteruskan ke dapur, lihat sendToKitchen): dine_in | takeaway,
+	// kosong = takeaway; TableID hanya bersama dine_in.
+	ServiceType string     `json:"service_type"`
+	TableID     *uuid.UUID `json:"table_id"`
 }
 
 // ---- Hasil ----
@@ -272,6 +276,8 @@ type Sale struct {
 	// EraPayPending = nota disimpan paksa saat EraPay/DOKU tidak dapat dihubungi: pembayaran QRIS belum terverifikasi
 	// lunas dan masih perlu dicek di EraPay. Dicetak di struk; penjadwal rekonsiliasi memverifikasi dan membatalkan bila tak lunas.
 	EraPayPending bool `json:"erapay_pending"`
+	// QueueNo = nomor antrean Mode Restoran yang tampil di dapur; 0 = nota tanpa pesanan.
+	QueueNo int `json:"queue_no,omitempty"`
 }
 
 // CostInfo = satu baris rincian biaya lain-lain pada nota.
@@ -398,6 +404,8 @@ type norm struct {
 	eraPolled   map[uuid.UUID]erapay.Payment // status QRIS yang diambil sebelum transaksi (pollExternalPayments)
 	occurredAt  *time.Time
 	offline     bool
+	service     string // jenis pesanan jualan langsung ("" = tidak dikirim)
+	table       *uuid.UUID
 	// keep (hanya edit nota): baris nota asli per item|satuan|pilihan. Baris yang cocok mempertahankan harga, harga normal, dan HPP
 	// saat transaksi awal (tidak dihitung ulang dari master); hanya baris baru yang memakai harga/HPP sekarang.
 	keep map[string][]gen.SalesLinesRow
@@ -416,6 +424,13 @@ func normalize(in Request) (norm, FieldErrors) {
 	if in.MemberID != nil && *in.MemberID == uuid.Nil {
 		n.memberID = nil
 	}
+	if in.ServiceType != "" && in.ServiceType != "dine_in" && in.ServiceType != "takeaway" {
+		f["service_type"] = sanitize.Invalid
+	}
+	if in.TableID != nil && in.ServiceType != "dine_in" {
+		f["table_id"] = sanitize.Invalid
+	}
+	n.service, n.table = in.ServiceType, in.TableID
 	if in.Credit && n.memberID == nil {
 		f["credit"] = codeMemberRequired
 	}
@@ -579,7 +594,11 @@ func (n norm) hash() string {
 		V    []string
 		C    []p
 		K    bool
-	}{K: n.credit, V: n.vouchers, D: n.discount.String(), O: n.otherCost.String(), T: n.applyTax, N: n.note, R: n.redeem}
+		F    string `json:",omitempty"` // jenis pesanan & meja; kosong tidak mengubah sidik jari nota lama
+	}{F: n.service, K: n.credit, V: n.vouchers, D: n.discount.String(), O: n.otherCost.String(), T: n.applyTax, N: n.note, R: n.redeem}
+	if n.table != nil {
+		v.F += "|" + n.table.String()
+	}
 	if n.memberID != nil {
 		v.M = n.memberID.String()
 	}
@@ -1319,6 +1338,12 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 	if err := reportsales.ApplySale(ctx, tx, a.TenantID, hdr.ID); err != nil {
 		return err
 	}
+	// sent != nil = nota dari pesanan terbuka: itemnya sudah dikirim ke dapur sebelumnya.
+	if ed == nil && out.FnbEnabled && n.lines[0].sent == nil {
+		if err := sendToKitchen(ctx, q, a, n, hdr.ID, out.LocalDay, lines); err != nil {
+			return err
+		}
+	}
 	if len(overrides) > 0 {
 		items := make([]map[string]string, 0, len(overrides))
 		for _, l := range overrides {
@@ -1471,7 +1496,7 @@ func (s *Service) Get(ctx context.Context, a authz.Actor, id uuid.UUID) (Sale, e
 			Total: h.Total.StringFixed(2), Paid: h.Paid.StringFixed(2), Change: h.Change.StringFixed(2), Surcharge: h.Surcharge.StringFixed(2), Receivable: h.Receivable.StringFixed(2),
 			Salesperson: spi, Member: mi, PointsEarned: int(h.PointsEarned), PointsRedeemed: int(h.PointsRedeemed), RedeemAmount: h.RedeemAmount.StringFixed(2),
 			Lines: make([]Line, 0, len(ls)), Payments: make([]Payment, 0, len(ps)),
-			Revision: int(h.Revision), RootID: h.ID, RevisionReason: h.RevisionReason, VoidReason: h.VoidReason, EraPayPending: h.ErapayPending}
+			Revision: int(h.Revision), RootID: h.ID, RevisionReason: h.RevisionReason, VoidReason: h.VoidReason, EraPayPending: h.ErapayPending, QueueNo: int(h.QueueNo)}
 		if h.RootID.Valid {
 			out.RootID = uuid.UUID(h.RootID.Bytes)
 		}

@@ -70,6 +70,9 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o, replayed, err := h.svc.CreateOrder(r.Context(), actor(r), r.Header.Get("Idempotency-Key"), req)
+	if err == nil {
+		h.orderChanged(actor(r), actor(r).OutletID)
+	}
 	h.saved(w, r, o, replayed, err)
 }
 
@@ -85,6 +88,9 @@ func (h *Handler) AddOrderLines(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o, replayed, err := h.svc.AddOrderLines(r.Context(), actor(r), id, r.Header.Get("Idempotency-Key"), req.Lines)
+	if err == nil {
+		h.orderChanged(actor(r), actor(r).OutletID)
+	}
 	h.saved(w, r, o, replayed, err)
 }
 
@@ -104,6 +110,7 @@ func (h *Handler) MoveOrder(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	h.orderChanged(actor(r), actor(r).OutletID)
 	httpx.JSON(w, http.StatusOK, o)
 }
 
@@ -124,6 +131,7 @@ func (h *Handler) MergeOrder(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	h.orderChanged(actor(r), actor(r).OutletID)
 	httpx.JSON(w, http.StatusOK, o)
 }
 
@@ -176,5 +184,6 @@ func (h *Handler) CancelOrder(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	h.orderChanged(actor(r), actor(r).OutletID)
 	httpx.JSON(w, http.StatusOK, o)
 }

@@ -53,9 +53,11 @@ func (h *Handler) Today(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, res)
 }
 
-// Stream = Server-Sent Events. Event `sales` (data kosong) = "ada perubahan, ambil ulang ringkasan"; baris komentar
-// `: ping` menjaga koneksi tetap hidup lewat proxy.
-func (h *Handler) Stream(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Stream(w http.ResponseWriter, r *http.Request) { h.hub.Serve(w, r, "sales") }
+
+// Serve = Server-Sent Events untuk outlet aktif pemanggil. `event` (data kosong) = "ada perubahan, ambil ulang datanya";
+// baris komentar `: ping` menjaga koneksi tetap hidup lewat proxy. Izin diperiksa pemasang rute.
+func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, event string) {
 	a, _ := authz.ActorFrom(r.Context())
 	rc := http.NewResponseController(w)
 	// WriteTimeout server (30 dtk) tidak berlaku untuk aliran panjang.
@@ -69,7 +71,7 @@ func (h *Handler) Stream(w http.ResponseWriter, r *http.Request) {
 	hd.Set("X-Accel-Buffering", "no") // nginx: jangan menahan aliran
 	w.WriteHeader(http.StatusOK)
 
-	sig, stop := h.hub.subscribe(a.TenantID, a.OutletID)
+	sig, stop := h.subscribe(a.TenantID, a.OutletID)
 	defer stop()
 	write := func(s string) bool {
 		if _, err := fmt.Fprint(w, s); err != nil {
@@ -90,10 +92,10 @@ func (h *Handler) Stream(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-end.C:
 			return
-		case <-h.hub.done:
+		case <-h.done:
 			return
 		case <-sig:
-			if !write("event: sales\ndata: {}\n\n") {
+			if !write("event: " + event + "\ndata: {}\n\n") {
 				return
 			}
 		case <-hb.C:

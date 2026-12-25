@@ -26,6 +26,7 @@ import (
 	"aciraba/internal/iam"
 	"aciraba/internal/ias"
 	"aciraba/internal/item"
+	"aciraba/internal/kitchen"
 	"aciraba/internal/live"
 	"aciraba/internal/member"
 	"aciraba/internal/menuoption"
@@ -79,10 +80,12 @@ func mountModules(r chi.Router, d appDeps) error {
 	sessions := pauth.NewSessions(d.Redis)
 	perms := authz.NewResolver(d.Pool)
 
-	liveHub := live.NewHub(d.Redis, d.Log)
+	liveHub := live.NewHub(d.Redis, live.ChannelSales, d.Log)
 	presence := live.NewPresence(d.Redis)
 	perms.WithPresence(presence.Touch)
 	go liveHub.Run(d.Ctx)
+	kitchenHub := live.NewHub(d.Redis, live.ChannelKitchen, d.Log)
+	go kitchenHub.Run(d.Ctx)
 
 	approvalSvc := approval.NewService(d.Pool, d.Redis, d.Cfg.JWTSecret)
 	userTOTP, err := pauth.NewUserTOTPBox(d.Cfg.JWTSecret)
@@ -182,7 +185,8 @@ func mountModules(r chi.Router, d appDeps) error {
 	platformHandler.Push = pushSvc
 	push.NewHandler(pushSvc, perms, tokens, d.Log).Routes(r)
 	salesSvc := sales.NewService(d.Pool, approvalSvc).WithShiftGuard(shift.Guard).WithPlanGuard(plan.ConsumeTx).WithPayVerifier(eraSvc)
-	salesH := sales.NewHandler(salesSvc, perms, tokens, d.Log).WithNotifier(liveHub.Notify)
+	salesH := sales.NewHandler(salesSvc, perms, tokens, d.Log).WithNotifier(liveHub.Notify).WithKitchenNotifier(kitchenHub.Notify)
+	kitchen.NewHandler(kitchen.NewService(d.Pool), kitchenHub, perms, tokens, d.Log).Routes(r)
 	live.NewHandler(live.NewService(d.Pool), liveHub, perms, tokens, d.Log).Routes(r)
 	salesH.Routes(r)
 	salesH.ReturnRoutes(r)

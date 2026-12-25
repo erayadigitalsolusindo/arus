@@ -381,16 +381,56 @@ func (s *Service) addBatch(ctx context.Context, tx pgx.Tx, a authz.Actor, order 
 	}
 	for i, l := range fresh {
 		ql := quote.Lines[i]
-		options, err := json.Marshal(ql.Options)
-		if err != nil {
-			return err
-		}
-		if err := q.FnbOrderLineInsert(ctx, gen.FnbOrderLineInsertParams{TenantID: a.TenantID, OrderID: order, BatchNo: batchNo, Position: int32(i + 1),
-			ItemID: ql.ItemID, UnitID: ql.UnitID, Qty: l.qty, Note: l.note, Options: options}); err != nil {
+		if err := insertOrderLine(ctx, q, a.TenantID, order, batchNo, i+1, ql.ItemID, ql.UnitID, l.qty, l.note, ql.Options); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// sendToKitchen mencatat jualan langsung (tanpa pesanan terbuka) di outlet Mode Restoran sebagai pesanan yang sudah lunas:
+// itemnya sampai ke dapur lewat jalur yang sama dan notanya mendapat nomor antrean.
+func sendToKitchen(ctx context.Context, q *gen.Queries, a authz.Actor, n norm, sale uuid.UUID, day pgtype.Date, lines []calcLine) error {
+	no, err := q.FnbOrderNextNo(ctx, gen.FnbOrderNextNoParams{TenantID: a.TenantID, OutletID: a.OutletID, Day: day})
+	if err != nil {
+		return err
+	}
+	in := gen.FnbOrderInsertPaidParams{TenantID: a.TenantID, OutletID: a.OutletID, Day: day, QueueNo: no, ServiceType: n.service, SaleID: pgtype.UUID{Bytes: sale, Valid: true}}
+	if in.ServiceType == "" {
+		in.ServiceType = "takeaway"
+	}
+	if n.table != nil {
+		in.TableID = pgtype.UUID{Bytes: *n.table, Valid: true}
+	}
+	id, err := q.FnbOrderInsertPaid(ctx, in)
+	if err != nil {
+		return err
+	}
+	batch := gen.FnbOrderBatchInsertParams{TenantID: a.TenantID, OrderID: id, BatchNo: 1, IdempotencyKey: "sale:" + sale.String(), CreatedBy: pgtype.UUID{Bytes: a.UserID, Valid: a.UserID != uuid.Nil}}
+	if n.occurredAt != nil { // nota offline: lama menunggu dihitung dari waktu jualnya, dan yang sudah lama lewat tidak muncul lagi di dapur
+		batch.CreatedAt = pgtype.Timestamptz{Time: *n.occurredAt, Valid: true}
+	}
+	if _, err := q.FnbOrderBatchInsert(ctx, batch); err != nil {
+		return err
+	}
+	for i, l := range lines {
+		if err := insertOrderLine(ctx, q, a.TenantID, id, 1, i+1, l.item.row.ID, l.unitID, l.qty, l.note, l.options); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func insertOrderLine(ctx context.Context, q *gen.Queries, tenant, order uuid.UUID, batch int32, position int, item, unit uuid.UUID, qty dec, note string, sel []menuoption.Selected) error {
+	if sel == nil {
+		sel = []menuoption.Selected{}
+	}
+	options, err := json.Marshal(sel)
+	if err != nil {
+		return err
+	}
+	return q.FnbOrderLineInsert(ctx, gen.FnbOrderLineInsertParams{TenantID: tenant, OrderID: order, BatchNo: batch, Position: int32(position),
+		ItemID: item, UnitID: unit, Qty: qty, Note: note, Options: options})
 }
 
 // OpenOrders = pesanan terbuka di outlet aktif beserta total berjalannya, terlama dulu.

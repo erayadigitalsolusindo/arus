@@ -76,7 +76,8 @@ SELECT s.id, s.outlet_id, s.doc_no, s.status, s.note, s.subtotal, s.discount, s.
        s.salesperson_id, coalesce(sp.name, '')::text AS salesperson_name,
        s.erapay_pending,
        s.revision, s.root_id, s.supersedes_id, s.superseded_by, coalesce(s.void_reason, '')::text AS void_reason,
-       coalesce(s.revision_reason, '')::text AS revision_reason
+       coalesce(s.revision_reason, '')::text AS revision_reason,
+       coalesce((SELECT o.queue_no FROM fnb_orders o WHERE o.tenant_id = s.tenant_id AND o.sale_id = s.id), 0)::int AS queue_no
 FROM sales s LEFT JOIN salespeople sp ON sp.tenant_id = s.tenant_id AND sp.id = s.salesperson_id
 LEFT JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.cashier_id
 LEFT JOIN members mb ON mb.tenant_id = s.tenant_id AND mb.id = s.member_id
@@ -348,6 +349,15 @@ INSERT INTO fnb_orders (tenant_id, outlet_id, day, queue_no, service_type, label
 VALUES (@tenant_id, @outlet_id, @day, @queue_no, @service_type, @label, sqlc.narg('table_id'))
 RETURNING id;
 
+-- name: FnbOrderInsertPaid :one
+-- Jualan langsung di outlet Mode Restoran: pesanan yang langsung lunas, supaya sampai ke dapur dan punya nomor antrean.
+-- Meja yang sudah tidak ada dikosongkan: pembayaran tidak digagalkan karenanya.
+INSERT INTO fnb_orders (tenant_id, outlet_id, day, queue_no, service_type, table_id, status, sale_id, closed_at)
+VALUES (@tenant_id, @outlet_id, @day, @queue_no, @service_type,
+        (SELECT t.id FROM fnb_tables t WHERE t.tenant_id = @tenant_id AND t.outlet_id = @outlet_id AND t.id = sqlc.narg('table_id') AND t.active),
+        'paid', @sale_id, now())
+RETURNING id;
+
 -- name: FnbOrderLock :one
 SELECT id, day, queue_no, service_type, label, status, table_id FROM fnb_orders WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id FOR UPDATE;
 
@@ -402,8 +412,8 @@ ORDER BY p.root_id, (l.order_id = p.root_id) DESC, p.closed_at, l.order_id, l.ba
 SELECT order_id, request_hash FROM fnb_order_batches WHERE tenant_id = $1 AND idempotency_key = $2;
 
 -- name: FnbOrderBatchInsert :execrows
-INSERT INTO fnb_order_batches (tenant_id, order_id, batch_no, idempotency_key, request_hash, created_by)
-VALUES (@tenant_id, @order_id, @batch_no, @idempotency_key, @request_hash, sqlc.narg('created_by'))
+INSERT INTO fnb_order_batches (tenant_id, order_id, batch_no, idempotency_key, request_hash, created_by, created_at)
+VALUES (@tenant_id, @order_id, @batch_no, @idempotency_key, @request_hash, sqlc.narg('created_by'), coalesce(sqlc.narg('created_at')::timestamptz, now()))
 ON CONFLICT (tenant_id, idempotency_key) DO NOTHING;
 
 -- name: FnbOrderLineInsert :exec
