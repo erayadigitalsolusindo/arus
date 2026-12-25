@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -349,9 +350,16 @@ class _WaiterPageState extends ConsumerState<WaiterPage> {
                 o.title(l),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              subtitle: o.paid == null
+              subtitle: o.paid == null && o.deposit == null
                   ? null
-                  : Text('${l.waiterPaid} ${formatMoney(o.paid!)}'),
+                  : Text(
+                      [
+                        if (o.paid != null)
+                          '${l.waiterPaid} ${formatMoney(o.paid!)}',
+                        if (o.deposit != null)
+                          '${l.waiterDeposit} ${formatMoney(o.deposit!)}',
+                      ].join(' · '),
+                    ),
               trailing: o.total == null ? null : Text(formatMoney(o.total!)),
               onTap: () => _open(order: o),
             ),
@@ -412,11 +420,11 @@ class _TableTile extends StatelessWidget {
                   style: small,
                 ),
                 Text(
-                  o.paid != null
-                      ? '${l.waiterRemaining} ${formatMoney((o.total ?? o.paid!) - o.paid!)}'
-                      : o.total == null
+                  o.total == null
                       ? ''
-                      : formatMoney(o.total!),
+                      : o.paid == null && o.deposit == null
+                      ? formatMoney(o.total!)
+                      : '${l.waiterRemaining} ${formatMoney(o.due(o.total! - (o.paid ?? Decimal.zero)))}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w700),

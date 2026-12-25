@@ -47,6 +47,7 @@ class OrderInfo {
     required this.lineCount,
     this.total,
     this.paid,
+    this.deposit,
     this.quote,
     this.cancels = const [],
   });
@@ -65,9 +66,18 @@ class OrderInfo {
   /// Yang sudah dibayar lewat split bill; null = belum ada. [quote] hanya memuat sisanya.
   final Decimal? paid;
 
+  /// DP reservasi yang memotong tagihan berikutnya; tidak termasuk [paid]. null = tidak ada.
+  final Decimal? deposit;
+
   /// Hanya pada satu pesanan yang masih terbuka.
   final Quote? quote;
   final List<OrderCancel> cancels;
+
+  /// Yang masih ditagih dari [unpaid] setelah DP; kelebihan DP dikembalikan kasir, bukan ditagih.
+  Decimal due(Decimal unpaid) {
+    final rest = unpaid - (deposit ?? Decimal.zero);
+    return rest < Decimal.zero ? Decimal.zero : rest;
+  }
 
   String title(AppLocalizations l) => [
     l.receiptQueue(queueNo),
@@ -85,6 +95,7 @@ class OrderInfo {
     lineCount: (j['line_count'] as num?)?.toInt() ?? 0,
     total: j['total'] == null ? null : dec(j['total']),
     paid: j['paid'] == null ? null : dec(j['paid']),
+    deposit: j['deposit'] == null ? null : dec(j['deposit']),
     quote: j['quote'] is Map
         ? Quote.fromJson((j['quote'] as Map).cast<String, dynamic>())
         : null,

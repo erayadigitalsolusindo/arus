@@ -1527,6 +1527,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get flowSupplierCashout => '仕入先クレジット払出';
 
   @override
+  String get flowReservationDeposit => '予約の前受金（受領）';
+
+  @override
+  String get flowReservationRefund => '予約の前受金（返金）';
+
+  @override
   String get recapTitle => '売上集計';
 
   @override
@@ -2829,6 +2835,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get waiterPaid => '支払い済み';
+
+  @override
+  String get waiterDeposit => '予約前受金';
 
   @override
   String get waiterRemaining => '残り';

@@ -292,6 +292,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
       if (_order == null || _busy || next.value?.stale != false) return;
       if (a?.total != b?.total ||
           a?.paid != b?.paid ||
+          a?.deposit != b?.deposit ||
           a?.lineCount != b?.lineCount ||
           a?.tableId != b?.tableId) {
         _reload();
@@ -470,10 +471,11 @@ class _OrderPageState extends ConsumerState<OrderPage> {
               l.fnbServiceCharge(formatQty(sent.servicePct)),
               sent.serviceCharge,
             ),
-          if (o!.paid != null) ...[
-            kv(l.waiterTotal, o.paid! + sent.total),
-            kv(l.waiterPaid, o.paid!),
-            kv(l.waiterRemaining, sent.total, bold: true),
+          if (o!.paid != null || o.deposit != null) ...[
+            kv(l.waiterTotal, (o.paid ?? Decimal.zero) + sent.total),
+            if (o.paid != null) kv(l.waiterPaid, o.paid!),
+            if (o.deposit != null) kv(l.waiterDeposit, o.deposit!),
+            kv(l.waiterRemaining, o.due(sent.total), bold: true),
           ] else
             kv(l.waiterTotal, sent.total, bold: true),
         ],

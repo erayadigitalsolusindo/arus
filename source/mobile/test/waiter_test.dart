@@ -31,6 +31,7 @@ class RestoServer {
   bool tableTaken = false;
   bool soldOut = false;
   String? paid;
+  String? deposit;
   String lineStatus = 'cooking';
 
   Iterable<RequestOptions> of(String key) =>
@@ -47,6 +48,7 @@ class RestoServer {
     'line_count': 1,
     'total': '26250.00',
     'paid': ?paid,
+    'deposit': ?deposit,
     if (detail)
       'quote': {
         'lines': [
@@ -382,6 +384,25 @@ void main() {
     await tester.tap(find.text('Kirim ke Dapur (1)'));
     await tester.pumpAndSettle();
     expect(s.of('POST /orders'), isEmpty);
+  });
+
+  testWidgets('pelayan: DP reservasi mengurangi sisa, paling kecil nol', (
+    tester,
+  ) async {
+    final s = RestoServer()
+      ..tableTaken = true
+      ..deposit = '20000.00';
+    await boot(tester, s);
+    expect(find.text('Sisa Rp 6.250'), findsOneWidget);
+    await tapText(tester, 'A1');
+    expect(find.text('DP reservasi'), findsOneWidget);
+    expect(find.text('Rp 6.250'), findsOneWidget);
+
+    s.deposit = '30000.00';
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp 6.250'), findsNothing);
+    expect(find.text('Rp 0'), findsWidgets);
   });
 
   testWidgets(

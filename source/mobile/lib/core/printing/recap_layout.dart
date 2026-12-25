@@ -15,6 +15,8 @@ String flowLabel(AppLocalizations l, String source) => switch (source) {
   'payable_payment' => l.flowPayablePayment,
   'purchase_return' => l.flowPurchaseReturn,
   'supplier_credit_cashout' => l.flowSupplierCashout,
+  'reservation_deposit' => l.flowReservationDeposit,
+  'reservation_refund' => l.flowReservationRefund,
   _ => source,
 };
 

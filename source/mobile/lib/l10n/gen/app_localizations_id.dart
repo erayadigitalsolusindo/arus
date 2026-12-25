@@ -1565,6 +1565,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get flowSupplierCashout => 'Pencairan kredit pemasok';
 
   @override
+  String get flowReservationDeposit => 'DP reservasi diterima';
+
+  @override
+  String get flowReservationRefund => 'DP reservasi dikembalikan';
+
+  @override
   String get recapTitle => 'REKAP PENJUALAN';
 
   @override
@@ -2909,6 +2915,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get waiterPaid => 'Sudah dibayar';
+
+  @override
+  String get waiterDeposit => 'DP reservasi';
 
   @override
   String get waiterRemaining => 'Sisa';

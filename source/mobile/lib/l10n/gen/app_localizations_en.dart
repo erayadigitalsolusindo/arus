@@ -1562,6 +1562,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flowSupplierCashout => 'Supplier credit cash-out';
 
   @override
+  String get flowReservationDeposit => 'Reservation deposits received';
+
+  @override
+  String get flowReservationRefund => 'Reservation deposits refunded';
+
+  @override
   String get recapTitle => 'SALES RECAP';
 
   @override
@@ -2907,6 +2913,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get waiterPaid => 'Paid';
+
+  @override
+  String get waiterDeposit => 'Reservation deposit';
 
   @override
   String get waiterRemaining => 'Remaining';

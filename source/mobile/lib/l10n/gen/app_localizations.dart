@@ -2794,6 +2794,18 @@ abstract class AppLocalizations {
   /// **'Pencairan kredit pemasok'**
   String get flowSupplierCashout;
 
+  /// No description provided for @flowReservationDeposit.
+  ///
+  /// In id, this message translates to:
+  /// **'DP reservasi diterima'**
+  String get flowReservationDeposit;
+
+  /// No description provided for @flowReservationRefund.
+  ///
+  /// In id, this message translates to:
+  /// **'DP reservasi dikembalikan'**
+  String get flowReservationRefund;
+
   /// No description provided for @recapTitle.
   ///
   /// In id, this message translates to:
@@ -5241,6 +5253,12 @@ abstract class AppLocalizations {
   /// In id, this message translates to:
   /// **'Sudah dibayar'**
   String get waiterPaid;
+
+  /// No description provided for @waiterDeposit.
+  ///
+  /// In id, this message translates to:
+  /// **'DP reservasi'**
+  String get waiterDeposit;
 
   /// No description provided for @waiterRemaining.
   ///
