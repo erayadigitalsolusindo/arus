@@ -24,12 +24,10 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
@@ -40,7 +38,7 @@ import (
 //	receivables ← receivable_payments ← receivable_settlements
 //	purchases → purchase_lines/purchase_costs/payables/purchase_returns
 //	payables ← payable_payments ← payable_settlements
-//	sales/purchases punya self-FK Rantai (supersedes/root): drop dulu, baru hapus.
+//	sales/purchases punya self-FK rantai revisi: satu DELETE per tenant menghapus seluruh rantai sekaligus.
 type step struct {
 	name string
 	sql  string
@@ -73,25 +71,9 @@ var steps = []step{
 	{"member_deposit_movements", `DELETE FROM member_deposit_movements WHERE tenant_id = $1`},
 	{"supplier_credit_movements", `DELETE FROM supplier_credit_movements WHERE tenant_id = $1`},
 	// ── Induk transaksi ────────────────────────────────────────────────
-	// Nota revisi saling mereferensi dengan nota aslinya (supersedes_id ← →
-	// superseded_by, keduanya RESTRICT) sehingga DELETE biasa buntu. Solusi:
-	// DROP self-FK dalam transaksi yang sama, hapus, lalu pulihkan constraint
-	// (DDL transaksional di Postgres; setelah baris habis constraint valid).
-	// Setiap statement dieksekusi terpisah (pgx menolak multi-command).
-	{"sales drop supersedes_fk", `ALTER TABLE sales DROP CONSTRAINT IF EXISTS sales_supersedes_fk`},
-	{"sales drop superseded_by_fk", `ALTER TABLE sales DROP CONSTRAINT IF EXISTS sales_superseded_by_fk`},
-	{"sales drop root_fk", `ALTER TABLE sales DROP CONSTRAINT IF EXISTS sales_root_fk`},
+	// Satu DELETE menghapus seluruh rantai revisi; self-FK-nya NO ACTION (00040, 00163), jadi jangan drop/add constraint di sini.
 	{"sales", `DELETE FROM sales WHERE tenant_id = $1`},
-	{"sales add supersedes_fk", `ALTER TABLE sales ADD CONSTRAINT sales_supersedes_fk FOREIGN KEY (tenant_id, supersedes_id) REFERENCES sales (tenant_id, id) ON DELETE RESTRICT`},
-	{"sales add superseded_by_fk", `ALTER TABLE sales ADD CONSTRAINT sales_superseded_by_fk FOREIGN KEY (tenant_id, superseded_by) REFERENCES sales (tenant_id, id) ON DELETE RESTRICT`},
-	{"sales add root_fk", `ALTER TABLE sales ADD CONSTRAINT sales_root_fk FOREIGN KEY (tenant_id, root_id) REFERENCES sales (tenant_id, id) ON DELETE RESTRICT`},
-	{"purchases drop root_fk", `ALTER TABLE purchases DROP CONSTRAINT IF EXISTS purchases_root_fk`},
-	{"purchases drop supersedes_fk", `ALTER TABLE purchases DROP CONSTRAINT IF EXISTS purchases_supersedes_fk`},
-	{"purchases drop superseded_by_fk", `ALTER TABLE purchases DROP CONSTRAINT IF EXISTS purchases_superseded_by_fk`},
 	{"purchases", `DELETE FROM purchases WHERE tenant_id = $1`},
-	{"purchases add root_fk", `ALTER TABLE purchases ADD CONSTRAINT purchases_root_fk FOREIGN KEY (tenant_id, root_id) REFERENCES purchases (tenant_id, id)`},
-	{"purchases add supersedes_fk", `ALTER TABLE purchases ADD CONSTRAINT purchases_supersedes_fk FOREIGN KEY (tenant_id, supersedes_id) REFERENCES purchases (tenant_id, id)`},
-	{"purchases add superseded_by_fk", `ALTER TABLE purchases ADD CONSTRAINT purchases_superseded_by_fk FOREIGN KEY (tenant_id, superseded_by) REFERENCES purchases (tenant_id, id) DEFERRABLE INITIALLY DEFERRED`}, // wajib deferred (migration 00040)
 	// ── Stok: ledger + saldo ────────────────────────────────────────────
 	{"stock_count_lines", `DELETE FROM stock_count_lines WHERE tenant_id = $1`},
 	{"stock_movements", `DELETE FROM stock_movements WHERE tenant_id = $1`},
@@ -219,14 +201,7 @@ func main() {
 		log.Fatalf("recount: %v", err)
 	}
 	for _, s := range steps {
-		var tag pgconn.CommandTag
-		var err error
-		if strings.Contains(s.sql, "$1") {
-			tag, err = tx.Exec(ctx, s.sql, tid)
-		} else {
-			// DDL (ALTER TABLE …) tidak punya placeholder tenant.
-			tag, err = tx.Exec(ctx, s.sql)
-		}
+		tag, err := tx.Exec(ctx, s.sql, tid)
 		if err != nil {
 			log.Fatalf("langkah %s: %v", s.name, err)
 		}
