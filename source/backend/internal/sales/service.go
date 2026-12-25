@@ -359,6 +359,9 @@ type normLine struct {
 	note     string
 	override *dec   // harga satuan pengganti (nil = tidak diubah)
 	optSig   string // menuoption.Signature(in.Options)
+	// sent = baris pesanan terbuka: sudah dipesan pelanggan, jadi tetap sah (dengan harga pilihan saat dipesan) walau
+	// barangnya diarsipkan atau pilihannya habis sesudah itu.
+	sent *[]menuoption.Selected
 }
 
 type normCost struct {
@@ -730,7 +733,7 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 	for i, l := range n.lines {
 		k := fmt.Sprintf("lines.%d.", i)
 		info := infos[l.in.ItemID]
-		if info == nil || !info.row.Active {
+		if info == nil || (!info.row.Active && l.sent == nil) {
 			f[k+"item_id"] = codeItemMissing
 			continue
 		}
@@ -779,6 +782,8 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 		kept := popKeep(keep, info.row.ID, cl.unitID, n.lines[i].optSig)
 		if kept != nil {
 			cl.options = menuoption.Parse(kept.Options) // pilihan nota asli tetap sah walau kelompoknya sudah diubah
+		} else if sent := n.lines[i].sent; sent != nil {
+			cl.options, cl.unitPrice = *sent, cl.unitPrice.Add(menuoption.Sum(*sent))
 		} else {
 			opts, delta, code := menuoption.Resolve(info.opts, n.lines[i].in.Options, n.offline)
 			if code != "" {
@@ -962,8 +967,22 @@ func (s *Service) Create(ctx context.Context, a authz.Actor, key string, in Requ
 		return Sale{}, false, err
 	}
 
-	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+	return s.commitSale(ctx, a, key, func(tx pgx.Tx) error {
 		return s.save(ctx, tx, a, n, key, h, in.Approval, nil)
+	})
+}
+
+// commitSale menjalankan fn (yang menyimpan satu nota berkunci key) dalam satu transaksi, lalu membaca kembali notanya
+// (satu sumber bentuk respons). fn mengembalikan replay bila kunci itu sudah pernah menyimpan nota.
+func (s *Service) commitSale(ctx context.Context, a authz.Actor, key string, fn func(tx pgx.Tx) error) (sale Sale, replayed bool, err error) {
+	var id uuid.UUID
+	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		ex, err := gen.New(tx).SalesByIdemKey(ctx, gen.SalesByIdemKeyParams{TenantID: a.TenantID, IdempotencyKey: key})
+		id = ex.ID
+		return err
 	})
 	var rp replay
 	if errors.As(err, &rp) {
@@ -973,30 +992,29 @@ func (s *Service) Create(ctx context.Context, a authz.Actor, key string, in Requ
 	if err != nil {
 		return Sale{}, false, err
 	}
-	// Baca kembali nota yang baru disimpan (satu sumber bentuk respons).
-	var id uuid.UUID
-	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
-		ex, err := gen.New(tx).SalesByIdemKey(ctx, gen.SalesByIdemKeyParams{TenantID: a.TenantID, IdempotencyKey: key})
-		id = ex.ID
-		return err
-	})
-	if err != nil {
-		return Sale{}, false, err
-	}
 	sale, err = s.Get(ctx, a, id)
 	return sale, false, err
+}
+
+// replayOf mengembalikan replay (atau ErrKeyMismatch) bila kunci sudah pernah menyimpan nota; nil = kunci baru.
+func replayOf(ctx context.Context, q *gen.Queries, tenant uuid.UUID, key, h string) error {
+	ex, err := q.SalesByIdemKey(ctx, gen.SalesByIdemKeyParams{TenantID: tenant, IdempotencyKey: key})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	case err != nil:
+		return err
+	case ex.RequestHash != h:
+		return ErrKeyMismatch
+	}
+	return replay{ex.ID}
 }
 
 // save menyimpan satu nota di dalam transaksi pemanggil: hitung harga/kupon/member, nomor, header, baris, pembayaran,
 // stok, poin, kupon, dan audit. ed != nil = revisi hasil edit (nota lama sudah dibalik dampaknya oleh pemanggil).
 func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, key, h string, approvalIn *ApprovalIn, ed *editCtx) error {
 	q := gen.New(tx)
-	if ex, err := q.SalesByIdemKey(ctx, gen.SalesByIdemKeyParams{TenantID: a.TenantID, IdempotencyKey: key}); err == nil {
-		if ex.RequestHash != h {
-			return ErrKeyMismatch
-		}
-		return replay{ex.ID}
-	} else if !errors.Is(err, pgx.ErrNoRows) {
+	if err := replayOf(ctx, q, a.TenantID, key, h); err != nil {
 		return err
 	}
 	if ed == nil && s.shiftGuard != nil {
@@ -1219,6 +1237,9 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 			return uerr
 		} else if n != 1 {
 			return ErrNotEditable
+		}
+		if uerr := q.FnbOrderMoveSale(ctx, gen.FnbOrderMoveSaleParams{TenantID: a.TenantID, OldSaleID: pgtype.UUID{Bytes: ed.orig.ID, Valid: true}, NewSaleID: pgtype.UUID{Bytes: hdr.ID, Valid: true}}); uerr != nil {
+			return uerr
 		}
 	}
 

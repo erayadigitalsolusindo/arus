@@ -1,0 +1,138 @@
+package sales
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+
+	"aciraba/internal/authz"
+	"aciraba/internal/platform/httpx"
+)
+
+// OrderRoutes: /orders — pesanan terbuka Mode Restoran di outlet aktif. Izin mengikuti nota (sales_orders): membuat, menambah,
+// dan membayar = create; membatalkan = delete, sama seperti batal nota.
+func (h *Handler) OrderRoutes(r chi.Router) {
+	r.Route("/orders", func(r chi.Router) {
+		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
+		view, create := authz.Require(Module, authz.ActView), authz.Require(Module, authz.ActCreate)
+		r.With(view).Get("/", h.ListOrders)
+		r.With(view).Get("/{id}", h.GetOrder)
+		r.With(create).Post("/", h.CreateOrder)
+		r.With(create).Post("/{id}/items", h.AddOrderLines)
+		r.With(create).Post("/{id}/quote", h.QuoteOrder)
+		r.With(create).Post("/{id}/pay", h.PayOrder)
+		r.With(authz.Require(Module, authz.ActDelete)).Post("/{id}/cancel", h.CancelOrder)
+	})
+}
+
+// saved menulis hasil simpan idempoten: 201 = baru; 200 + Idempotent-Replay = kunci yang sama sudah pernah menyimpan.
+func (h *Handler) saved(w http.ResponseWriter, r *http.Request, body any, replayed bool, err error) {
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	status := http.StatusCreated
+	if replayed {
+		w.Header().Set("Idempotent-Replay", "true")
+		status = http.StatusOK
+	}
+	httpx.JSON(w, status, body)
+}
+
+func (h *Handler) ListOrders(w http.ResponseWriter, r *http.Request) {
+	list, err := h.svc.OpenOrders(r.Context(), actor(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"data": list})
+}
+
+func (h *Handler) GetOrder(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	o, err := h.svc.GetOrder(r.Context(), actor(r), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, o)
+}
+
+func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
+	var req OrderInput
+	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
+		return
+	}
+	o, replayed, err := h.svc.CreateOrder(r.Context(), actor(r), r.Header.Get("Idempotency-Key"), req)
+	h.saved(w, r, o, replayed, err)
+}
+
+func (h *Handler) AddOrderLines(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Lines []LineIn `json:"lines"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
+		return
+	}
+	o, replayed, err := h.svc.AddOrderLines(r.Context(), actor(r), id, r.Header.Get("Idempotency-Key"), req.Lines)
+	h.saved(w, r, o, replayed, err)
+}
+
+func (h *Handler) QuoteOrder(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req Request
+	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
+		return
+	}
+	o, err := h.svc.QuoteOrder(r.Context(), actor(r), id, req)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, o)
+}
+
+func (h *Handler) PayOrder(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req Request
+	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
+		return
+	}
+	sale, replayed, err := h.svc.PayOrder(r.Context(), actor(r), id, r.Header.Get("Idempotency-Key"), req)
+	if err == nil && !replayed {
+		h.changed(actor(r), actor(r).OutletID)
+	}
+	h.saved(w, r, sale, replayed, err)
+}
+
+func (h *Handler) CancelOrder(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	o, err := h.svc.CancelOrder(r.Context(), actor(r), id, req.Reason)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, o)
+}

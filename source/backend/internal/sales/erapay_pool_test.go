@@ -84,6 +84,18 @@ func TestEraPaySlowProviderHoldsNoConnection(t *testing.T) {
 	}
 	fake.onGet(nil)
 
+	// Bayar pesanan terbuka: EraPay juga dihubungi sebelum pesanan dikunci.
+	e.exec(t, `UPDATE outlets SET fnb_enabled = true WHERE id = $1`, e.outlet)
+	o := e.order(t, actor, line(item, "3"))
+	fake.set("pending")
+	c4 := charge("pos-slow-0004")
+	fake.set("succeeded")
+	pay := req(c4)
+	pay.Lines = nil
+	if err := slow("bayar pesanan", c4, func() error { return second(e.svc.PayOrder(ctx, actor, o.ID, key(), pay)) }); err != nil {
+		t.Fatal(err)
+	}
+
 	// Status akhir yang tiba (webhook) selagi EraPay lambat menjawab tidak diturunkan oleh jawaban lama.
 	fake.set("pending")
 	c2 := charge("pos-slow-0002")

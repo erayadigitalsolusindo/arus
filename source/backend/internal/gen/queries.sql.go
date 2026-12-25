@@ -477,6 +477,379 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 	return i, err
 }
 
+const fnbOrderBatchByKey = `-- name: FnbOrderBatchByKey :one
+SELECT order_id, request_hash FROM fnb_order_batches WHERE tenant_id = $1 AND idempotency_key = $2
+`
+
+type FnbOrderBatchByKeyParams struct {
+	TenantID       uuid.UUID
+	IdempotencyKey string
+}
+
+type FnbOrderBatchByKeyRow struct {
+	OrderID     uuid.UUID
+	RequestHash string
+}
+
+func (q *Queries) FnbOrderBatchByKey(ctx context.Context, arg FnbOrderBatchByKeyParams) (FnbOrderBatchByKeyRow, error) {
+	row := q.db.QueryRow(ctx, fnbOrderBatchByKey, arg.TenantID, arg.IdempotencyKey)
+	var i FnbOrderBatchByKeyRow
+	err := row.Scan(&i.OrderID, &i.RequestHash)
+	return i, err
+}
+
+const fnbOrderBatchInsert = `-- name: FnbOrderBatchInsert :execrows
+INSERT INTO fnb_order_batches (tenant_id, order_id, batch_no, idempotency_key, request_hash, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
+`
+
+type FnbOrderBatchInsertParams struct {
+	TenantID       uuid.UUID
+	OrderID        uuid.UUID
+	BatchNo        int32
+	IdempotencyKey string
+	RequestHash    string
+	CreatedBy      pgtype.UUID
+}
+
+func (q *Queries) FnbOrderBatchInsert(ctx context.Context, arg FnbOrderBatchInsertParams) (int64, error) {
+	result, err := q.db.Exec(ctx, fnbOrderBatchInsert,
+		arg.TenantID,
+		arg.OrderID,
+		arg.BatchNo,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.CreatedBy,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const fnbOrderCancel = `-- name: FnbOrderCancel :exec
+UPDATE fnb_orders SET status = 'cancelled', cancel_reason = $1, closed_at = now() WHERE tenant_id = $2 AND id = $3
+`
+
+type FnbOrderCancelParams struct {
+	Reason   pgtype.Text
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) FnbOrderCancel(ctx context.Context, arg FnbOrderCancelParams) error {
+	_, err := q.db.Exec(ctx, fnbOrderCancel, arg.Reason, arg.TenantID, arg.ID)
+	return err
+}
+
+const fnbOrderGet = `-- name: FnbOrderGet :one
+SELECT id, day, queue_no, service_type, label, status, sale_id, coalesce(cancel_reason, '')::text AS cancel_reason, created_at
+FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3
+`
+
+type FnbOrderGetParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	ID       uuid.UUID
+}
+
+type FnbOrderGetRow struct {
+	ID           uuid.UUID
+	Day          pgtype.Date
+	QueueNo      int32
+	ServiceType  string
+	Label        string
+	Status       string
+	SaleID       pgtype.UUID
+	CancelReason string
+	CreatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) FnbOrderGet(ctx context.Context, arg FnbOrderGetParams) (FnbOrderGetRow, error) {
+	row := q.db.QueryRow(ctx, fnbOrderGet, arg.TenantID, arg.OutletID, arg.ID)
+	var i FnbOrderGetRow
+	err := row.Scan(
+		&i.ID,
+		&i.Day,
+		&i.QueueNo,
+		&i.ServiceType,
+		&i.Label,
+		&i.Status,
+		&i.SaleID,
+		&i.CancelReason,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const fnbOrderInsert = `-- name: FnbOrderInsert :one
+INSERT INTO fnb_orders (tenant_id, outlet_id, day, queue_no, service_type, label)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id
+`
+
+type FnbOrderInsertParams struct {
+	TenantID    uuid.UUID
+	OutletID    uuid.UUID
+	Day         pgtype.Date
+	QueueNo     int32
+	ServiceType string
+	Label       string
+}
+
+func (q *Queries) FnbOrderInsert(ctx context.Context, arg FnbOrderInsertParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, fnbOrderInsert,
+		arg.TenantID,
+		arg.OutletID,
+		arg.Day,
+		arg.QueueNo,
+		arg.ServiceType,
+		arg.Label,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const fnbOrderLineInsert = `-- name: FnbOrderLineInsert :exec
+INSERT INTO fnb_order_lines (tenant_id, order_id, batch_no, position, item_id, unit_id, qty, note, options)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type FnbOrderLineInsertParams struct {
+	TenantID uuid.UUID
+	OrderID  uuid.UUID
+	BatchNo  int32
+	Position int32
+	ItemID   uuid.UUID
+	UnitID   uuid.UUID
+	Qty      decimal.Decimal
+	Note     string
+	Options  []byte
+}
+
+func (q *Queries) FnbOrderLineInsert(ctx context.Context, arg FnbOrderLineInsertParams) error {
+	_, err := q.db.Exec(ctx, fnbOrderLineInsert,
+		arg.TenantID,
+		arg.OrderID,
+		arg.BatchNo,
+		arg.Position,
+		arg.ItemID,
+		arg.UnitID,
+		arg.Qty,
+		arg.Note,
+		arg.Options,
+	)
+	return err
+}
+
+const fnbOrderLines = `-- name: FnbOrderLines :many
+SELECT l.batch_no, l.item_id, l.unit_id, l.qty, l.note, l.options, i.name
+FROM fnb_order_lines l JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
+WHERE l.tenant_id = $1 AND l.order_id = $2
+ORDER BY l.batch_no, l.position
+`
+
+type FnbOrderLinesParams struct {
+	TenantID uuid.UUID
+	OrderID  uuid.UUID
+}
+
+type FnbOrderLinesRow struct {
+	BatchNo int32
+	ItemID  uuid.UUID
+	UnitID  uuid.UUID
+	Qty     decimal.Decimal
+	Note    string
+	Options []byte
+	Name    string
+}
+
+func (q *Queries) FnbOrderLines(ctx context.Context, arg FnbOrderLinesParams) ([]FnbOrderLinesRow, error) {
+	rows, err := q.db.Query(ctx, fnbOrderLines, arg.TenantID, arg.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbOrderLinesRow
+	for rows.Next() {
+		var i FnbOrderLinesRow
+		if err := rows.Scan(
+			&i.BatchNo,
+			&i.ItemID,
+			&i.UnitID,
+			&i.Qty,
+			&i.Note,
+			&i.Options,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fnbOrderLock = `-- name: FnbOrderLock :one
+SELECT id, day, queue_no, label, status FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE
+`
+
+type FnbOrderLockParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	ID       uuid.UUID
+}
+
+type FnbOrderLockRow struct {
+	ID      uuid.UUID
+	Day     pgtype.Date
+	QueueNo int32
+	Label   string
+	Status  string
+}
+
+func (q *Queries) FnbOrderLock(ctx context.Context, arg FnbOrderLockParams) (FnbOrderLockRow, error) {
+	row := q.db.QueryRow(ctx, fnbOrderLock, arg.TenantID, arg.OutletID, arg.ID)
+	var i FnbOrderLockRow
+	err := row.Scan(
+		&i.ID,
+		&i.Day,
+		&i.QueueNo,
+		&i.Label,
+		&i.Status,
+	)
+	return i, err
+}
+
+const fnbOrderMarkPaid = `-- name: FnbOrderMarkPaid :exec
+UPDATE fnb_orders SET status = 'paid', sale_id = $1, closed_at = now() WHERE tenant_id = $2 AND id = $3
+`
+
+type FnbOrderMarkPaidParams struct {
+	SaleID   pgtype.UUID
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) FnbOrderMarkPaid(ctx context.Context, arg FnbOrderMarkPaidParams) error {
+	_, err := q.db.Exec(ctx, fnbOrderMarkPaid, arg.SaleID, arg.TenantID, arg.ID)
+	return err
+}
+
+const fnbOrderMoveSale = `-- name: FnbOrderMoveSale :exec
+UPDATE fnb_orders SET sale_id = $1 WHERE tenant_id = $2 AND sale_id = $3
+`
+
+type FnbOrderMoveSaleParams struct {
+	NewSaleID pgtype.UUID
+	TenantID  uuid.UUID
+	OldSaleID pgtype.UUID
+}
+
+// Nota diedit = revisi baru: pesanan menunjuk nota yang berlaku.
+func (q *Queries) FnbOrderMoveSale(ctx context.Context, arg FnbOrderMoveSaleParams) error {
+	_, err := q.db.Exec(ctx, fnbOrderMoveSale, arg.NewSaleID, arg.TenantID, arg.OldSaleID)
+	return err
+}
+
+const fnbOrderNextNo = `-- name: FnbOrderNextNo :one
+INSERT INTO fnb_order_counters (tenant_id, outlet_id, day, last_no) VALUES ($1, $2, $3, 1)
+ON CONFLICT (tenant_id, outlet_id, day) DO UPDATE SET last_no = fnb_order_counters.last_no + 1
+RETURNING last_no
+`
+
+type FnbOrderNextNoParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	Day      pgtype.Date
+}
+
+func (q *Queries) FnbOrderNextNo(ctx context.Context, arg FnbOrderNextNoParams) (int32, error) {
+	row := q.db.QueryRow(ctx, fnbOrderNextNo, arg.TenantID, arg.OutletID, arg.Day)
+	var last_no int32
+	err := row.Scan(&last_no)
+	return last_no, err
+}
+
+const fnbOrderOutlet = `-- name: FnbOrderOutlet :one
+SELECT active, fnb_enabled, (now() AT TIME ZONE timezone)::date AS local_day
+FROM outlets WHERE tenant_id = $1 AND id = $2 FOR SHARE
+`
+
+type FnbOrderOutletParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+type FnbOrderOutletRow struct {
+	Active     bool
+	FnbEnabled bool
+	LocalDay   pgtype.Date
+}
+
+// FOR SHARE antre dengan outlet.Service.Update: mode tidak bisa dimatikan di sela pembuatan pesanan.
+func (q *Queries) FnbOrderOutlet(ctx context.Context, arg FnbOrderOutletParams) (FnbOrderOutletRow, error) {
+	row := q.db.QueryRow(ctx, fnbOrderOutlet, arg.TenantID, arg.ID)
+	var i FnbOrderOutletRow
+	err := row.Scan(&i.Active, &i.FnbEnabled, &i.LocalDay)
+	return i, err
+}
+
+const fnbOrdersOpen = `-- name: FnbOrdersOpen :many
+SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at,
+       (SELECT count(*) FROM fnb_order_lines l WHERE l.tenant_id = o.tenant_id AND l.order_id = o.id)::int AS line_count
+FROM fnb_orders o
+WHERE o.tenant_id = $1 AND o.outlet_id = $2 AND o.status = 'open'
+ORDER BY o.created_at, o.id
+`
+
+type FnbOrdersOpenParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+}
+
+type FnbOrdersOpenRow struct {
+	ID          uuid.UUID
+	Day         pgtype.Date
+	QueueNo     int32
+	ServiceType string
+	Label       string
+	CreatedAt   pgtype.Timestamptz
+	LineCount   int32
+}
+
+func (q *Queries) FnbOrdersOpen(ctx context.Context, arg FnbOrdersOpenParams) ([]FnbOrdersOpenRow, error) {
+	rows, err := q.db.Query(ctx, fnbOrdersOpen, arg.TenantID, arg.OutletID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbOrdersOpenRow
+	for rows.Next() {
+		var i FnbOrdersOpenRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Day,
+			&i.QueueNo,
+			&i.ServiceType,
+			&i.Label,
+			&i.CreatedAt,
+			&i.LineCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getAppSetting = `-- name: GetAppSetting :one
 SELECT value FROM app_settings WHERE key = $1
 `
@@ -5318,6 +5691,22 @@ func (q *Queries) OutletGet(ctx context.Context, arg OutletGetParams) (OutletGet
 		&i.FnbService,
 	)
 	return i, err
+}
+
+const outletHasOpenOrders = `-- name: OutletHasOpenOrders :one
+SELECT EXISTS (SELECT 1 FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'open')
+`
+
+type OutletHasOpenOrdersParams struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+}
+
+func (q *Queries) OutletHasOpenOrders(ctx context.Context, arg OutletHasOpenOrdersParams) (bool, error) {
+	row := q.db.QueryRow(ctx, outletHasOpenOrders, arg.TenantID, arg.OutletID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const outletList = `-- name: OutletList :many

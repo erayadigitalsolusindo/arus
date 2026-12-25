@@ -195,6 +195,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, ErrFnbDisabled):
+		httpx.Error(w, http.StatusConflict, "FNB_DISABLED", "Mode Restoran tidak aktif di outlet ini.")
+	case errors.Is(err, ErrOrderClosed):
+		httpx.Error(w, http.StatusConflict, "ORDER_CLOSED", "Pesanan ini sudah dibayar atau dibatalkan.")
 	case errors.As(err, &fields):
 		httpx.ValidationError(w, fields)
 	case errors.As(err, &se):

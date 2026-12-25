@@ -238,14 +238,9 @@ func (s *Service) Edit(ctx context.Context, a authz.Actor, id uuid.UUID, key str
 		return Sale{}, false, err
 	}
 
-	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+	return s.commitSale(ctx, a, key, func(tx pgx.Tx) error {
 		q := gen.New(tx)
-		if ex, e := q.SalesByIdemKey(ctx, gen.SalesByIdemKeyParams{TenantID: a.TenantID, IdempotencyKey: key}); e == nil {
-			if ex.RequestHash != h {
-				return ErrKeyMismatch
-			}
-			return replay{ex.ID}
-		} else if !errors.Is(e, pgx.ErrNoRows) {
+		if e := replayOf(ctx, q, a.TenantID, key, h); e != nil {
 			return e
 		}
 		orig, e := lockForEdit(ctx, q, a, id, true)
@@ -271,25 +266,6 @@ func (s *Service) Edit(ctx context.Context, a authz.Actor, id uuid.UUID, key str
 		return s.save(ctx, tx, a, n, key, h, in.Approval, &editCtx{orig: orig, rootID: root, localDay: orig.LocalDay,
 			docNo: revisionDocNo(orig.DocNo, int(orig.Revision)+1), reason: reason, editor: editor})
 	})
-	var rp replay
-	if errors.As(err, &rp) {
-		sale, err = s.Get(ctx, a, rp.id)
-		return sale, true, err
-	}
-	if err != nil {
-		return Sale{}, false, err
-	}
-	var newID uuid.UUID
-	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
-		ex, e := gen.New(tx).SalesByIdemKey(ctx, gen.SalesByIdemKeyParams{TenantID: a.TenantID, IdempotencyKey: key})
-		newID = ex.ID
-		return e
-	})
-	if err != nil {
-		return Sale{}, false, err
-	}
-	sale, err = s.Get(ctx, a, newID)
-	return sale, false, err
 }
 
 // ---- HTTP ----

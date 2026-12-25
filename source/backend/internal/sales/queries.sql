@@ -332,3 +332,60 @@ WHERE tenant_id = @tenant_id AND id = @id AND erapay_pending;
 -- Seluruh versi satu nota (asli + revisi), urut revisi.
 SELECT id, doc_no, revision, status, created_at, revised_at, total, revision_reason, void_reason
 FROM sales WHERE tenant_id = @tenant_id AND coalesce(root_id, id) = @root_id ORDER BY revision;
+
+-- name: FnbOrderOutlet :one
+-- FOR SHARE antre dengan outlet.Service.Update: mode tidak bisa dimatikan di sela pembuatan pesanan.
+SELECT active, fnb_enabled, (now() AT TIME ZONE timezone)::date AS local_day
+FROM outlets WHERE tenant_id = $1 AND id = $2 FOR SHARE;
+
+-- name: FnbOrderNextNo :one
+INSERT INTO fnb_order_counters (tenant_id, outlet_id, day, last_no) VALUES (@tenant_id, @outlet_id, @day, 1)
+ON CONFLICT (tenant_id, outlet_id, day) DO UPDATE SET last_no = fnb_order_counters.last_no + 1
+RETURNING last_no;
+
+-- name: FnbOrderInsert :one
+INSERT INTO fnb_orders (tenant_id, outlet_id, day, queue_no, service_type, label)
+VALUES (@tenant_id, @outlet_id, @day, @queue_no, @service_type, @label)
+RETURNING id;
+
+-- name: FnbOrderLock :one
+SELECT id, day, queue_no, label, status FROM fnb_orders WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id FOR UPDATE;
+
+-- name: FnbOrderGet :one
+SELECT id, day, queue_no, service_type, label, status, sale_id, coalesce(cancel_reason, '')::text AS cancel_reason, created_at
+FROM fnb_orders WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id;
+
+-- name: FnbOrdersOpen :many
+SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at,
+       (SELECT count(*) FROM fnb_order_lines l WHERE l.tenant_id = o.tenant_id AND l.order_id = o.id)::int AS line_count
+FROM fnb_orders o
+WHERE o.tenant_id = @tenant_id AND o.outlet_id = @outlet_id AND o.status = 'open'
+ORDER BY o.created_at, o.id;
+
+-- name: FnbOrderLines :many
+SELECT l.batch_no, l.item_id, l.unit_id, l.qty, l.note, l.options, i.name
+FROM fnb_order_lines l JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
+WHERE l.tenant_id = @tenant_id AND l.order_id = @order_id
+ORDER BY l.batch_no, l.position;
+
+-- name: FnbOrderBatchByKey :one
+SELECT order_id, request_hash FROM fnb_order_batches WHERE tenant_id = $1 AND idempotency_key = $2;
+
+-- name: FnbOrderBatchInsert :execrows
+INSERT INTO fnb_order_batches (tenant_id, order_id, batch_no, idempotency_key, request_hash, created_by)
+VALUES (@tenant_id, @order_id, @batch_no, @idempotency_key, @request_hash, sqlc.narg('created_by'))
+ON CONFLICT (tenant_id, idempotency_key) DO NOTHING;
+
+-- name: FnbOrderLineInsert :exec
+INSERT INTO fnb_order_lines (tenant_id, order_id, batch_no, position, item_id, unit_id, qty, note, options)
+VALUES (@tenant_id, @order_id, @batch_no, @position, @item_id, @unit_id, @qty, @note, @options);
+
+-- name: FnbOrderMarkPaid :exec
+UPDATE fnb_orders SET status = 'paid', sale_id = @sale_id, closed_at = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: FnbOrderCancel :exec
+UPDATE fnb_orders SET status = 'cancelled', cancel_reason = @reason, closed_at = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: FnbOrderMoveSale :exec
+-- Nota diedit = revisi baru: pesanan menunjuk nota yang berlaku.
+UPDATE fnb_orders SET sale_id = @new_sale_id WHERE tenant_id = @tenant_id AND sale_id = @old_sale_id;

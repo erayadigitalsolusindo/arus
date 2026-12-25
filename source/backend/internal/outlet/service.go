@@ -32,6 +32,7 @@ var (
 	ErrLastOutlet    = errors.New("outlet aktif terakhir tidak boleh dinonaktifkan")
 	ErrCurrentOutlet = errors.New("outlet yang sedang dipakai tidak boleh dinonaktifkan")
 	ErrNotAccessible = errors.New("tidak punya akses ke outlet ini")
+	ErrOpenOrders    = errors.New("masih ada pesanan terbuka di outlet ini")
 )
 
 // FieldErrors = kode galat per field (REQUIRED/INVALID/TOO_LONG), diterjemahkan klien.
@@ -331,6 +332,14 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 			}
 		}
 		fnbOn, fnbService := in.fnb(cur.FnbEnabled, cur.FnbService)
+		if cur.FnbEnabled && !fnbOn {
+			// Baris outlet sudah terkunci (OutletLockActive); pembuatan pesanan mengunci baris yang sama lebih dulu.
+			if open, err := q.OutletHasOpenOrders(ctx, gen.OutletHasOpenOrdersParams{TenantID: actor.TenantID, OutletID: id}); err != nil {
+				return err
+			} else if open {
+				return ErrOpenOrders
+			}
+		}
 		row, err = q.OutletUpdate(ctx, gen.OutletUpdateParams{TenantID: actor.TenantID, ID: id, Name: c.name, TaxStorePct: c.taxStore, TaxGovPct: c.taxGov, Timezone: c.tz, Active: in.Active,
 			Address: c.receipt.address, Phone: c.receipt.phone, ReceiptHeader: c.receipt.header, ReceiptFooter: c.receipt.footer, Latitude: c.lat, Longitude: c.lng,
 			FnbEnabled: fnbOn, FnbService: fnbService})

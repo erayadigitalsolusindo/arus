@@ -347,6 +347,51 @@ type ErapayWebhookEvent struct {
 	ReceivedAt pgtype.Timestamptz
 }
 
+type FnbOrder struct {
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	OutletID     uuid.UUID
+	Day          pgtype.Date
+	QueueNo      int32
+	ServiceType  string
+	Label        string
+	Status       string
+	SaleID       pgtype.UUID
+	CancelReason pgtype.Text
+	CreatedAt    pgtype.Timestamptz
+	ClosedAt     pgtype.Timestamptz
+}
+
+type FnbOrderBatch struct {
+	TenantID       uuid.UUID
+	OrderID        uuid.UUID
+	BatchNo        int32
+	IdempotencyKey string
+	RequestHash    string
+	CreatedBy      pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+}
+
+type FnbOrderCounter struct {
+	TenantID uuid.UUID
+	OutletID uuid.UUID
+	Day      pgtype.Date
+	LastNo   int32
+}
+
+type FnbOrderLine struct {
+	ID       uuid.UUID
+	TenantID uuid.UUID
+	OrderID  uuid.UUID
+	BatchNo  int32
+	Position int32
+	ItemID   uuid.UUID
+	UnitID   uuid.UUID
+	Qty      decimal.Decimal
+	Note     string
+	Options  []byte
+}
+
 type IasAccountMap struct {
 	TenantID    uuid.UUID
 	Key         string

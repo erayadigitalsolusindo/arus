@@ -25,3 +25,6 @@ SELECT id FROM outlets WHERE tenant_id = $1 AND active FOR UPDATE;
 -- name: OutletAssignUser :exec
 INSERT INTO user_outlets (tenant_id, user_id, outlet_id) VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING;
+
+-- name: OutletHasOpenOrders :one
+SELECT EXISTS (SELECT 1 FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'open');

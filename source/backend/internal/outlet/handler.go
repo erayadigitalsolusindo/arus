@@ -202,6 +202,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusConflict, "OUTLET_CODE_TAKEN", "Kode outlet sudah dipakai.")
 	case errors.Is(err, ErrLastOutlet):
 		httpx.Error(w, http.StatusConflict, "LAST_OUTLET", "Outlet aktif terakhir tidak boleh dinonaktifkan.")
+	case errors.Is(err, ErrOpenOrders):
+		httpx.Error(w, http.StatusConflict, "FNB_ORDERS_OPEN", "Mode Restoran tidak dapat dimatikan selama masih ada pesanan terbuka. Bayar atau batalkan pesanannya dulu.")
 	case errors.Is(err, ErrCurrentOutlet):
 		httpx.Error(w, http.StatusConflict, "CURRENT_OUTLET", "Outlet yang sedang dipakai tidak boleh dinonaktifkan. Pindah outlet dulu.")
 	default:

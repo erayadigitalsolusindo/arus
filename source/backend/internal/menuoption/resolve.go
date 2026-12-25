@@ -61,6 +61,15 @@ func Resolve(groups []Group, ids []uuid.UUID, lenient bool) ([]Selected, decimal
 	return out, sum, ""
 }
 
+// Sum = jumlah selisih harga salinan pilihan.
+func Sum(sel []Selected) decimal.Decimal {
+	sum := decimal.Zero
+	for _, s := range sel {
+		sum = sum.Add(decimal.RequireFromString(s.Price)) // salinan ditulis server (hasil Resolve)
+	}
+	return sum
+}
+
 // Signature = penanda isi pilihan tanpa memandang urutan; kosong = tanpa pilihan.
 func Signature(ids []uuid.UUID) string {
 	s := make([]string, 0, len(ids))

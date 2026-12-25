@@ -172,6 +172,13 @@ const (
 	ActionSaleReturnVoid   = "sale_return.void"
 )
 
+// Pesanan terbuka Mode Restoran; pembayarannya tercatat sebagai sale.create.
+const (
+	EntityFnbOrder       = "fnb_order"
+	ActionFnbOrderCreate = "fnb_order.create"
+	ActionFnbOrderCancel = "fnb_order.cancel"
+)
+
 // Piutang member (penjualan kredit).
 const (
 	ActionReceivablePay         = "receivable.pay"

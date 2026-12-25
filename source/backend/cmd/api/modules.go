@@ -186,6 +186,7 @@ func mountModules(r chi.Router, d appDeps) error {
 	live.NewHandler(live.NewService(d.Pool), liveHub, perms, tokens, d.Log).Routes(r)
 	salesH.Routes(r)
 	salesH.ReturnRoutes(r)
+	salesH.OrderRoutes(r)
 	receivableSvc := receivable.NewService(d.Pool)
 	receivable.NewHandler(receivableSvc, perms, tokens, d.Log).Routes(r)
 	posshortcut.NewHandler(posshortcut.NewService(d.Pool), perms, tokens, d.Log).Routes(r)
