@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 
 import '../../core/money/money.dart';
+import 'fnb.dart';
 
 /// Barang di hasil pencarian kasir (`GET /items/search`). Harga = harga efektif outlet aktif.
 class PosItem {
@@ -194,10 +195,30 @@ class CartLine {
     this.overridePrice,
     this.discount,
     this.discountTotal = false,
+    this.options = const [],
+    this.note = '',
   });
 
   final PosItem item;
   final Decimal qty;
+
+  /// Pilihan menu (Mode Restoran) dan catatan untuk dapur.
+  final List<OptionChoice> options;
+  final String note;
+
+  static const maxNote = 200;
+
+  /// Kunci baris: menu sama dengan pilihan atau catatan berbeda = baris berbeda. Barang biasa = id barang.
+  String get key => [
+    item.id,
+    ...options.map((o) => o.id).toList()..sort(),
+    if (note.isNotEmpty) '#$note',
+  ].join(':');
+
+  String get optionText => options.map((o) => o.name).join(', ');
+
+  /// Harga satuan tampilan: harga barang + selisih pilihan. Total tetap dari server.
+  Decimal get price => options.fold(item.price, (a, o) => a + o.price);
 
   /// Harga satuan pengganti (butuh penyetuju + PIN); null = harga normal dari server.
   final Decimal? overridePrice;
@@ -214,6 +235,18 @@ class CartLine {
     overridePrice: overridePrice,
     discount: discount,
     discountTotal: discountTotal,
+    options: options,
+    note: note,
+  );
+
+  CartLine withNote(String v) => CartLine(
+    item: item,
+    qty: qty,
+    overridePrice: overridePrice,
+    discount: discount,
+    discountTotal: discountTotal,
+    options: options,
+    note: v,
   );
 
   /// Ganti harga/potongan. Argumen null = hapus.
@@ -224,6 +257,8 @@ class CartLine {
         overridePrice: price,
         discount: disc,
         discountTotal: total,
+        options: options,
+        note: note,
       );
 
   /// Potongan total baris (nilai rupiah) seperti yang dikirim ke server.
@@ -242,7 +277,19 @@ class QuoteLine {
     required this.listPrice,
     this.issue,
     this.available,
+    this.lineId = '',
+    this.name = '',
+    this.qty,
+    this.options = '',
+    this.note = '',
   });
+
+  /// Isi pesanan yang sudah tersimpan (Mode Restoran); [lineId] kosong = baris keranjang.
+  final String lineId;
+  final String name;
+  final Decimal? qty;
+  final String options;
+  final String note;
 
   final Decimal unitPrice;
   final Decimal lineTotal;
@@ -250,7 +297,7 @@ class QuoteLine {
   /// Harga normal per satuan (sebelum ubah harga).
   final Decimal listPrice;
 
-  /// `STOCK_INSUFFICIENT` | `BELOW_COST` | null
+  /// `STOCK_INSUFFICIENT` | `BELOW_COST` | `SOLD_OUT` | null
   final String? issue;
   final Decimal? available;
 
@@ -262,12 +309,19 @@ class QuoteLine {
         : dec(j['list_price']),
     issue: j['issue'] as String?,
     available: j['available'] == null ? null : dec(j['available']),
+    lineId: '${j['line_id'] ?? ''}',
+    name: '${j['name'] ?? ''}',
+    qty: j['qty'] == null ? null : dec(j['qty']),
+    options: [
+      for (final o in j['options'] as List? ?? const []) '${(o as Map)['name']}',
+    ].join(', '),
+    note: '${j['note'] ?? ''}',
   );
 }
 
 /// Hasil `POST /sales/quote` — SERVER yang menghitung; klien hanya menampilkan.
 class Quote {
-  const Quote({
+  Quote({
     required this.lines,
     required this.subtotal,
     required this.discount,
@@ -281,7 +335,14 @@ class Quote {
     required this.redeemAmount,
     this.pointsEarn = 0,
     this.credit,
-  });
+    Decimal? serviceCharge,
+    Decimal? servicePct,
+  }) : serviceCharge = serviceCharge ?? Decimal.zero,
+       servicePct = servicePct ?? Decimal.zero;
+
+  /// Biaya layanan outlet restoran; sudah termasuk di [total].
+  final Decimal serviceCharge;
+  final Decimal servicePct;
 
   final List<QuoteLine> lines;
   final Decimal subtotal;
@@ -327,6 +388,8 @@ class Quote {
     credit: j['credit'] is Map
         ? QuoteCredit.fromJson((j['credit'] as Map).cast<String, dynamic>())
         : null,
+    serviceCharge: dec(j['service_charge']),
+    servicePct: dec(j['service_pct']),
   );
 }
 
@@ -465,12 +528,16 @@ class SaleResult {
     this.dueDate,
     this.erapayPending = false,
     this.offline = false,
+    this.serviceWaived = false,
     this.uniqueCode,
     this.qrisPaid,
   });
 
   /// Nota dibuat tanpa jaringan dan masih di antrean perangkat (nomor sementara, belum ada di server).
   final bool offline;
+
+  /// Nota offline outlet restoran: biaya layanan tidak dikenakan, jadi [total] bisa lebih kecil dari yang tadi tampil.
+  final bool serviceWaived;
 
   final String id;
   final String docNo;
@@ -559,7 +626,11 @@ class SaleDraft {
     this.salesperson,
     this.note = '',
     this.forceEraPay = false,
+    this.service = '',
   });
+
+  /// Jenis pesanan Mode Restoran: `dine_in` | `takeaway`; kosong = outlet ritel.
+  final String service;
 
   final List<CartLine> lines;
   final bool applyTax;
@@ -594,6 +665,7 @@ class SaleDraft {
     salesperson: salesperson,
     note: note,
     forceEraPay: forceEraPay,
+    service: service,
   );
 
   /// Simpan paksa: charge QRIS masih menunggu, [approval] = penyetuju berizin qris_force.
@@ -608,6 +680,7 @@ class SaleDraft {
     salesperson: salesperson,
     note: note,
     forceEraPay: true,
+    service: service,
   );
 }
 

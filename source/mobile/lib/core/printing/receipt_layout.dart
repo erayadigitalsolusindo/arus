@@ -152,6 +152,7 @@ List<ReceiptLine> receiptLines(
     }),
 
     'info': () => build((push, place) {
+      if (rc.queueNo > 0) place(l.receiptQueue(rc.queueNo), bold: true);
       push(lr(l.receiptNo, rc.docNo, w));
       push(lr(l.receiptDate, rc.localTime, w));
       push(lr(l.receiptCashier, rc.cashier, w));
@@ -193,6 +194,11 @@ List<ReceiptLine> receiptLines(
             ),
           );
         }
+        if (it.options.isNotEmpty) {
+          for (final s in wrap(it.options, w - 2)) {
+            push('  $s');
+          }
+        }
         if (it.discount > Decimal.zero) {
           push(lr('  ${l.receiptLineDiscount}', '-${amt(it.discount)}', w));
         }
@@ -210,6 +216,15 @@ List<ReceiptLine> receiptLines(
       if (rc.redeemAmount > Decimal.zero) {
         push(
           lr(l.receiptRedeem(rc.pointsRedeemed), '-${amt(rc.redeemAmount)}', w),
+        );
+      }
+      if (rc.serviceCharge > Decimal.zero) {
+        push(
+          lr(
+            l.fnbServiceCharge(qty(rc.servicePct)),
+            amt(rc.serviceCharge),
+            w,
+          ),
         );
       }
       if (rc.taxStore > Decimal.zero) {
@@ -291,6 +306,7 @@ List<ReceiptLine> receiptLines(
       'store.header': store.header,
       'store.footer': store.footer,
       'doc_no': rc.docNo,
+      'queue_no': rc.queueNo > 0 ? '${rc.queueNo}' : '',
       'date': rc.localTime,
       'cashier': rc.cashier,
       'member': rc.member,
@@ -304,6 +320,7 @@ List<ReceiptLine> receiptLines(
       'copy': copy > 0 ? l.receiptCopy(copy) : '',
       'subtotal': amt(rc.subtotal),
       'discount': pos(rc.discount),
+      'service_charge': pos(rc.serviceCharge),
       'tax_store': pos(rc.taxStore),
       'tax_gov': pos(rc.taxGov),
       'other_cost': pos(rc.otherCost),
@@ -317,8 +334,18 @@ List<ReceiptLine> receiptLines(
           ? '${rc.pointsEarned}'
           : '',
     };
+    // Template lama belum mengenal {service_charge}: barisnya disisipkan sebelum total supaya angka di struk tetap berjumlah.
+    final template =
+        rc.serviceCharge > Decimal.zero &&
+            !RegExp(r'\{(service_charge|@totals)\}').hasMatch(store.template)
+        ? store.template.replaceFirstMapped(
+            RegExp(r'^.*\{total\}', multiLine: true),
+            (m) =>
+                '{lr}${l.fnbServiceCharge(qty(rc.servicePct))}|{service_charge}\n${m[0]}',
+          )
+        : store.template;
     return renderTemplate(
-      store.template,
+      template,
       TemplateCtx(
         w: w,
         rule: rule,
@@ -329,6 +356,8 @@ List<ReceiptLine> receiptLines(
             {
               'item.name': it.name,
               'item.sku': it.sku,
+              'item.options': it.options,
+              'item.payer': '',
               'item.qty': qty(it.qty),
               'item.unit': it.unit,
               'item.price': amt(it.unitPrice),

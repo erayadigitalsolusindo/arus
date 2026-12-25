@@ -2748,4 +2748,238 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get setChecked => 'Status diperbarui dari EraPay.';
+
+  @override
+  String get fnbDineIn => 'Makan di tempat';
+
+  @override
+  String get fnbTakeaway => 'Bawa pulang';
+
+  @override
+  String get fnbService => 'Jenis layanan';
+
+  @override
+  String fnbServiceCharge(String pct) {
+    return 'Layanan $pct%';
+  }
+
+  @override
+  String get fnbSoldOut => 'Menu ini sedang habis.';
+
+  @override
+  String optionRequired(int n) {
+    return 'Wajib, pilih $n';
+  }
+
+  @override
+  String optionOptional(int n) {
+    return 'Opsional, maks. $n';
+  }
+
+  @override
+  String get optionSoldOut => 'Semua pilihan sedang habis.';
+
+  @override
+  String get lineNote => 'Catatan item';
+
+  @override
+  String get lineNoteHint => 'Catatan, mis. tanpa gula';
+
+  @override
+  String get outboxServiceWaived =>
+      'Tanpa jaringan, biaya layanan tidak dikenakan. Tagih sesuai total di atas.';
+
+  @override
+  String receiptQueue(int no) {
+    return 'Pesanan $no';
+  }
+
+  @override
+  String get errorOrderClosed =>
+      'Pesanan ini sudah dibayar, dibatalkan, atau digabung.';
+
+  @override
+  String get errorOrderChanged =>
+      'Pesanan ini baru saja berubah. Periksa lagi isinya, lalu ulangi.';
+
+  @override
+  String get errorOrderPartlyPaid =>
+      'Pesanan ini sudah dibayar sebagian, jadi tidak bisa digabung atau dibatalkan seluruhnya.';
+
+  @override
+  String get errorOrderLinePaid =>
+      'Item ini sudah dibayar sebagian atau seluruhnya, sehingga tidak bisa dibatalkan.';
+
+  @override
+  String get errorTableOccupied =>
+      'Meja ini sedang dipakai pesanan yang belum dibayar.';
+
+  @override
+  String get errorTableUnavailable =>
+      'Meja ini tidak ditemukan atau sudah diarsipkan.';
+
+  @override
+  String get errorFnbDisabled => 'Mode Restoran tidak aktif di outlet ini.';
+
+  @override
+  String get errorOptionRequired =>
+      'Pilihan menu belum lengkap atau berlebih. Hapus baris itu lalu tambahkan lagi.';
+
+  @override
+  String get errorOptionUnavailable =>
+      'Pilihan menu sedang habis atau sudah berubah. Hapus baris itu lalu tambahkan lagi.';
+
+  @override
+  String get waiterTitle => 'Mode Pelayan';
+
+  @override
+  String waiterSend(int n) {
+    return 'Kirim ke Dapur ($n)';
+  }
+
+  @override
+  String get waiterSending => 'Mengirim…';
+
+  @override
+  String get waiterResend => 'Kirim ulang';
+
+  @override
+  String waiterSent(String order) {
+    return '$order terkirim ke dapur.';
+  }
+
+  @override
+  String get waiterUnsent =>
+      'BELUM TERKIRIM. Dapur belum tentu menerima pesanan ini. Tekan Kirim ulang; pesanan tidak akan tercatat dua kali.';
+
+  @override
+  String get waiterUnsentList => 'Belum terkirim ke dapur';
+
+  @override
+  String waiterUnsentCount(int n) {
+    return '$n item belum terkirim';
+  }
+
+  @override
+  String get waiterStale =>
+      'Tidak ada jaringan. Data di layar ini mungkin sudah lama.';
+
+  @override
+  String get waiterDiscard => 'Buang item yang belum terkirim';
+
+  @override
+  String get waiterDiscardAsk =>
+      'Item ini dihapus dari HP ini. Bila tadi sempat dikirim, dapur mungkin sudah menerimanya. Periksa daftar pesanan.';
+
+  @override
+  String get waiterTabMenu => 'Menu';
+
+  @override
+  String get waiterTabOrder => 'Pesanan';
+
+  @override
+  String get waiterNewItems => 'Item baru';
+
+  @override
+  String get waiterEstimate => 'Perkiraan item baru';
+
+  @override
+  String get waiterOrdered => 'Sudah dipesan';
+
+  @override
+  String get waiterEmpty => 'Belum ada item. Pilih dari tab Menu.';
+
+  @override
+  String get waiterGuest => 'Nama tamu (opsional)';
+
+  @override
+  String get waiterTables => 'Meja';
+
+  @override
+  String get waiterOtherOrders => 'Pesanan tanpa meja';
+
+  @override
+  String get waiterNoTables => 'Belum ada meja di outlet ini.';
+
+  @override
+  String get waiterFree => 'Kosong';
+
+  @override
+  String get waiterTotal => 'Total pesanan';
+
+  @override
+  String get waiterPaid => 'Sudah dibayar';
+
+  @override
+  String get waiterRemaining => 'Sisa';
+
+  @override
+  String get waiterMove => 'Pindah meja';
+
+  @override
+  String get waiterMoveHint => 'Pilih meja kosong.';
+
+  @override
+  String waiterMoved(String table) {
+    return 'Dipindahkan ke $table.';
+  }
+
+  @override
+  String get waiterMerge => 'Gabung pesanan';
+
+  @override
+  String get waiterMergeHint =>
+      'Pilih pesanan tujuan. Semua item pindah ke sana.';
+
+  @override
+  String waiterMergeAsk(String from, String into) {
+    return 'Gabungkan $from ke $into? Pesanan yang sudah digabung tidak bisa dipisah lagi.';
+  }
+
+  @override
+  String get waiterMergeEmpty => 'Tidak ada pesanan lain untuk digabungkan.';
+
+  @override
+  String waiterMerged(String into) {
+    return 'Digabung ke $into.';
+  }
+
+  @override
+  String get waiterUnsentFirst => 'Kirim dulu item yang baru.';
+
+  @override
+  String waiterCancelItem(String name) {
+    return 'Batalkan $name';
+  }
+
+  @override
+  String get waiterCancelHint =>
+      'Seluruh jumlah item ini keluar dari tagihan dan dapur diberi tahu.';
+
+  @override
+  String waiterCancelledBy(String by, String approver) {
+    return '$by, disetujui $approver';
+  }
+
+  @override
+  String waiterReady(int n) {
+    return 'Siap diantar ($n)';
+  }
+
+  @override
+  String waiterNowReady(String order, String items) {
+    return 'Siap diantar: $order ($items)';
+  }
+
+  @override
+  String get waiterServed => 'Tersaji';
+
+  @override
+  String get waiterStatusNew => 'Baru';
+
+  @override
+  String get waiterStatusCooking => 'Dimasak';
+
+  @override
+  String get waiterStatusReady => 'Siap';
 }

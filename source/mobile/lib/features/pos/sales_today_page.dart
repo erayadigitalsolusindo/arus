@@ -738,6 +738,8 @@ class SaleDetailBody extends ConsumerWidget {
         const Divider(height: 18),
         kv(l.saleSubtotal, d.subtotal),
         if (d.discount > Decimal.zero) kv(l.saleDiscount, d.discount),
+        if (d.serviceCharge > Decimal.zero)
+          kv(l.fnbServiceCharge(formatQty(d.servicePct)), d.serviceCharge),
         if (d.tax > Decimal.zero) kv(l.saleTax, d.tax),
         if (d.otherCost > Decimal.zero) kv(l.saleOtherCost, d.otherCost),
         kv(l.saleTotal, d.total, bold: true),

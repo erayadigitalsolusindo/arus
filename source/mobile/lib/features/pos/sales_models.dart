@@ -209,7 +209,13 @@ class SaleDetailInfo {
     required this.receivable,
     required this.voidReason,
     this.eraPending = false,
+    required this.serviceCharge,
+    required this.servicePct,
   });
+
+  /// Biaya layanan (Mode Restoran); 0 = tidak ada.
+  final Decimal serviceCharge;
+  final Decimal servicePct;
 
   /// Nota disimpan paksa: pembayaran QRIS EraPay belum terverifikasi lunas.
   final bool eraPending;
@@ -249,6 +255,8 @@ class SaleDetailInfo {
     discount: dec(j['discount']),
     tax: dec(j['tax_store']) + dec(j['tax_gov']),
     otherCost: dec(j['other_cost']),
+    serviceCharge: dec(j['service_charge']),
+    servicePct: dec(j['service_pct']),
     total: dec(j['total']),
     paid: dec(j['paid']),
     change: dec(j['change']),

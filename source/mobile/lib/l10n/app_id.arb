@@ -1488,5 +1488,176 @@
   "setConfirmBody": "Nota ditandai lunas secara manual tanpa menunggu EraPay. Perlu PIN penyetuju dan tercatat di log audit.",
   "setConfirmDo": "Konfirmasi",
   "setConfirmed": "Nota ditandai lunas.",
-  "setChecked": "Status diperbarui dari EraPay."
+  "setChecked": "Status diperbarui dari EraPay.",
+  "fnbDineIn": "Makan di tempat",
+  "fnbTakeaway": "Bawa pulang",
+  "fnbService": "Jenis layanan",
+  "fnbServiceCharge": "Layanan {pct}%",
+  "@fnbServiceCharge": {
+    "placeholders": {
+      "pct": {
+        "type": "String"
+      }
+    }
+  },
+  "fnbSoldOut": "Menu ini sedang habis.",
+  "optionRequired": "Wajib, pilih {n}",
+  "@optionRequired": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "optionOptional": "Opsional, maks. {n}",
+  "@optionOptional": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "optionSoldOut": "Semua pilihan sedang habis.",
+  "lineNote": "Catatan item",
+  "lineNoteHint": "Catatan, mis. tanpa gula",
+  "outboxServiceWaived": "Tanpa jaringan, biaya layanan tidak dikenakan. Tagih sesuai total di atas.",
+  "receiptQueue": "Pesanan {no}",
+  "@receiptQueue": {
+    "placeholders": {
+      "no": {
+        "type": "int"
+      }
+    }
+  },
+  "errorOrderClosed": "Pesanan ini sudah dibayar, dibatalkan, atau digabung.",
+  "errorOrderChanged": "Pesanan ini baru saja berubah. Periksa lagi isinya, lalu ulangi.",
+  "errorOrderPartlyPaid": "Pesanan ini sudah dibayar sebagian, jadi tidak bisa digabung atau dibatalkan seluruhnya.",
+  "errorOrderLinePaid": "Item ini sudah dibayar sebagian atau seluruhnya, sehingga tidak bisa dibatalkan.",
+  "errorTableOccupied": "Meja ini sedang dipakai pesanan yang belum dibayar.",
+  "errorTableUnavailable": "Meja ini tidak ditemukan atau sudah diarsipkan.",
+  "errorFnbDisabled": "Mode Restoran tidak aktif di outlet ini.",
+  "errorOptionRequired": "Pilihan menu belum lengkap atau berlebih. Hapus baris itu lalu tambahkan lagi.",
+  "errorOptionUnavailable": "Pilihan menu sedang habis atau sudah berubah. Hapus baris itu lalu tambahkan lagi.",
+  "waiterTitle": "Mode Pelayan",
+  "waiterSend": "Kirim ke Dapur ({n})",
+  "@waiterSend": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "waiterSending": "Mengirim…",
+  "waiterResend": "Kirim ulang",
+  "waiterSent": "{order} terkirim ke dapur.",
+  "@waiterSent": {
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
+  },
+  "waiterUnsent": "BELUM TERKIRIM. Dapur belum tentu menerima pesanan ini. Tekan Kirim ulang; pesanan tidak akan tercatat dua kali.",
+  "waiterUnsentList": "Belum terkirim ke dapur",
+  "waiterUnsentCount": "{n} item belum terkirim",
+  "@waiterUnsentCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "waiterStale": "Tidak ada jaringan. Data di layar ini mungkin sudah lama.",
+  "waiterDiscard": "Buang item yang belum terkirim",
+  "waiterDiscardAsk": "Item ini dihapus dari HP ini. Bila tadi sempat dikirim, dapur mungkin sudah menerimanya. Periksa daftar pesanan.",
+  "waiterTabMenu": "Menu",
+  "waiterTabOrder": "Pesanan",
+  "waiterNewItems": "Item baru",
+  "waiterEstimate": "Perkiraan item baru",
+  "waiterOrdered": "Sudah dipesan",
+  "waiterEmpty": "Belum ada item. Pilih dari tab Menu.",
+  "waiterGuest": "Nama tamu (opsional)",
+  "waiterTables": "Meja",
+  "waiterOtherOrders": "Pesanan tanpa meja",
+  "waiterNoTables": "Belum ada meja di outlet ini.",
+  "waiterFree": "Kosong",
+  "waiterTotal": "Total pesanan",
+  "waiterPaid": "Sudah dibayar",
+  "waiterRemaining": "Sisa",
+  "waiterMove": "Pindah meja",
+  "waiterMoveHint": "Pilih meja kosong.",
+  "waiterMoved": "Dipindahkan ke {table}.",
+  "@waiterMoved": {
+    "placeholders": {
+      "table": {
+        "type": "String"
+      }
+    }
+  },
+  "waiterMerge": "Gabung pesanan",
+  "waiterMergeHint": "Pilih pesanan tujuan. Semua item pindah ke sana.",
+  "waiterMergeAsk": "Gabungkan {from} ke {into}? Pesanan yang sudah digabung tidak bisa dipisah lagi.",
+  "@waiterMergeAsk": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "into": {
+        "type": "String"
+      }
+    }
+  },
+  "waiterMergeEmpty": "Tidak ada pesanan lain untuk digabungkan.",
+  "waiterMerged": "Digabung ke {into}.",
+  "@waiterMerged": {
+    "placeholders": {
+      "into": {
+        "type": "String"
+      }
+    }
+  },
+  "waiterUnsentFirst": "Kirim dulu item yang baru.",
+  "waiterCancelItem": "Batalkan {name}",
+  "@waiterCancelItem": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "waiterCancelHint": "Seluruh jumlah item ini keluar dari tagihan dan dapur diberi tahu.",
+  "waiterCancelledBy": "{by}, disetujui {approver}",
+  "@waiterCancelledBy": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "approver": {
+        "type": "String"
+      }
+    }
+  },
+  "waiterReady": "Siap diantar ({n})",
+  "@waiterReady": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "waiterNowReady": "Siap diantar: {order} ({items})",
+  "@waiterNowReady": {
+    "placeholders": {
+      "order": {
+        "type": "String"
+      },
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "waiterServed": "Tersaji",
+  "waiterStatusNew": "Baru",
+  "waiterStatusCooking": "Dimasak",
+  "waiterStatusReady": "Siap"
 }

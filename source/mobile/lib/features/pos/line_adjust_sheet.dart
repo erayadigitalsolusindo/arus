@@ -98,7 +98,7 @@ class _LineAdjustSheetState extends ConsumerState<_LineAdjustSheet> {
       final ctrl = ref.read(cartProvider.notifier);
       if (_mode == _Mode.price) {
         ctrl.adjustLine(
-          l.item.id,
+          l.key,
           price: _amount,
           disc: l.discount,
           discTotal: l.discountTotal,
@@ -107,7 +107,7 @@ class _LineAdjustSheetState extends ConsumerState<_LineAdjustSheet> {
       } else {
         final disc = _unit == _Unit.percent ? _percentPerUnit : _amount;
         ctrl.adjustLine(
-          l.item.id,
+          l.key,
           price: l.overridePrice,
           disc: disc,
           discTotal: _unit == _Unit.total,
@@ -262,7 +262,7 @@ class _LineAdjustSheetState extends ConsumerState<_LineAdjustSheet> {
                 onPressed: _busy
                     ? null
                     : () {
-                        ref.read(cartProvider.notifier).resetLine(line.item.id);
+                        ref.read(cartProvider.notifier).resetLine(line.key);
                         Navigator.of(context).pop();
                       },
                 child: Text(l.adjustReset),

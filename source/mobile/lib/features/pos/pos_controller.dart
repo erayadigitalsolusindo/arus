@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api/api_error.dart';
 import '../../core/money/money.dart';
 import '../../core/session/session_controller.dart';
+import 'fnb.dart';
 import 'pos_models.dart';
 import 'pos_repository.dart';
 
@@ -24,7 +25,18 @@ class CartState {
     this.quote,
     this.quoting = false,
     this.quoteError,
+    this.service = '',
+    this.sendKey,
   });
+
+  /// Jenis pesanan Mode Restoran (`dine_in` | `takeaway`); kosong = outlet ritel.
+  final String service;
+
+  /// Kunci pengiriman pesanan pelayan yang jawabannya belum diterima. Selama terisi, isi keranjang terkunci supaya kiriman
+  /// ulang persis sama dan server tidak mencatatnya dua kali.
+  final String? sendKey;
+
+  bool get locked => sendKey != null;
 
   final List<CartLine> lines;
   final bool applyTax;
@@ -62,6 +74,7 @@ class CartState {
     approval: forPay && needsApproval ? approval : null,
     salesperson: salesperson,
     note: forPay ? note : '',
+    service: service,
   );
 
   /// Hasil hitung server untuk isi keranjang saat ini; null = belum/gagal dihitung.
@@ -93,6 +106,7 @@ class CartState {
       quote != null &&
       !quoting &&
       quoteError == null &&
+      !locked &&
       !quote!.hasBlockingIssue;
 
   /// Bentuk simpan lokal (keranjang aktif dan nota pending): hanya isi nota, tanpa harga/total (selalu dihitung ulang
@@ -103,13 +117,22 @@ class CartState {
     if (redeemPoints > 0) 'redeem': redeemPoints,
     if (salesperson != null) 'salesperson': salesperson!.toJson(),
     if (note.isNotEmpty) 'note': note,
+    if (service.isNotEmpty) 'service': service,
+    'send_key': ?sendKey,
     if (costs.isNotEmpty)
       'costs': [
         for (final c in costs)
           {'name': c.name, 'amount': decToApi(c.amount, scale: 2)},
       ],
     'lines': [
-      for (final l in lines) {'item': l.item.toJson(), 'qty': decToApi(l.qty)},
+      for (final l in lines)
+        {
+          'item': l.item.toJson(),
+          'qty': decToApi(l.qty),
+          if (l.options.isNotEmpty)
+            'options': [for (final o in l.options) o.toJson()],
+          if (l.note.isNotEmpty) 'note': l.note,
+        },
     ],
   };
 
@@ -123,6 +146,11 @@ class CartState {
               ((e as Map)['item'] as Map).cast<String, dynamic>(),
             ),
             qty: dec(e['qty']),
+            options: [
+              for (final o in e['options'] as List? ?? const [])
+                OptionChoice.fromJson((o as Map).cast<String, dynamic>()),
+            ],
+            note: '${e['note'] ?? ''}',
           ),
       ];
       if (lines.isEmpty) return null;
@@ -135,6 +163,8 @@ class CartState {
             : null,
         redeemPoints: (j['redeem'] as num?)?.toInt() ?? 0,
         note: '${j['note'] ?? ''}',
+        service: '${j['service'] ?? ''}',
+        sendKey: j['send_key'] as String?,
         salesperson: j['salesperson'] is Map
             ? Salesperson.fromJson(
                 (j['salesperson'] as Map).cast<String, dynamic>(),
@@ -170,7 +200,12 @@ class CartState {
     bool? quoting,
     ApiError? quoteError,
     bool clearError = false,
+    String? service,
+    String? sendKey,
+    bool clearSend = false,
   }) => CartState(
+    service: service ?? this.service,
+    sendKey: clearSend ? null : (sendKey ?? this.sendKey),
     lines: lines ?? this.lines,
     applyTax: applyTax ?? this.applyTax,
     member: clearMember ? null : (member ?? this.member),
@@ -207,26 +242,89 @@ class CartController extends Notifier<CartState> {
   Timer? _debounce;
   int _seq = 0;
 
+  /// Kosong = keranjang kasir. Layar pelayan memakai satu keranjang per meja/pesanan (mis. `table.<id>`, `order.<id>`).
+  String _slot = '';
+  String get slot => _slot;
+
   @override
   CartState build() {
     ref.onDispose(() => _debounce?.cancel());
+    // Mode Restoran baru diketahui setelah layar terbuka: jenis pesanan dipasang dan total dihitung ulang.
+    ref.listen(fnbProvider, (_, _) {
+      final next = _withService(state);
+      if (next.service != state.service) _changed(next);
+    });
     return const CartState();
+  }
+
+  /// Penjualan kasir di outlet restoran selalu punya jenis pesanan (bawaan: makan di tempat, sama dengan web).
+  CartState _withService(CartState s) {
+    if (_slot.isNotEmpty) return s;
+    final on = ref.read(fnbProvider).value?.enabled ?? false;
+    return s.copyWith(
+      service: !on
+          ? ''
+          : s.service.isEmpty
+          ? 'dine_in'
+          : s.service,
+    );
   }
 
   /// Kunci simpan per pengguna + cabang: keranjang cabang lain tidak tercampur.
   String? get _storeKey {
     final s = ref.read(sessionProvider);
     if (s is! SessionSignedIn) return null;
-    return 'pos.cart.${s.profile.user.id}.${s.profile.outlet.id}';
+    final base = 'pos.cart.${s.profile.user.id}.${s.profile.outlet.id}';
+    return _slot.isEmpty ? base : '$base.$_slot';
+  }
+
+  /// Keranjang pelayan yang belum terkirim di cabang ini: slot → isinya.
+  Future<Map<String, CartState>> drafts() async {
+    final s = ref.read(sessionProvider);
+    if (s is! SessionSignedIn) return const {};
+    final base = 'pos.cart.${s.profile.user.id}.${s.profile.outlet.id}.';
+    try {
+      final p = await SharedPreferences.getInstance();
+      return {
+        for (final k in p.getKeys())
+          if (k.startsWith(base))
+            k.substring(base.length): ?CartState.fromSnapshot(
+              jsonDecode(p.getString(k)!) as Map<String, dynamic>,
+            ),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Pindahkan isi yang belum terkirim ke slot lain (meja keburu dibuka perangkat lain). Slot tujuan yang sudah berisi
+  /// tidak ditimpa: isinya digabung, kecuali sedang terkunci menunggu kiriman ulang.
+  Future<void> moveDraft(String from, String to) async {
+    final all = await drafts();
+    final src = all[from], dst = all[to];
+    if (src == null || src.locked || (dst?.locked ?? false)) return;
+    await restore(slot: to, service: src.service);
+    for (final l in src.lines.reversed) {
+      add(l.item, qty: l.qty, options: l.options, note: l.note);
+    }
+    await _persist();
+    final s = ref.read(sessionProvider);
+    if (s is! SessionSignedIn) return;
+    await (await SharedPreferences.getInstance()).remove(
+      'pos.cart.${s.profile.user.id}.${s.profile.outlet.id}.$from',
+    );
   }
 
   /// Keranjang yang belum jadi transaksi disimpan di perangkat, jadi tetap ada saat aplikasi dibuka lagi.
   /// Hanya isi dan qty yang dipulihkan; harga/total selalu dihitung ulang server (quote).
-  Future<void> restore() async {
+  Future<void> restore({String slot = '', String service = ''}) async {
+    _slot = slot;
     final key = _storeKey;
     _seq++;
     _debounce?.cancel();
-    state = CartState(applyTax: state.applyTax);
+    state = _withService(
+      CartState(applyTax: slot.isEmpty && state.applyTax, service: service),
+    );
     if (key == null) return;
     try {
       final raw = (await SharedPreferences.getInstance()).getString(key);
@@ -235,7 +333,7 @@ class CartController extends Notifier<CartState> {
         jsonDecode(raw) as Map<String, dynamic>,
       );
       if (next == null) return;
-      _changed(next);
+      _changed(_withService(next));
     } catch (_) {
       // Penyimpanan tidak tersedia atau isinya rusak: mulai dari keranjang kosong.
     }
@@ -259,47 +357,87 @@ class CartController extends Notifier<CartState> {
     _seq++;
     _debounce?.cancel();
     state = CartState();
-    _changed(next);
+    _changed(_withService(next));
   }
 
-  void add(PosItem item, {Decimal? qty}) {
+  void add(
+    PosItem item, {
+    Decimal? qty,
+    List<OptionChoice> options = const [],
+    String note = '',
+  }) {
+    if (state.locked) return;
     final q = qty ?? Decimal.one;
-    final idx = state.lines.indexWhere((l) => l.item.id == item.id);
+    final fresh = CartLine(item: item, qty: q, options: options, note: note);
+    final idx = state.lines.indexWhere((l) => l.key == fresh.key);
     final lines = [...state.lines];
     if (idx >= 0) {
       // Barang yang baru ditambah naik ke atas (sama dengan web).
       final old = lines.removeAt(idx);
       lines.insert(0, old.withQty(old.qty + q));
     } else {
-      lines.insert(0, CartLine(item: item, qty: q));
+      lines.insert(0, fresh);
     }
     _changed(state.copyWith(lines: lines));
   }
 
-  void setQty(String itemId, Decimal qty) {
-    if (qty <= Decimal.zero) return remove(itemId);
+  void setQty(String key, Decimal qty) {
+    if (state.locked) return;
+    if (qty <= Decimal.zero) return remove(key);
     _changed(
       state.copyWith(
         lines: [
-          for (final l in state.lines) l.item.id == itemId ? l.withQty(qty) : l,
+          for (final l in state.lines) l.key == key ? l.withQty(qty) : l,
         ],
       ),
     );
   }
 
-  void remove(String itemId) => _changed(
-    state.copyWith(
-      lines: [
-        for (final l in state.lines)
-          if (l.item.id != itemId) l,
-      ],
-    ),
-  );
+  void remove(String key) {
+    if (state.locked) return;
+    _changed(
+      state.copyWith(
+        lines: [
+          for (final l in state.lines)
+            if (l.key != key) l,
+        ],
+      ),
+    );
+  }
+
+  /// Catatan dapur satu baris. Bila hasilnya sama persis dengan baris lain, keduanya digabung.
+  void setLineNote(String key, String note) {
+    if (state.locked) return;
+    final lines = <CartLine>[];
+    for (final l in state.lines) {
+      final n = l.key == key ? l.withNote(note.trim()) : l;
+      final i = lines.indexWhere((x) => x.key == n.key && !x.adjusted);
+      if (i >= 0 && !n.adjusted) {
+        lines[i] = lines[i].withQty(lines[i].qty + n.qty);
+      } else {
+        lines.add(n);
+      }
+    }
+    _changed(state.copyWith(lines: lines));
+  }
+
+  /// Jenis pesanan (Mode Restoran); memengaruhi biaya layanan, jadi total dihitung ulang.
+  void setService(String service) =>
+      _changed(state.copyWith(service: service));
+
+  /// Kunci isi keranjang selama pesanan dikirim; null membukanya lagi (server sudah menjawab pasti). Disimpan dulu, jadi
+  /// kiriman yang terputus tetap diulang dengan kunci yang sama walau aplikasi tertutup.
+  Future<void> setSendKey(String? key) {
+    state = key == null
+        ? state.copyWith(clearSend: true)
+        : state.copyWith(sendKey: key);
+    return _persist();
+  }
 
   void clear() {
     _seq++;
     _debounce?.cancel();
-    state = CartState(applyTax: state.applyTax);
+    state = _withService(CartState(applyTax: state.applyTax));
     _persist();
   }
 
@@ -314,7 +452,7 @@ class CartController extends Notifier<CartState> {
 
   /// Ubah harga / beri potongan satu baris setelah penyetuju lolos cek PIN. [price]/[disc] null = hapus.
   void adjustLine(
-    String itemId, {
+    String key, {
     Decimal? price,
     Decimal? disc,
     bool discTotal = false,
@@ -324,7 +462,7 @@ class CartController extends Notifier<CartState> {
       approval: approval,
       lines: [
         for (final l in state.lines)
-          l.item.id == itemId
+          l.key == key
               ? l.withAdjust(price: price, disc: disc, total: discTotal)
               : l,
       ],
@@ -332,9 +470,9 @@ class CartController extends Notifier<CartState> {
   );
 
   /// Kembalikan baris ke harga normal tanpa potongan; penyetuju dibuang bila tak ada lagi baris yang diubah.
-  void resetLine(String itemId) {
+  void resetLine(String key) {
     final lines = [
-      for (final l in state.lines) l.item.id == itemId ? l.withAdjust() : l,
+      for (final l in state.lines) l.key == key ? l.withAdjust() : l,
     ];
     _changed(
       state.copyWith(
@@ -386,6 +524,7 @@ class CartController extends Notifier<CartState> {
         costs: const [],
         clearApproval: true,
         note: '',
+        clearSend: true,
       );
       _persist();
       return;

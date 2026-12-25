@@ -15,10 +15,12 @@ import 'core/update/play_update_gate.dart';
 import 'core/update/update_gate.dart';
 import 'features/auth/login_page.dart';
 import 'features/pos/pos_page.dart';
+import 'features/waiter/waiter_page.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'shell/home_page.dart';
 
-/// Router mengikuti status sesi: booting → splash, keluar → /login, masuk → / (akun "hanya kasir" langsung ke /kasir).
+/// Router mengikuti status sesi: booting → splash, keluar → /login, masuk → / (akun "hanya kasir" langsung ke
+/// /kasir, akun pelayan ke /pelayan).
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(sessionProvider, (_, _) => refresh.value++);
@@ -32,9 +34,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       final at = state.matchedLocation;
       if (s is SessionBooting) return at == '/splash' ? null : '/splash';
       if (s is SessionSignedOut) return at == '/login' ? null : '/login';
-      final posOnly = (s as SessionSignedIn).profile.permissions.posOnly;
-      if (at == '/login' || at == '/splash') return posOnly ? '/kasir' : '/';
-      if (posOnly && at != '/kasir') return '/kasir';
+      final p = (s as SessionSignedIn).profile.permissions;
+      final only = p.posOnly
+          ? '/kasir'
+          : p.waiterOnly
+          ? '/pelayan'
+          : null;
+      if (at == '/login' || at == '/splash') return only ?? '/';
+      if (only != null && at != only) return only;
       return null;
     },
     routes: [
@@ -46,6 +53,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
       GoRoute(path: '/', builder: (_, _) => const HomePage()),
       GoRoute(path: '/kasir', builder: (_, _) => const PosPage()),
+      GoRoute(path: '/pelayan', builder: (_, _) => const WaiterPage()),
     ],
   );
 });

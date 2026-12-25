@@ -24,6 +24,9 @@ class ApiError implements Exception {
 
   bool get isNetwork => code == 'NETWORK' || code == 'TIMEOUT';
 
+  /// Belum pasti sampai: permintaan mungkin sudah atau belum dicatat server, jadi wajib diulang dengan kunci yang sama.
+  bool get isUncertain => isNetwork || status >= 500 || status == 0;
+
   factory ApiError.fromDio(DioException e) {
     switch (e.type) {
       case DioExceptionType.connectionTimeout:
@@ -118,7 +121,30 @@ class ApiError implements Exception {
       case 'CREDIT_LIMIT_EXCEEDED':
         return l.errorCreditLimit;
       case 'VALIDATION':
+        // Galat baris menu (lines.N.options / lines.N) lebih berguna daripada pesan isian umum.
+        if (fields.containsValue('SOLD_OUT')) return l.fnbSoldOut;
+        if (fields.containsValue('OPTION_UNAVAILABLE')) {
+          return l.errorOptionUnavailable;
+        }
+        if (fields.containsValue('OPTION_REQUIRED') ||
+            fields.containsValue('OPTION_TOO_MANY')) {
+          return l.errorOptionRequired;
+        }
         return l.errorValidation;
+      case 'FNB_DISABLED':
+        return l.errorFnbDisabled;
+      case 'ORDER_CLOSED':
+        return l.errorOrderClosed;
+      case 'ORDER_CHANGED':
+        return l.errorOrderChanged;
+      case 'ORDER_PARTLY_PAID':
+        return l.errorOrderPartlyPaid;
+      case 'ORDER_LINE_PAID':
+        return l.errorOrderLinePaid;
+      case 'TABLE_OCCUPIED':
+        return l.errorTableOccupied;
+      case 'TABLE_UNAVAILABLE':
+        return l.errorTableUnavailable;
       case 'FORBIDDEN':
       case 'OUTLET_FORBIDDEN':
         return l.errorForbidden;

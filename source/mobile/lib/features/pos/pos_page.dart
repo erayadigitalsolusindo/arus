@@ -23,12 +23,13 @@ import '../../core/outlet/outlet_switcher.dart';
 import '../../core/printing/printer_service.dart';
 import '../../core/printing/printer_sheet.dart';
 import 'empty_cart.dart';
+import 'fnb.dart';
 import 'costs_sheet.dart';
 import 'item_thumb.dart';
 import 'line_adjust_sheet.dart';
 import 'member_picker.dart';
+import 'option_sheet.dart';
 import 'pay_sheet.dart';
-import 'qty_sheet.dart';
 import 'pending_controller.dart';
 import 'pending_sheet.dart';
 import 'outbox_button.dart';
@@ -78,6 +79,7 @@ class _PosPageState extends ConsumerState<PosPage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.invalidate(fnbProvider); // varian yang habis/berubah sejak terakhir dibuka
       ref.read(cartProvider.notifier).restore();
       ref.read(pendingProvider.notifier).load();
       _ensureShift();
@@ -226,6 +228,17 @@ class _PosPageState extends ConsumerState<PosPage> with WidgetsBindingObserver {
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.pal.warningText),
               ),
+              if (r.serviceWaived) ...[
+                const SizedBox(height: 6),
+                Text(
+                  l.outboxServiceWaived,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: context.pal.warningText,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ],
             if (r.erapayPending) ...[
               const SizedBox(height: 10),
@@ -634,7 +647,10 @@ class OutletPanel extends ConsumerWidget {
 // ------------------------------------------------------------------ pencarian + kisi barang
 
 class ProductPane extends ConsumerStatefulWidget {
-  const ProductPane({super.key});
+  const ProductPane({super.key, this.waiter = false});
+
+  /// Layar pelayan: tanpa pintasan kasir (server menolaknya bagi akun pelayan).
+  final bool waiter;
 
   @override
   ConsumerState<ProductPane> createState() => _ProductPaneState();
@@ -706,6 +722,7 @@ class _ProductPaneState extends ConsumerState<ProductPane> {
   /// Tarik-untuk-muat-ulang: katalog (stok/harga terbaru), kategori, dan pintasan.
   Future<void> _refresh() async {
     ref.invalidate(shortcutsProvider);
+    ref.invalidate(fnbProvider);
     _loadCategories();
     await _load(_search.text.trim());
   }
@@ -769,9 +786,9 @@ class _ProductPaneState extends ConsumerState<ProductPane> {
       final exact = await ref.read(posRepositoryProvider).exact(q);
       if (!mounted) return;
       if (exact.length == 1) {
-        ref.read(cartProvider.notifier).add(exact.first);
         _search.clear();
         _load('');
+        await addToCart(context, ref, exact.first);
       } else {
         await _load(q);
       }
@@ -789,9 +806,11 @@ class _ProductPaneState extends ConsumerState<ProductPane> {
       onCode: (code) async {
         try {
           final exact = await ref.read(posRepositoryProvider).exact(code);
-          if (exact.length == 1) {
-            ref.read(cartProvider.notifier).add(exact.first);
-            return ScanOutcome(ok: true, text: l.scanAdded(exact.first.name));
+          if (exact.length == 1 && mounted) {
+            final name = exact.first.name;
+            return await addToCart(context, ref, exact.first)
+                ? ScanOutcome(ok: true, text: l.scanAdded(name))
+                : ScanOutcome(ok: false, text: name);
           }
           return ScanOutcome(
             ok: false,
@@ -873,7 +892,8 @@ class _ProductPaneState extends ConsumerState<ProductPane> {
               },
             ),
           ),
-        if (_search.text.isEmpty && _categoryId == null) const ShortcutsStrip(),
+        if (!widget.waiter && _search.text.isEmpty && _categoryId == null)
+          const ShortcutsStrip(),
         Expanded(
           child: RefreshIndicator(
             onRefresh: _refresh,
@@ -954,10 +974,8 @@ class _ProductCardState extends ConsumerState<_ProductCard>
   }
 
   Future<void> _add() async {
-    final qty = await showQtyDialog(context, item);
-    if (qty == null || !mounted) return;
+    if (!await addToCart(context, ref, item, askQty: true) || !mounted) return;
     HapticFeedback.lightImpact();
-    ref.read(cartProvider.notifier).add(item, qty: qty);
     _fx.forward(from: 0);
   }
 
@@ -1376,6 +1394,14 @@ class CartPane extends ConsumerWidget {
           ),
         ),
         const _MemberBar(),
+        if (cart.service.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: ServicePicker(
+              value: cart.service,
+              onChanged: ctrl.setService,
+            ),
+          ),
         Expanded(
           child: cart.isEmpty
               ? const EmptyCart()
@@ -1390,7 +1416,7 @@ class CartPane extends ConsumerWidget {
                     final ql = q != null && q.lines.length == cart.lines.length
                         ? q.lines[i]
                         : null;
-                    return _CartRow(line: line, quote: ql);
+                    return CartRow(line: line, quote: ql);
                   },
                 ),
         ),
@@ -1452,6 +1478,12 @@ class CartPane extends ConsumerWidget {
                       _sum(
                         l.memberRedeemTitle,
                         '- ${formatMoney(q.redeemAmount)}',
+                        pal,
+                      ),
+                    if (q.serviceCharge > Decimal.zero)
+                      _sum(
+                        l.fnbServiceCharge(formatQty(q.servicePct)),
+                        formatMoney(q.serviceCharge),
                         pal,
                       ),
                     if (q.taxStore > Decimal.zero)
@@ -1674,18 +1706,56 @@ class _MemberBar extends ConsumerWidget {
   }
 }
 
-class _CartRow extends ConsumerWidget {
-  const _CartRow({required this.line, required this.quote});
+/// Pilihan makan di tempat / bawa pulang (Mode Restoran).
+class ServicePicker extends StatelessWidget {
+  const ServicePicker({super.key, required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final change = onChanged;
+    return SegmentedButton<String>(
+      showSelectedIcon: false,
+      segments: [
+        ButtonSegment(
+          value: 'dine_in',
+          icon: const Icon(Icons.restaurant, size: 18),
+          label: Text(l.fnbDineIn),
+        ),
+        ButtonSegment(
+          value: 'takeaway',
+          icon: const Icon(Icons.takeout_dining_outlined, size: 18),
+          label: Text(l.fnbTakeaway),
+        ),
+      ],
+      selected: {value},
+      onSelectionChanged: change == null ? null : (s) => change(s.first),
+    );
+  }
+}
+
+/// Satu baris keranjang. [waiter] = layar pelayan: tanpa ubah harga/potongan.
+class CartRow extends ConsumerWidget {
+  const CartRow({
+    super.key,
+    required this.line,
+    required this.quote,
+    this.waiter = false,
+  });
 
   final CartLine line;
   final QuoteLine? quote;
+  final bool waiter;
 
   Future<void> _editQty(BuildContext context, WidgetRef ref) async {
     final v = await showDialog<Decimal>(
       context: context,
       builder: (_) => _QtyDialog(line: line),
     );
-    if (v != null) ref.read(cartProvider.notifier).setQty(line.item.id, v);
+    if (v != null) ref.read(cartProvider.notifier).setQty(line.key, v);
   }
 
   @override
@@ -1694,20 +1764,22 @@ class _CartRow extends ConsumerWidget {
     final pal = context.pal;
     final ctrl = ref.read(cartProvider.notifier);
     final issue = quote?.issue;
-    final unit = quote?.unitPrice ?? line.item.price;
+    final unit = quote?.unitPrice ?? line.price;
+    final fnb = ref.watch(cartProvider.select((c) => c.service.isNotEmpty));
+    final locked = ref.watch(cartProvider.select((c) => c.locked));
     final approval = ref.watch(cartProvider.select((c) => c.approval));
-    final total = quote?.lineTotal ?? (line.item.price * line.qty);
+    final total = quote?.lineTotal ?? (line.price * line.qty);
 
     return Dismissible(
-      key: ValueKey(line.item.id),
-      direction: DismissDirection.endToStart,
+      key: ValueKey(line.key),
+      direction: locked ? DismissDirection.none : DismissDirection.endToStart,
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
         color: pal.dangerSoft,
         child: Icon(Icons.delete_outline, color: pal.dangerText),
       ),
-      onDismissed: (_) => ctrl.remove(line.item.id),
+      onDismissed: (_) => ctrl.remove(line.key),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Column(
@@ -1732,6 +1804,36 @@ class _CartRow extends ConsumerWidget {
                 ),
               ],
             ),
+            if (line.options.isNotEmpty)
+              Text(
+                line.optionText,
+                style: TextStyle(fontSize: 12.5, color: pal.textTertiary),
+              ),
+            if (fnb)
+              InkWell(
+                onTap: locked ? null : () => editLineNote(context, ref, line),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_note, size: 18, color: pal.textTertiary),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          line.note.isEmpty ? l.lineNote : line.note,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontStyle: FontStyle.italic,
+                            color: line.note.isEmpty
+                                ? pal.textTertiary
+                                : pal.warningText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             const SizedBox(height: 6),
             Row(
               children: [
@@ -1742,12 +1844,12 @@ class _CartRow extends ConsumerWidget {
                     style: TextStyle(fontSize: 12, color: pal.textTertiary),
                   ),
                 ),
-                InkWell(
+                if (!waiter) InkWell(
                   borderRadius: BorderRadius.circular(8),
                   onTap: () => showLineAdjustSheet(
                     context,
                     line: line,
-                    listPrice: quote?.listPrice ?? line.item.price,
+                    listPrice: quote?.listPrice ?? line.price,
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(6),
@@ -1763,7 +1865,7 @@ class _CartRow extends ConsumerWidget {
                 _QtyBtn(
                   icon: Icons.remove,
                   onTap: () =>
-                      ctrl.setQty(line.item.id, line.qty - Decimal.one),
+                      ctrl.setQty(line.key, line.qty - Decimal.one),
                 ),
                 InkWell(
                   onTap: () => _editQty(context, ref),
@@ -1787,7 +1889,7 @@ class _CartRow extends ConsumerWidget {
                 _QtyBtn(
                   icon: Icons.add,
                   onTap: () =>
-                      ctrl.setQty(line.item.id, line.qty + Decimal.one),
+                      ctrl.setQty(line.key, line.qty + Decimal.one),
                 ),
               ],
             ),
@@ -1818,7 +1920,9 @@ class _CartRow extends ConsumerWidget {
                 pal: pal,
               )
             else if (issue == 'BELOW_COST')
-              _Issue(text: l.posBelowCost, pal: pal),
+              _Issue(text: l.posBelowCost, pal: pal)
+            else if (issue == 'SOLD_OUT')
+              _Issue(text: l.fnbSoldOut, pal: pal),
           ],
         ),
       ),

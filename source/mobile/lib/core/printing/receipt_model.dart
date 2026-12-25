@@ -54,8 +54,11 @@ class ReceiptLineItem {
     required this.discount,
     required this.lineTotal,
     this.sku = '',
+    this.options = '',
   });
 
+  /// Pilihan menu, dipisah koma (Mode Restoran).
+  final String options;
   final String name;
   final String sku;
   final String unit;
@@ -72,6 +75,9 @@ class ReceiptLineItem {
     unitPrice: dec(j['unit_price']),
     discount: dec(j['discount']),
     lineTotal: dec(j['line_total']),
+    options: [
+      for (final o in j['options'] as List? ?? const []) '${(o as Map)['name']}',
+    ].join(', '),
   );
 }
 
@@ -119,7 +125,7 @@ class ReceiptCost {
 }
 
 class ReceiptData {
-  const ReceiptData({
+  ReceiptData({
     required this.store,
     required this.localTime,
     required this.docNo,
@@ -148,7 +154,16 @@ class ReceiptData {
     required this.change,
     required this.note,
     this.erapayPending = false,
-  });
+    this.queueNo = 0,
+    Decimal? serviceCharge,
+    Decimal? servicePct,
+  }) : serviceCharge = serviceCharge ?? Decimal.zero,
+       servicePct = servicePct ?? Decimal.zero;
+
+  /// Nomor pesanan hari itu (Mode Restoran); 0 = tidak ada.
+  final int queueNo;
+  final Decimal serviceCharge;
+  final Decimal servicePct;
 
   final ReceiptStore store;
   final String localTime;
@@ -228,6 +243,9 @@ class ReceiptData {
       change: dec(s['change']),
       note: '${s['note'] ?? ''}',
       erapayPending: s['erapay_pending'] == true,
+      queueNo: (s['queue_no'] as num?)?.toInt() ?? 0,
+      serviceCharge: dec(s['service_charge']),
+      servicePct: dec(s['service_pct']),
     );
   }
 }

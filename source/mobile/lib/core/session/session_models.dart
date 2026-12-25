@@ -51,6 +51,17 @@ class Permissions {
   /// Akun khusus kasir: hanya izin `pos_only` (dan paket kasir). Dipakai untuk langsung masuk ke kasir.
   bool get posOnly => _raw['*'] != true && can('pos_only');
 
+  /// Akun khusus pelayan: hanya izin `waiter`. Langsung masuk ke layar pelayan (sama dengan web).
+  bool get waiterOnly =>
+      _raw['*'] != true &&
+      can('waiter') &&
+      _raw.entries.every(
+        (e) =>
+            e.key == 'waiter' ||
+            e.key.startsWith('_') ||
+            (e.value is List && (e.value as List).isEmpty),
+      );
+
   Map<String, dynamic> toJson() => _raw;
 }
 

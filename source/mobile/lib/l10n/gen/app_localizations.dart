@@ -4971,6 +4971,390 @@ abstract class AppLocalizations {
   /// In id, this message translates to:
   /// **'Status diperbarui dari EraPay.'**
   String get setChecked;
+
+  /// No description provided for @fnbDineIn.
+  ///
+  /// In id, this message translates to:
+  /// **'Makan di tempat'**
+  String get fnbDineIn;
+
+  /// No description provided for @fnbTakeaway.
+  ///
+  /// In id, this message translates to:
+  /// **'Bawa pulang'**
+  String get fnbTakeaway;
+
+  /// No description provided for @fnbService.
+  ///
+  /// In id, this message translates to:
+  /// **'Jenis layanan'**
+  String get fnbService;
+
+  /// No description provided for @fnbServiceCharge.
+  ///
+  /// In id, this message translates to:
+  /// **'Layanan {pct}%'**
+  String fnbServiceCharge(String pct);
+
+  /// No description provided for @fnbSoldOut.
+  ///
+  /// In id, this message translates to:
+  /// **'Menu ini sedang habis.'**
+  String get fnbSoldOut;
+
+  /// No description provided for @optionRequired.
+  ///
+  /// In id, this message translates to:
+  /// **'Wajib, pilih {n}'**
+  String optionRequired(int n);
+
+  /// No description provided for @optionOptional.
+  ///
+  /// In id, this message translates to:
+  /// **'Opsional, maks. {n}'**
+  String optionOptional(int n);
+
+  /// No description provided for @optionSoldOut.
+  ///
+  /// In id, this message translates to:
+  /// **'Semua pilihan sedang habis.'**
+  String get optionSoldOut;
+
+  /// No description provided for @lineNote.
+  ///
+  /// In id, this message translates to:
+  /// **'Catatan item'**
+  String get lineNote;
+
+  /// No description provided for @lineNoteHint.
+  ///
+  /// In id, this message translates to:
+  /// **'Catatan, mis. tanpa gula'**
+  String get lineNoteHint;
+
+  /// No description provided for @outboxServiceWaived.
+  ///
+  /// In id, this message translates to:
+  /// **'Tanpa jaringan, biaya layanan tidak dikenakan. Tagih sesuai total di atas.'**
+  String get outboxServiceWaived;
+
+  /// No description provided for @receiptQueue.
+  ///
+  /// In id, this message translates to:
+  /// **'Pesanan {no}'**
+  String receiptQueue(int no);
+
+  /// No description provided for @errorOrderClosed.
+  ///
+  /// In id, this message translates to:
+  /// **'Pesanan ini sudah dibayar, dibatalkan, atau digabung.'**
+  String get errorOrderClosed;
+
+  /// No description provided for @errorOrderChanged.
+  ///
+  /// In id, this message translates to:
+  /// **'Pesanan ini baru saja berubah. Periksa lagi isinya, lalu ulangi.'**
+  String get errorOrderChanged;
+
+  /// No description provided for @errorOrderPartlyPaid.
+  ///
+  /// In id, this message translates to:
+  /// **'Pesanan ini sudah dibayar sebagian, jadi tidak bisa digabung atau dibatalkan seluruhnya.'**
+  String get errorOrderPartlyPaid;
+
+  /// No description provided for @errorOrderLinePaid.
+  ///
+  /// In id, this message translates to:
+  /// **'Item ini sudah dibayar sebagian atau seluruhnya, sehingga tidak bisa dibatalkan.'**
+  String get errorOrderLinePaid;
+
+  /// No description provided for @errorTableOccupied.
+  ///
+  /// In id, this message translates to:
+  /// **'Meja ini sedang dipakai pesanan yang belum dibayar.'**
+  String get errorTableOccupied;
+
+  /// No description provided for @errorTableUnavailable.
+  ///
+  /// In id, this message translates to:
+  /// **'Meja ini tidak ditemukan atau sudah diarsipkan.'**
+  String get errorTableUnavailable;
+
+  /// No description provided for @errorFnbDisabled.
+  ///
+  /// In id, this message translates to:
+  /// **'Mode Restoran tidak aktif di outlet ini.'**
+  String get errorFnbDisabled;
+
+  /// No description provided for @errorOptionRequired.
+  ///
+  /// In id, this message translates to:
+  /// **'Pilihan menu belum lengkap atau berlebih. Hapus baris itu lalu tambahkan lagi.'**
+  String get errorOptionRequired;
+
+  /// No description provided for @errorOptionUnavailable.
+  ///
+  /// In id, this message translates to:
+  /// **'Pilihan menu sedang habis atau sudah berubah. Hapus baris itu lalu tambahkan lagi.'**
+  String get errorOptionUnavailable;
+
+  /// No description provided for @waiterTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Mode Pelayan'**
+  String get waiterTitle;
+
+  /// No description provided for @waiterSend.
+  ///
+  /// In id, this message translates to:
+  /// **'Kirim ke Dapur ({n})'**
+  String waiterSend(int n);
+
+  /// No description provided for @waiterSending.
+  ///
+  /// In id, this message translates to:
+  /// **'Mengirim…'**
+  String get waiterSending;
+
+  /// No description provided for @waiterResend.
+  ///
+  /// In id, this message translates to:
+  /// **'Kirim ulang'**
+  String get waiterResend;
+
+  /// No description provided for @waiterSent.
+  ///
+  /// In id, this message translates to:
+  /// **'{order} terkirim ke dapur.'**
+  String waiterSent(String order);
+
+  /// No description provided for @waiterUnsent.
+  ///
+  /// In id, this message translates to:
+  /// **'BELUM TERKIRIM. Dapur belum tentu menerima pesanan ini. Tekan Kirim ulang; pesanan tidak akan tercatat dua kali.'**
+  String get waiterUnsent;
+
+  /// No description provided for @waiterUnsentList.
+  ///
+  /// In id, this message translates to:
+  /// **'Belum terkirim ke dapur'**
+  String get waiterUnsentList;
+
+  /// No description provided for @waiterUnsentCount.
+  ///
+  /// In id, this message translates to:
+  /// **'{n} item belum terkirim'**
+  String waiterUnsentCount(int n);
+
+  /// No description provided for @waiterStale.
+  ///
+  /// In id, this message translates to:
+  /// **'Tidak ada jaringan. Data di layar ini mungkin sudah lama.'**
+  String get waiterStale;
+
+  /// No description provided for @waiterDiscard.
+  ///
+  /// In id, this message translates to:
+  /// **'Buang item yang belum terkirim'**
+  String get waiterDiscard;
+
+  /// No description provided for @waiterDiscardAsk.
+  ///
+  /// In id, this message translates to:
+  /// **'Item ini dihapus dari HP ini. Bila tadi sempat dikirim, dapur mungkin sudah menerimanya. Periksa daftar pesanan.'**
+  String get waiterDiscardAsk;
+
+  /// No description provided for @waiterTabMenu.
+  ///
+  /// In id, this message translates to:
+  /// **'Menu'**
+  String get waiterTabMenu;
+
+  /// No description provided for @waiterTabOrder.
+  ///
+  /// In id, this message translates to:
+  /// **'Pesanan'**
+  String get waiterTabOrder;
+
+  /// No description provided for @waiterNewItems.
+  ///
+  /// In id, this message translates to:
+  /// **'Item baru'**
+  String get waiterNewItems;
+
+  /// No description provided for @waiterEstimate.
+  ///
+  /// In id, this message translates to:
+  /// **'Perkiraan item baru'**
+  String get waiterEstimate;
+
+  /// No description provided for @waiterOrdered.
+  ///
+  /// In id, this message translates to:
+  /// **'Sudah dipesan'**
+  String get waiterOrdered;
+
+  /// No description provided for @waiterEmpty.
+  ///
+  /// In id, this message translates to:
+  /// **'Belum ada item. Pilih dari tab Menu.'**
+  String get waiterEmpty;
+
+  /// No description provided for @waiterGuest.
+  ///
+  /// In id, this message translates to:
+  /// **'Nama tamu (opsional)'**
+  String get waiterGuest;
+
+  /// No description provided for @waiterTables.
+  ///
+  /// In id, this message translates to:
+  /// **'Meja'**
+  String get waiterTables;
+
+  /// No description provided for @waiterOtherOrders.
+  ///
+  /// In id, this message translates to:
+  /// **'Pesanan tanpa meja'**
+  String get waiterOtherOrders;
+
+  /// No description provided for @waiterNoTables.
+  ///
+  /// In id, this message translates to:
+  /// **'Belum ada meja di outlet ini.'**
+  String get waiterNoTables;
+
+  /// No description provided for @waiterFree.
+  ///
+  /// In id, this message translates to:
+  /// **'Kosong'**
+  String get waiterFree;
+
+  /// No description provided for @waiterTotal.
+  ///
+  /// In id, this message translates to:
+  /// **'Total pesanan'**
+  String get waiterTotal;
+
+  /// No description provided for @waiterPaid.
+  ///
+  /// In id, this message translates to:
+  /// **'Sudah dibayar'**
+  String get waiterPaid;
+
+  /// No description provided for @waiterRemaining.
+  ///
+  /// In id, this message translates to:
+  /// **'Sisa'**
+  String get waiterRemaining;
+
+  /// No description provided for @waiterMove.
+  ///
+  /// In id, this message translates to:
+  /// **'Pindah meja'**
+  String get waiterMove;
+
+  /// No description provided for @waiterMoveHint.
+  ///
+  /// In id, this message translates to:
+  /// **'Pilih meja kosong.'**
+  String get waiterMoveHint;
+
+  /// No description provided for @waiterMoved.
+  ///
+  /// In id, this message translates to:
+  /// **'Dipindahkan ke {table}.'**
+  String waiterMoved(String table);
+
+  /// No description provided for @waiterMerge.
+  ///
+  /// In id, this message translates to:
+  /// **'Gabung pesanan'**
+  String get waiterMerge;
+
+  /// No description provided for @waiterMergeHint.
+  ///
+  /// In id, this message translates to:
+  /// **'Pilih pesanan tujuan. Semua item pindah ke sana.'**
+  String get waiterMergeHint;
+
+  /// No description provided for @waiterMergeAsk.
+  ///
+  /// In id, this message translates to:
+  /// **'Gabungkan {from} ke {into}? Pesanan yang sudah digabung tidak bisa dipisah lagi.'**
+  String waiterMergeAsk(String from, String into);
+
+  /// No description provided for @waiterMergeEmpty.
+  ///
+  /// In id, this message translates to:
+  /// **'Tidak ada pesanan lain untuk digabungkan.'**
+  String get waiterMergeEmpty;
+
+  /// No description provided for @waiterMerged.
+  ///
+  /// In id, this message translates to:
+  /// **'Digabung ke {into}.'**
+  String waiterMerged(String into);
+
+  /// No description provided for @waiterUnsentFirst.
+  ///
+  /// In id, this message translates to:
+  /// **'Kirim dulu item yang baru.'**
+  String get waiterUnsentFirst;
+
+  /// No description provided for @waiterCancelItem.
+  ///
+  /// In id, this message translates to:
+  /// **'Batalkan {name}'**
+  String waiterCancelItem(String name);
+
+  /// No description provided for @waiterCancelHint.
+  ///
+  /// In id, this message translates to:
+  /// **'Seluruh jumlah item ini keluar dari tagihan dan dapur diberi tahu.'**
+  String get waiterCancelHint;
+
+  /// No description provided for @waiterCancelledBy.
+  ///
+  /// In id, this message translates to:
+  /// **'{by}, disetujui {approver}'**
+  String waiterCancelledBy(String by, String approver);
+
+  /// No description provided for @waiterReady.
+  ///
+  /// In id, this message translates to:
+  /// **'Siap diantar ({n})'**
+  String waiterReady(int n);
+
+  /// No description provided for @waiterNowReady.
+  ///
+  /// In id, this message translates to:
+  /// **'Siap diantar: {order} ({items})'**
+  String waiterNowReady(String order, String items);
+
+  /// No description provided for @waiterServed.
+  ///
+  /// In id, this message translates to:
+  /// **'Tersaji'**
+  String get waiterServed;
+
+  /// No description provided for @waiterStatusNew.
+  ///
+  /// In id, this message translates to:
+  /// **'Baru'**
+  String get waiterStatusNew;
+
+  /// No description provided for @waiterStatusCooking.
+  ///
+  /// In id, this message translates to:
+  /// **'Dimasak'**
+  String get waiterStatusCooking;
+
+  /// No description provided for @waiterStatusReady.
+  ///
+  /// In id, this message translates to:
+  /// **'Siap'**
+  String get waiterStatusReady;
 }
 
 class _AppLocalizationsDelegate

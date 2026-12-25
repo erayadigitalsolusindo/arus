@@ -13,6 +13,7 @@ import '../core/session/session_controller.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/beach_background.dart';
 import '../core/widgets/ocean_background.dart';
+import '../features/pos/fnb.dart';
 import '../features/pos/outbox.dart';
 import '../features/pos/outbox_button.dart';
 import '../features/pos/pos_controller.dart';
@@ -61,6 +62,16 @@ class HomePage extends ConsumerWidget {
             () => context.go('/kasir'),
           )
         : null;
+    // Hanya outlet Mode Restoran; beranda outlet ritel tidak berubah.
+    final pelayan =
+        p.permissions.can('waiter') &&
+            (ref.watch(fnbProvider).value?.enabled ?? false)
+        ? _MenuEntry(
+            Icons.room_service_outlined,
+            l.waiterTitle,
+            () => context.go('/pelayan'),
+          )
+        : null;
     final barang = p.permissions.can('items', 'view')
         ? _MenuEntry(
             Icons.inventory_2_outlined,
@@ -97,9 +108,9 @@ class HomePage extends ConsumerWidget {
             () => showReportsMenuPage(context),
           )
         : null;
-    // Beranda hanya tiga pintasan; sisanya lewat tombol SEMUA MENU.
-    final main = [?kasir, ?laporan, ?barang];
-    final all = [?kasir, ?barang, ?pembelian, ?settlement, ?laporan];
+    // Beranda hanya tiga pintasan (empat di outlet restoran); sisanya lewat tombol SEMUA MENU.
+    final main = [?kasir, ?pelayan, ?laporan, ?barang];
+    final all = [?kasir, ?pelayan, ?barang, ?pembelian, ?settlement, ?laporan];
 
     return OutletLocationGate(
       child: Scaffold(

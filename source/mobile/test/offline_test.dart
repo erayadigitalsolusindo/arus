@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:arus_mobile/core/api/api_error.dart';
 import 'package:arus_mobile/core/offline/offline_box.dart';
+import 'package:arus_mobile/features/pos/fnb.dart';
 import 'package:arus_mobile/features/pos/outbox.dart';
 import 'package:arus_mobile/features/pos/pos_models.dart';
 import 'package:arus_mobile/features/pos/pos_repository.dart';
@@ -103,6 +104,57 @@ void main() {
       expect(up.calls.single.headers['Idempotency-Key'], 'abcdef12-key');
     },
   );
+
+  test('nota offline restoran: tanpa biaya layanan, jenis pesanan dan pilihan tetap ikut', () async {
+    const box = OfflineBox('u.o');
+    await box.write('methods', [
+      {'id': 'm1', 'name': 'Tunai', 'kind': 'cash'},
+    ]);
+    await box.write('fnb', {
+      'outlet': {'id': 'o', 'fnb_enabled': true, 'service_pct': '5'},
+      'menu': {'groups': [], 'items': {}},
+    });
+    final queued = <QueuedSale>[];
+    final repo = PosRepository(
+      clientWith(_down()),
+      offlineBox: box,
+      enqueue: (q) async => queued.add(q),
+    );
+    // Info outlet dan pilihan menu dibaca dari simpanan perangkat.
+    expect((await repo.fnbInfo('o')).charges('dine_in'), isTrue);
+
+    final draft = SaleDraft(
+      lines: [
+        CartLine(
+          item: _item,
+          qty: Decimal.fromInt(2),
+          options: [
+            OptionChoice(id: 'c1', name: 'Jumbo', price: Decimal.fromInt(1000)),
+          ],
+          note: 'es sedikit',
+        ),
+      ],
+      applyTax: false,
+      service: 'dine_in',
+    );
+    final r = await repo.createSale(
+      draft,
+      // Yang tadi tampil di layar saat online: 12.000 + layanan 5%.
+      payments: [PaymentInput(methodId: 'm1', amount: Decimal.fromInt(12600))],
+      idempotencyKey: 'abcdef12-key3',
+    );
+    expect(r.total, Decimal.fromInt(12000));
+    expect(r.change, Decimal.fromInt(600));
+    expect(r.serviceWaived, isTrue);
+    final body = queued.single.body;
+    expect(body['service_type'], 'dine_in');
+    expect((body['lines'] as List).single, {
+      'item_id': 'i1',
+      'qty': '2',
+      'options': ['c1'],
+      'note': 'es sedikit',
+    });
+  });
 
   test('pencarian offline memakai cache katalog', () async {
     const box = OfflineBox('u.o');

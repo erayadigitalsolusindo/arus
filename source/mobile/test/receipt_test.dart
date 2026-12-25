@@ -60,6 +60,48 @@ void main() {
   saleResultTests();
   final l = AppLocalizationsId();
 
+  test('struk restoran: nomor pesanan, pilihan, dan biaya layanan', () {
+    Map<String, dynamic> resto([String template = '']) {
+      final j = _receipt();
+      (j['store'] as Map)['template'] = template;
+      final s = j['sale'] as Map
+        ..['queue_no'] = 7
+        ..['service_charge'] = '1450.00'
+        ..['service_pct'] = '5.00'
+        ..['total'] = '30450.00';
+      s['lines'] = [
+        {
+          ...(s['lines'] as List).first as Map,
+          'options': [
+            {'name': 'Level 3'},
+            {'name': 'Keju'},
+          ],
+        },
+      ];
+      return j;
+    }
+
+    List<String> print(Map<String, dynamic> j) => receiptLines(
+      ReceiptData.fromJson(j),
+      Paper.mm58,
+      l,
+    ).map((e) => e.text.trim()).toList();
+
+    final texts = print(resto());
+    expect(texts, contains('Pesanan 7'));
+    expect(texts, contains('Level 3, Keju'));
+    expect(
+      texts.any((t) => t.startsWith('Layanan 5%') && t.endsWith('1.450')),
+      isTrue,
+    );
+    // Template lama tanpa {service_charge}: barisnya tetap muncul tepat sebelum total.
+    final old = print(resto('{lr}Total|{total}'));
+    expect(old.first, startsWith('Layanan 5%'));
+    expect(old.last, endsWith('30.450'));
+    // Nota ritel tidak berubah.
+    expect(print(_receipt()).any((t) => t.contains('Layanan')), isFalse);
+  });
+
   test('struk QRIS EraPay menampilkan kode unik dan total bayar', () {
     final j = _receipt();
     final pay = ((j['sale'] as Map)['payments'] as List).first as Map;

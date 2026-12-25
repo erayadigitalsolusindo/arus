@@ -2676,4 +2676,228 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get setChecked => 'EraPayの状態を更新しました。';
+
+  @override
+  String get fnbDineIn => '店内';
+
+  @override
+  String get fnbTakeaway => '持ち帰り';
+
+  @override
+  String get fnbService => '提供方法';
+
+  @override
+  String fnbServiceCharge(String pct) {
+    return 'サービス料 $pct%';
+  }
+
+  @override
+  String get fnbSoldOut => 'このメニューは売り切れです。';
+
+  @override
+  String optionRequired(int n) {
+    return '必須（$n個）';
+  }
+
+  @override
+  String optionOptional(int n) {
+    return '任意（最大$n個）';
+  }
+
+  @override
+  String get optionSoldOut => 'すべて品切れです。';
+
+  @override
+  String get lineNote => '商品のメモ';
+
+  @override
+  String get lineNoteHint => 'メモ（例：砂糖なし）';
+
+  @override
+  String get outboxServiceWaived => 'オフラインのため、サービス料はかかりません。上記の合計を請求してください。';
+
+  @override
+  String receiptQueue(int no) {
+    return '注文 $no';
+  }
+
+  @override
+  String get errorOrderClosed => 'この注文はすでに支払い済み、取り消し済み、または統合済みです。';
+
+  @override
+  String get errorOrderChanged => 'この注文は変更されました。内容を確認してからやり直してください。';
+
+  @override
+  String get errorOrderPartlyPaid => 'この注文は一部支払い済みのため、統合や全体の取り消しはできません。';
+
+  @override
+  String get errorOrderLinePaid => 'この商品は一部または全部が支払い済みのため、取り消せません。';
+
+  @override
+  String get errorTableOccupied => 'このテーブルは未会計の注文で使用中です。';
+
+  @override
+  String get errorTableUnavailable => 'このテーブルは見つからないか、アーカイブされています。';
+
+  @override
+  String get errorFnbDisabled => 'この店舗ではレストランモードが有効ではありません。';
+
+  @override
+  String get errorOptionRequired =>
+      'メニューのオプションが不足または超過しています。その行を削除して追加し直してください。';
+
+  @override
+  String get errorOptionUnavailable =>
+      'メニューのオプションが品切れか変更されています。その行を削除して追加し直してください。';
+
+  @override
+  String get waiterTitle => 'ホールモード';
+
+  @override
+  String waiterSend(int n) {
+    return 'キッチンへ送信（$n）';
+  }
+
+  @override
+  String get waiterSending => '送信中…';
+
+  @override
+  String get waiterResend => '再送信';
+
+  @override
+  String waiterSent(String order) {
+    return '$order をキッチンへ送信しました。';
+  }
+
+  @override
+  String get waiterUnsent =>
+      '未送信です。キッチンに届いていない可能性があります。「再送信」を押してください。二重に記録されることはありません。';
+
+  @override
+  String get waiterUnsentList => 'キッチンへ未送信';
+
+  @override
+  String waiterUnsentCount(int n) {
+    return '未送信 $n 件';
+  }
+
+  @override
+  String get waiterStale => 'ネットワークに接続できません。表示内容が古い可能性があります。';
+
+  @override
+  String get waiterDiscard => '未送信の商品を破棄';
+
+  @override
+  String get waiterDiscardAsk =>
+      'この端末から商品を削除します。送信済みの場合はキッチンに届いている可能性があります。注文一覧を確認してください。';
+
+  @override
+  String get waiterTabMenu => 'メニュー';
+
+  @override
+  String get waiterTabOrder => '注文';
+
+  @override
+  String get waiterNewItems => '新しい商品';
+
+  @override
+  String get waiterEstimate => '新しい商品（概算）';
+
+  @override
+  String get waiterOrdered => '注文済み';
+
+  @override
+  String get waiterEmpty => '商品がありません。メニュータブから選んでください。';
+
+  @override
+  String get waiterGuest => 'お客様名（任意）';
+
+  @override
+  String get waiterTables => 'テーブル';
+
+  @override
+  String get waiterOtherOrders => 'テーブルなしの注文';
+
+  @override
+  String get waiterNoTables => 'この店舗にはまだテーブルがありません。';
+
+  @override
+  String get waiterFree => '空席';
+
+  @override
+  String get waiterTotal => '注文合計';
+
+  @override
+  String get waiterPaid => '支払い済み';
+
+  @override
+  String get waiterRemaining => '残り';
+
+  @override
+  String get waiterMove => 'テーブル移動';
+
+  @override
+  String get waiterMoveHint => '空席を選んでください。';
+
+  @override
+  String waiterMoved(String table) {
+    return '$table に移動しました。';
+  }
+
+  @override
+  String get waiterMerge => '注文の統合';
+
+  @override
+  String get waiterMergeHint => '統合先の注文を選んでください。全商品が移ります。';
+
+  @override
+  String waiterMergeAsk(String from, String into) {
+    return '$from を $into に統合しますか? 統合した注文は元に戻せません。';
+  }
+
+  @override
+  String get waiterMergeEmpty => '統合できる他の注文がありません。';
+
+  @override
+  String waiterMerged(String into) {
+    return '$into に統合しました。';
+  }
+
+  @override
+  String get waiterUnsentFirst => '先に新しい商品を送信してください。';
+
+  @override
+  String waiterCancelItem(String name) {
+    return '$name を取り消す';
+  }
+
+  @override
+  String get waiterCancelHint => 'この商品の全数量が会計から外れ、キッチンに通知されます。';
+
+  @override
+  String waiterCancelledBy(String by, String approver) {
+    return '$by（承認: $approver）';
+  }
+
+  @override
+  String waiterReady(int n) {
+    return '提供できます（$n）';
+  }
+
+  @override
+  String waiterNowReady(String order, String items) {
+    return '提供できます: $order（$items）';
+  }
+
+  @override
+  String get waiterServed => '提供済み';
+
+  @override
+  String get waiterStatusNew => '新規';
+
+  @override
+  String get waiterStatusCooking => '調理中';
+
+  @override
+  String get waiterStatusReady => '完成';
 }

@@ -11,6 +11,7 @@ import '../../core/money/money.dart';
 import '../../core/offline/offline_box.dart';
 import '../../core/session/session_controller.dart';
 import '../reports/erapay_settlement_models.dart';
+import 'fnb.dart';
 import 'outbox.dart';
 import 'pos_models.dart';
 import 'sales_models.dart';
@@ -207,6 +208,36 @@ class PosRepository {
     _persistItems();
   }
 
+  /// Mode Restoran outlet [outletId] beserta pilihan menunya; tanpa jaringan memakai jawaban terakhir.
+  Future<FnbInfo> fnbInfo(String outletId) async {
+    try {
+      return await _guard(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/outlets/accessible');
+        final outlet = (r.data!['outlets'] as List? ?? const [])
+            .cast<Map>()
+            .where((o) => o['id'] == outletId)
+            .firstOrNull;
+        if (outlet?['fnb_enabled'] != true) {
+          unawaited(offlineBox.write('fnb', null));
+          return FnbInfo.off;
+        }
+        final menu = await _dio.get<Map<String, dynamic>>(
+          '/option-groups/menu',
+        );
+        unawaited(
+          offlineBox.write('fnb', {'outlet': outlet, 'menu': menu.data}),
+        );
+        return FnbInfo.fromJson(outlet!, menu.data);
+      });
+    } on ApiError catch (e) {
+      final c = await offlineBox.read('fnb');
+      if (c is Map) return FnbInfo.fromJson(c['outlet'] as Map, c['menu'] as Map?);
+      // Galat dari server (bukan jaringan) tidak dicoba terus-menerus: layar berjalan sebagai kasir ritel.
+      if (!e.isNetwork) return FnbInfo.off;
+      rethrow;
+    }
+  }
+
   /// Cari member aktif (nama/kode/telepon); kosong = daftar awal.
   Future<List<MemberInfo>> memberLookup(String q) => _guard(() async {
     final r = await _dio.get<Map<String, dynamic>>(
@@ -218,18 +249,24 @@ class PosRepository {
         .toList();
   });
 
+  /// Baris nota/pesanan untuk server: barang, jumlah, pilihan, dan catatan; tanpa harga kecuali yang diubah kasir.
+  static List<Map<String, dynamic>> linesBody(List<CartLine> lines) => [
+    for (final l in lines)
+      {
+        'item_id': l.item.id,
+        'qty': decToApi(l.qty),
+        if (l.options.isNotEmpty) 'options': [for (final o in l.options) o.id],
+        if (l.note.isNotEmpty) 'note': l.note,
+        if (l.overridePrice != null)
+          'unit_price': decToApi(l.overridePrice!, scale: 2),
+        if (l.discountForServer != null)
+          'discount': decToApi(l.discountForServer!, scale: 2),
+      },
+  ];
+
   Map<String, dynamic> _saleBody(SaleDraft d) => {
-    'lines': [
-      for (final l in d.lines)
-        {
-          'item_id': l.item.id,
-          'qty': decToApi(l.qty),
-          if (l.overridePrice != null)
-            'unit_price': decToApi(l.overridePrice!, scale: 2),
-          if (l.discountForServer != null)
-            'discount': decToApi(l.discountForServer!, scale: 2),
-        },
-    ],
+    'lines': linesBody(d.lines),
+    if (d.service.isNotEmpty) 'service_type': d.service,
     'apply_tax': d.applyTax,
     if (d.costs.isNotEmpty)
       'other_costs': [
@@ -260,6 +297,7 @@ class PosRepository {
               redeemPoints: d.redeemPoints,
               costs: d.costs,
               salesperson: d.salesperson,
+              service: d.service,
             ),
           ),
         );
@@ -283,7 +321,8 @@ class PosRepository {
   }
 
   /// Perkiraan total saat offline: hanya nota sederhana (tanpa member/ubah harga/potongan); pajak dari tarif quote terakhir.
-  /// Server tetap menghitung ulang saat nota dikirim.
+  /// Server tetap menghitung ulang saat nota dikirim. Biaya layanan restoran tidak dikenakan di nota offline (server juga
+  /// tidak menambahkannya saat sinkron), supaya nota yang sudah dibayar tamu tidak ditolak karena kurang bayar.
   Future<Quote?> _localQuote(SaleDraft d) async {
     if (d.lines.isEmpty ||
         d.member != null ||
@@ -301,9 +340,9 @@ class PosRepository {
     final lines = [
       for (final l in d.lines)
         QuoteLine(
-          unitPrice: l.item.price,
-          lineTotal: l.item.price * l.qty,
-          listPrice: l.item.price,
+          unitPrice: l.price,
+          lineTotal: l.price * l.qty,
+          listPrice: l.price,
         ),
     ];
     final sub = lines.fold(Decimal.zero, (a, l) => a + l.lineTotal);
@@ -492,7 +531,14 @@ class PosRepository {
       surcharge: Decimal.zero,
       receivable: Decimal.zero,
       offline: true,
+      serviceWaived: await _serviceCharged(d.service),
     );
+  }
+
+  Future<bool> _serviceCharged(String service) async {
+    final c = service.isEmpty ? null : await offlineBox.read('fnb');
+    return c is Map &&
+        FnbInfo.fromJson(c['outlet'] as Map, null).charges(service);
   }
 
   /// Kirim satu nota antrean ke server (kunci idempotensi menjamin tidak ganda).

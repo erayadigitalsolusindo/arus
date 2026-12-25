@@ -13,25 +13,62 @@ Future<bool> showVoidSaleDialog(
   BuildContext context, {
   required String saleId,
   required String docNo,
+}) {
+  final l = AppLocalizations.of(context);
+  final repo = ProviderScope.containerOf(context).read(posRepositoryProvider);
+  return showCancelDialog(
+    context,
+    title: l.saleVoidTitle(docNo),
+    confirm: l.saleVoidConfirm,
+    submit: (reason, approverId, pin) => repo.voidSale(
+      saleId,
+      reason: reason,
+      approverId: approverId,
+      pin: pin,
+    ),
+  );
+}
+
+/// Alasan + penyetuju + PIN untuk pembatalan apa pun (nota, item pesanan). true = [submit] berhasil.
+Future<bool> showCancelDialog(
+  BuildContext context, {
+  required String title,
+  required String confirm,
+  String hint = '',
+  required Future<void> Function(String reason, String approverId, String pin)
+  submit,
 }) async =>
     await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _VoidSaleDialog(saleId: saleId, docNo: docNo),
+      builder: (_) => _CancelDialog(
+        title: title,
+        confirm: confirm,
+        hint: hint,
+        submit: submit,
+      ),
     ) ??
     false;
 
-class _VoidSaleDialog extends ConsumerStatefulWidget {
-  const _VoidSaleDialog({required this.saleId, required this.docNo});
+class _CancelDialog extends ConsumerStatefulWidget {
+  const _CancelDialog({
+    required this.title,
+    required this.confirm,
+    required this.hint,
+    required this.submit,
+  });
 
-  final String saleId;
-  final String docNo;
+  final String title;
+  final String confirm;
+  final String hint;
+  final Future<void> Function(String reason, String approverId, String pin)
+  submit;
 
   @override
-  ConsumerState<_VoidSaleDialog> createState() => _VoidSaleDialogState();
+  ConsumerState<_CancelDialog> createState() => _CancelDialogState();
 }
 
-class _VoidSaleDialogState extends ConsumerState<_VoidSaleDialog> {
+class _CancelDialogState extends ConsumerState<_CancelDialog> {
   final _reason = TextEditingController();
   final _approverKey = GlobalKey<ApproverFieldsState>();
   Approver? _approver;
@@ -58,12 +95,7 @@ class _VoidSaleDialogState extends ConsumerState<_VoidSaleDialog> {
       _error = null;
     });
     try {
-      await ref.read(posRepositoryProvider).voidSale(
-        widget.saleId,
-        reason: _reason.text.trim(),
-        approverId: _approver!.id,
-        pin: _pin,
-      );
+      await widget.submit(_reason.text.trim(), _approver!.id, _pin);
       if (mounted) Navigator.pop(context, true);
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -81,12 +113,17 @@ class _VoidSaleDialogState extends ConsumerState<_VoidSaleDialog> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return AlertDialog(
-      title: Text(l.saleVoidTitle(widget.docNo)),
+      title: Text(widget.title),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.hint.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(widget.hint),
+              ),
             TextField(
               controller: _reason,
               enabled: !_busy,
@@ -130,7 +167,7 @@ class _VoidSaleDialogState extends ConsumerState<_VoidSaleDialog> {
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: context.pal.danger),
           onPressed: _ready ? _submit : null,
-          child: Text(l.saleVoidConfirm),
+          child: Text(widget.confirm),
         ),
       ],
     );

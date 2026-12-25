@@ -2747,4 +2747,237 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setChecked => 'Status refreshed from EraPay.';
+
+  @override
+  String get fnbDineIn => 'Dine in';
+
+  @override
+  String get fnbTakeaway => 'Takeaway';
+
+  @override
+  String get fnbService => 'Service type';
+
+  @override
+  String fnbServiceCharge(String pct) {
+    return 'Service $pct%';
+  }
+
+  @override
+  String get fnbSoldOut => 'This menu item is sold out.';
+
+  @override
+  String optionRequired(int n) {
+    return 'Required, choose $n';
+  }
+
+  @override
+  String optionOptional(int n) {
+    return 'Optional, up to $n';
+  }
+
+  @override
+  String get optionSoldOut => 'All choices are sold out.';
+
+  @override
+  String get lineNote => 'Item note';
+
+  @override
+  String get lineNoteHint => 'Note, e.g. no sugar';
+
+  @override
+  String get outboxServiceWaived =>
+      'The service charge is not applied while offline. Charge the total above.';
+
+  @override
+  String receiptQueue(int no) {
+    return 'Order $no';
+  }
+
+  @override
+  String get errorOrderClosed =>
+      'This order has already been paid, cancelled or merged.';
+
+  @override
+  String get errorOrderChanged =>
+      'This order has just changed. Check its items, then try again.';
+
+  @override
+  String get errorOrderPartlyPaid =>
+      'This order is partly paid, so it cannot be merged or cancelled as a whole.';
+
+  @override
+  String get errorOrderLinePaid =>
+      'This item is partly or fully paid, so it cannot be cancelled.';
+
+  @override
+  String get errorTableOccupied => 'This table is in use by an unpaid order.';
+
+  @override
+  String get errorTableUnavailable =>
+      'This table was not found or has been archived.';
+
+  @override
+  String get errorFnbDisabled =>
+      'Restaurant Mode is not active in this outlet.';
+
+  @override
+  String get errorOptionRequired =>
+      'The menu options are incomplete or too many. Remove that line and add it again.';
+
+  @override
+  String get errorOptionUnavailable =>
+      'A menu option is sold out or has changed. Remove that line and add it again.';
+
+  @override
+  String get waiterTitle => 'Waiter Mode';
+
+  @override
+  String waiterSend(int n) {
+    return 'Send to Kitchen ($n)';
+  }
+
+  @override
+  String get waiterSending => 'Sending…';
+
+  @override
+  String get waiterResend => 'Send again';
+
+  @override
+  String waiterSent(String order) {
+    return '$order sent to the kitchen.';
+  }
+
+  @override
+  String get waiterUnsent =>
+      'NOT SENT YET. The kitchen may not have this order. Tap Send again; it will not be recorded twice.';
+
+  @override
+  String get waiterUnsentList => 'Not sent to the kitchen';
+
+  @override
+  String waiterUnsentCount(int n) {
+    return '$n items not sent';
+  }
+
+  @override
+  String get waiterStale => 'No connection. This screen may be out of date.';
+
+  @override
+  String get waiterDiscard => 'Discard unsent items';
+
+  @override
+  String get waiterDiscardAsk =>
+      'These items are removed from this phone. If they were already sent, the kitchen may have them. Check the order list.';
+
+  @override
+  String get waiterTabMenu => 'Menu';
+
+  @override
+  String get waiterTabOrder => 'Order';
+
+  @override
+  String get waiterNewItems => 'New items';
+
+  @override
+  String get waiterEstimate => 'New items (estimate)';
+
+  @override
+  String get waiterOrdered => 'Already ordered';
+
+  @override
+  String get waiterEmpty => 'No items yet. Pick from the Menu tab.';
+
+  @override
+  String get waiterGuest => 'Guest name (optional)';
+
+  @override
+  String get waiterTables => 'Tables';
+
+  @override
+  String get waiterOtherOrders => 'Orders without a table';
+
+  @override
+  String get waiterNoTables => 'This outlet has no tables yet.';
+
+  @override
+  String get waiterFree => 'Free';
+
+  @override
+  String get waiterTotal => 'Order total';
+
+  @override
+  String get waiterPaid => 'Paid';
+
+  @override
+  String get waiterRemaining => 'Remaining';
+
+  @override
+  String get waiterMove => 'Move table';
+
+  @override
+  String get waiterMoveHint => 'Choose a free table.';
+
+  @override
+  String waiterMoved(String table) {
+    return 'Moved to $table.';
+  }
+
+  @override
+  String get waiterMerge => 'Merge orders';
+
+  @override
+  String get waiterMergeHint =>
+      'Choose the order to merge into. All items move there.';
+
+  @override
+  String waiterMergeAsk(String from, String into) {
+    return 'Merge $from into $into? Merged orders cannot be separated again.';
+  }
+
+  @override
+  String get waiterMergeEmpty => 'There is no other order to merge into.';
+
+  @override
+  String waiterMerged(String into) {
+    return 'Merged into $into.';
+  }
+
+  @override
+  String get waiterUnsentFirst => 'Send the new items first.';
+
+  @override
+  String waiterCancelItem(String name) {
+    return 'Cancel $name';
+  }
+
+  @override
+  String get waiterCancelHint =>
+      'The full quantity of this item leaves the bill and the kitchen is told.';
+
+  @override
+  String waiterCancelledBy(String by, String approver) {
+    return '$by, approved by $approver';
+  }
+
+  @override
+  String waiterReady(int n) {
+    return 'Ready to serve ($n)';
+  }
+
+  @override
+  String waiterNowReady(String order, String items) {
+    return 'Ready to serve: $order ($items)';
+  }
+
+  @override
+  String get waiterServed => 'Served';
+
+  @override
+  String get waiterStatusNew => 'New';
+
+  @override
+  String get waiterStatusCooking => 'Cooking';
+
+  @override
+  String get waiterStatusReady => 'Ready';
 }

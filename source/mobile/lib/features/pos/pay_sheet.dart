@@ -1502,7 +1502,9 @@ class _ItemsSummary extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        lines[i].item.name,
+                        lines[i].options.isEmpty
+                            ? lines[i].item.name
+                            : '${lines[i].item.name} (${lines[i].optionText})',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1519,6 +1521,23 @@ class _ItemsSummary extends StatelessWidget {
               ),
             ),
           ),
+          if (quote != null && quote!.serviceCharge > Decimal.zero)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    l.fnbServiceCharge(formatQty(quote!.servicePct)),
+                    style: TextStyle(color: pal.textTertiary),
+                  ),
+                  Text(
+                    formatMoney(quote!.serviceCharge),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

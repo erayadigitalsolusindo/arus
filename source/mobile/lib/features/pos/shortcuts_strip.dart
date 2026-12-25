@@ -8,7 +8,7 @@ import '../../core/money/money.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'item_thumb.dart';
-import 'pos_controller.dart';
+import 'option_sheet.dart';
 import 'pos_models.dart';
 import 'pos_repository.dart';
 
@@ -95,7 +95,7 @@ class _ShortcutTile extends ConsumerWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: s.active
-              ? () => ref.read(cartProvider.notifier).add(s.item)
+              ? () => addToCart(context, ref, s.item)
               : null,
           child: Container(
             width: 150,
