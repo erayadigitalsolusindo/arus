@@ -501,7 +501,7 @@ func (s *Service) OpenOrders(ctx context.Context, a authz.Actor) ([]Order, error
 		if err != nil {
 			return err
 		}
-		infos, err := s.loadInfo(ctx, q, a, itemIDs, outlet.FnbEnabled)
+		infos, err := s.loadInfo(ctx, q, a, itemIDs, outlet.FnbEnabled, false)
 		if err != nil {
 			return err
 		}

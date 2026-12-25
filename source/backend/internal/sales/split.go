@@ -305,7 +305,7 @@ func (s *Service) splitOrder(ctx context.Context, tx pgx.Tx, a authz.Actor, id u
 	if err != nil {
 		return c, err
 	}
-	infos, err := s.loadInfo(ctx, q, a, ids, out.FnbEnabled)
+	infos, err := s.loadInfo(ctx, q, a, ids, out.FnbEnabled, false)
 	if err != nil {
 		return c, err
 	}

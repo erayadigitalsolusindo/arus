@@ -442,9 +442,10 @@ type serviceRate struct {
 }
 
 // useServiceRate memasang biaya layanan outlet: makan di tempat, dan bawa pulang bila outlet mengaturnya. Penjualan langsung
-// tanpa jenis pesanan (klien lama, ARUS Mobile, nota offline) tidak dikenai.
+// tanpa jenis pesanan (klien lama) tidak dikenai. Nota offline juga tidak: tamu sudah membayar jumlah yang dihitung perangkat
+// tanpa layanan, jadi menambahkannya saat sinkron membuat nota kurang bayar.
 func (n *norm) useServiceRate(o gen.SalesOutletInfoRow) {
-	if n.rate == nil && o.FnbEnabled && (n.service == "dine_in" || n.service == "takeaway" && o.ServiceTakeaway) {
+	if n.rate == nil && !n.offline && o.FnbEnabled && (n.service == "dine_in" || n.service == "takeaway" && o.ServiceTakeaway) {
 		n.rate = &serviceRate{pct: o.ServicePct, taxable: o.ServiceTaxable}
 	}
 }
@@ -737,7 +738,7 @@ type totals struct {
 
 var hundred = decimal.NewFromInt(100)
 
-func (s *Service) loadInfo(ctx context.Context, q *gen.Queries, a authz.Actor, ids []uuid.UUID, fnb bool) (map[uuid.UUID]*itemInfo, error) {
+func (s *Service) loadInfo(ctx context.Context, q *gen.Queries, a authz.Actor, ids []uuid.UUID, fnb, offline bool) (map[uuid.UUID]*itemInfo, error) {
 	rows, err := q.SalesItemsForPricing(ctx, gen.SalesItemsForPricingParams{TenantID: a.TenantID, OutletID: a.OutletID, Ids: ids})
 	if err != nil {
 		return nil, err
@@ -777,7 +778,7 @@ func (s *Service) loadInfo(ctx context.Context, q *gen.Queries, a authz.Actor, i
 		}
 	}
 	if fnb {
-		opts, err := menuoption.ForItems(ctx, q, a.TenantID, ids)
+		opts, err := menuoption.ForItems(ctx, q, a.TenantID, ids, offline)
 		if err != nil {
 			return nil, err
 		}
@@ -1160,7 +1161,7 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 			ids = append(ids, l.in.ItemID)
 		}
 	}
-	infos, err := s.loadInfo(ctx, q, a, ids, out.FnbEnabled)
+	infos, err := s.loadInfo(ctx, q, a, ids, out.FnbEnabled, n.offline)
 	if err != nil {
 		return err
 	}
@@ -1744,7 +1745,7 @@ func (s *Service) quoteTx(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm,
 			ids = append(ids, l.in.ItemID)
 		}
 	}
-	infos, err := s.loadInfo(ctx, q, a, ids, o.FnbEnabled)
+	infos, err := s.loadInfo(ctx, q, a, ids, o.FnbEnabled, n.offline)
 	if err != nil {
 		return Quote{}, err
 	}

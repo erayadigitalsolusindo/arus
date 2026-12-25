@@ -358,7 +358,7 @@ func mapErr(err error) error {
 func (s *Service) Menu(ctx context.Context, a authz.Actor) (Menu, error) {
 	out := Menu{Groups: []Group{}, Items: map[uuid.UUID][]uuid.UUID{}}
 	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
-		byItem, err := ForItems(ctx, gen.New(tx), a.TenantID, nil)
+		byItem, err := ForItems(ctx, gen.New(tx), a.TenantID, nil, false)
 		if err != nil {
 			return err
 		}
@@ -377,8 +377,9 @@ func (s *Service) Menu(ctx context.Context, a authz.Actor) (Menu, error) {
 	return out, err
 }
 
-// ForItems membaca kelompok aktif beserta pilihan aktifnya per menu; items nil = semua menu.
-func ForItems(ctx context.Context, q *gen.Queries, tenant uuid.UUID, items []uuid.UUID) (map[uuid.UUID][]Group, error) {
+// ForItems membaca kelompok aktif beserta pilihan aktifnya per menu; items nil = semua menu. withInactive ikut membawa pilihan
+// yang sedang habis (nota offline: dipilih saat masih ada).
+func ForItems(ctx context.Context, q *gen.Queries, tenant uuid.UUID, items []uuid.UUID, withInactive bool) (map[uuid.UUID][]Group, error) {
 	links, err := q.OptionLinks(ctx, gen.OptionLinksParams{TenantID: tenant, ItemIds: items})
 	if err != nil || len(links) == 0 {
 		return map[uuid.UUID][]Group{}, err
@@ -396,7 +397,7 @@ func ForItems(ctx context.Context, q *gen.Queries, tenant uuid.UUID, items []uui
 	}
 	choices := make(map[uuid.UUID][]Choice, len(ids))
 	for _, r := range rows {
-		if r.Active {
+		if r.Active || withInactive {
 			choices[r.GroupID] = append(choices[r.GroupID], toChoice(r))
 		}
 	}
