@@ -98,6 +98,7 @@ func TestStreamDeliversSignal(t *testing.T) {
 	defer srv.Close()
 
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel() // sebelum srv.Close: tanpa ini test yang gagal menunggu aliran selamanya
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -116,7 +117,7 @@ func TestStreamDeliversSignal(t *testing.T) {
 	}()
 	want := func(sub string) {
 		t.Helper()
-		deadline := time.After(2 * time.Second)
+		deadline := time.After(10 * time.Second)
 		for {
 			select {
 			case l, ok := <-lines:

@@ -61,7 +61,7 @@ func TestDangerResetPaymentMethods(t *testing.T) {
 	q(`SELECT count(*) FROM sales WHERE tenant_id = $1`, &sales)
 	q(`SELECT count(*) FROM sale_lines WHERE tenant_id = $1`, &lines)
 	q(`SELECT count(*) FROM sale_payments WHERE tenant_id = $1`, &pays)
-	q(`SELECT string_agg(name, ',' ORDER BY name) FROM payment_methods WHERE tenant_id = $1`, &names)
+	q(`SELECT string_agg(name, ',' ORDER BY name COLLATE "C") FROM payment_methods WHERE tenant_id = $1`, &names) // "C": urutan huruf berbeda antara image Postgres Alpine dan Debian
 	if sales+lines+pays != 0 {
 		t.Fatalf("transaksi tersisa: sales=%d lines=%d pays=%d", sales, lines, pays)
 	}
