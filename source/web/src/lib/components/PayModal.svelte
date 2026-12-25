@@ -7,6 +7,7 @@
   import Select from '#lib/components/Select.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import { newIdempotencyKey, sales, type Quote, type Sale, type SaleInput } from '#lib/sales/api.ts';
+  import { orders } from '#lib/orders/api.ts';
   import { approvals, type Approver } from '#lib/approval/api.ts';
   import { paymentMethodsLookup, type PaymentMethod } from '#lib/catalog/api.ts';
   import { centsToNumber, toCents } from '#lib/pos/money.ts';
@@ -24,6 +25,7 @@
     onclose,
     ondone,
     edit,
+    order,
     member = null,
     credit = null,
     onwait,
@@ -47,6 +49,8 @@
     ondone: () => void;
     /** Mode edit nota: simpan sebagai revisi nota `id` (alasan sudah diisi di layar kasir; penyetuju ikut di build()). */
     edit?: { id: string; reason: string };
+    /** Membayar pesanan terbuka dengan id ini (itemnya diambil server dari pesanan). */
+    order?: string;
     /** Member yang dipilih di kasir (kredit hanya untuk member) dan syarat kreditnya dari quote. */
     member?: { id: string; name: string; deposit?: string } | null;
     credit?: Quote['credit'] | null;
@@ -391,7 +395,7 @@
             return { method_id: m.id, amount: dec(toCents(f.amount)), ...(ref ? { ref_no: ref } : {}) };
           })
         };
-      done = edit ? await sales.edit(edit.id, { ...payload, reason: edit.reason }, key) : await sales.create(payload, key);
+      done = edit ? await sales.edit(edit.id, { ...payload, reason: edit.reason }, key) : order ? await orders.pay(order, payload, key) : await sales.create(payload, key);
     } catch (e) {
       error = describe(e);
     } finally {

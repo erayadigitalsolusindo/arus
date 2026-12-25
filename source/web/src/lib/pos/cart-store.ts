@@ -17,6 +17,8 @@ export type StoredLine = {
   imageId: string | null;
   /** Pilihan menu (varian/tambahan); tidak ada = tanpa pilihan (juga keranjang yang tersimpan sebelum fitur ini). */
   options?: StoredOption[];
+  /** Catatan baris (Mode Restoran). */
+  note?: string;
 };
 
 /** Satu rincian biaya lain-lain (nama + jumlah desimal bertitik). */
@@ -51,7 +53,8 @@ function validLine(l: unknown): l is StoredLine {
   const x = l as Record<string, unknown>;
   return (
     str(x.key) && str(x.id) && strOrNull(x.unitId) && str(x.sku) && str(x.name) && str(x.unit) && str(x.price) && str(x.qty) && typeof x.goods === 'boolean' && strOrNull(x.imageId) &&
-    (x.options === undefined || (Array.isArray(x.options) && x.options.every(validOption)))
+    (x.options === undefined || (Array.isArray(x.options) && x.options.every(validOption))) &&
+    (x.note === undefined || str(x.note))
   );
 }
 

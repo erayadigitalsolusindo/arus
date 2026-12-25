@@ -29,7 +29,7 @@ export default {
   loaded: '{shown} dari {total} baris · {actors} pelaku',
   noMatch: 'Tidak ada baris yang cocok dengan pencarian.',
   tailing: 'Menunggu entri baru…',
-  entities: { ias: 'IAS', user: 'Pengguna', role: 'Role', outlet: 'Outlet', session: 'Sesi', tenant: 'Tenant', unit: 'Satuan', category: 'Kategori', brand: 'Brand', principal: 'Principal', supplier: 'Suplier', salesperson: 'Salesman', option_group: 'Pilihan Menu', item: 'Item', member: 'Member', member_level: 'Level Member', voucher: 'Kupon', payment_method: 'Metode Pembayaran', danger_zone: 'Danger Zone', purchase: 'Pembelian', purchase_return: 'Retur Pembelian', sale_return: 'Retur Penjualan', member_deposit: 'Deposit Member', supplier_credit: 'Kredit Pemasok', shift: 'Shift Kasir', },
+  entities: { ias: 'IAS', user: 'Pengguna', role: 'Role', outlet: 'Outlet', session: 'Sesi', tenant: 'Tenant', unit: 'Satuan', category: 'Kategori', brand: 'Brand', principal: 'Principal', supplier: 'Suplier', salesperson: 'Salesman', option_group: 'Pilihan Menu', fnb_order: 'Pesanan', item: 'Item', member: 'Member', member_level: 'Level Member', voucher: 'Kupon', payment_method: 'Metode Pembayaran', danger_zone: 'Danger Zone', purchase: 'Pembelian', purchase_return: 'Retur Pembelian', sale_return: 'Retur Penjualan', member_deposit: 'Deposit Member', supplier_credit: 'Kredit Pemasok', shift: 'Shift Kasir', },
   actions: {
     receivable_opening: 'Mencatat saldo awal piutang',
     receivable_opening_void: 'Membatalkan saldo awal piutang',
@@ -91,6 +91,8 @@ export default {
     option_group_create: 'Menambah kelompok pilihan menu',
     option_group_update: 'Mengubah kelompok pilihan menu',
     option_group_active: 'Mengubah status kelompok pilihan menu',
+    fnb_order_create: 'Membuat pesanan',
+    fnb_order_cancel: 'Membatalkan pesanan',
     brand_create: 'Menambah brand',
     brand_update: 'Mengubah brand',
     brand_active: 'Mengubah status brand',

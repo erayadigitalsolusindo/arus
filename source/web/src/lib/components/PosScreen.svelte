@@ -30,6 +30,8 @@
   import ShiftCloseModal from '#lib/components/ShiftCloseModal.svelte';
   import { shifts, type Shift } from '#lib/shift/api.ts';
   import MenuOptionsModal from '#lib/components/MenuOptionsModal.svelte';
+  import OrdersModal from '#lib/components/OrdersModal.svelte';
+  import { orders, type Order, type ServiceType } from '#lib/orders/api.ts';
   import VoucherModal from '#lib/components/VoucherModal.svelte';
   import MoneyInput from '#lib/components/MoneyInput.svelte';
   import { fitText } from '#lib/fitText.ts';
@@ -37,7 +39,7 @@
   import { shortcuts as slotApi, SHORTCUT_SLOTS, type Shortcut } from '#lib/pos/shortcuts.ts';
   import PriceOverrideModal from '#lib/components/PriceOverrideModal.svelte';
   import type { Approver } from '#lib/approval/api.ts';
-  import { sales, type Quote, type SaleInput } from '#lib/sales/api.ts';
+  import { newIdempotencyKey, sales, type Quote, type SaleInput } from '#lib/sales/api.ts';
   import { approvals as approvalApi } from '#lib/approval/api.ts';
   import { members as memberApi } from '#lib/members/api.ts';
   import { page } from '$app/state';
@@ -57,7 +59,7 @@
   const basePath = $derived(classic ? '/kasirb' : '/kasir');
 
   // Satu baris keranjang. `price` = harga per satuan baris (string desimal dari API); `qty` = string yang diketik pengguna.
-  type Line = { key: string; id: string; override: string | null; disc: string | null; discTotal: boolean; unitId: string | null; sku: string; name: string; unit: string; price: string; qty: string; goods: boolean; imageId: string | null; options?: StoredOption[] };
+  type Line = { key: string; id: string; override: string | null; disc: string | null; discTotal: boolean; unitId: string | null; sku: string; name: string; unit: string; price: string; qty: string; goods: boolean; imageId: string | null; options?: StoredOption[]; note?: string; /** Sudah tersimpan di pesanan server: hanya dilihat. */ sent?: boolean };
 
   const PAGE = 24;
   // Daftar shortcut yang ditampilkan di bantuan (F1); urutan = urutan kerja kasir.
@@ -162,11 +164,12 @@
   const restored = session.tenant && session.outlet && session.user ? loadCart(cartStorageKey(session.tenant.id, session.outlet.id, session.user.id)) : null;
   let cart = $state<Line[]>(restored ? restored.lines.map((l) => ({ ...l, override: null, disc: null, discTotal: false })) : []);
 
-  const cartSnapshot = (): StoredCart => ({ lines: cart.map(({ override: _o, disc: _d, discTotal: _t, ...l }) => l), otherCost, costs: $state.snapshot(costs), taxOn, note, member: $state.snapshot(member), redeem, salesperson: $state.snapshot(salesperson), vouchers: $state.snapshot(vouchers) });
+  const cartSnapshot = (): StoredCart => ({ lines: cart.map(({ override: _o, disc: _d, discTotal: _t, sent: _s, ...l }) => l), otherCost, costs: $state.snapshot(costs), taxOn, note, member: $state.snapshot(member), redeem, salesperson: $state.snapshot(salesperson), vouchers: $state.snapshot(vouchers) });
 
   $effect(() => {
     const snapshot = cartSnapshot();
-    if (storeKey && !editSale) saveCart(storeKey, snapshot);
+    // shortcut: item yang belum dikirim ke pesanan terbuka hilang bila tab ditutup; simpan bersama id pesanannya bila ternyata mengganggu.
+    if (storeKey && !editSale) saveCart(storeKey, order ? { ...snapshot, lines: [] } : snapshot);
   });
 
   // ---------- Nota pending ----------
@@ -193,7 +196,7 @@
   let holdAsk = $state(false);
   let holdLabel = $state('');
   function askHold() {
-    if (!cart.length) return;
+    if (!cart.length || order) return;
     if (pending.length >= MAX_PENDING) return flash(t('pos.pendingFull', { max: MAX_PENDING }));
     holdLabel = member?.name ?? ''; // usulan: nama member bila ada
     holdAsk = true;
@@ -208,6 +211,7 @@
     flash(t('pos.pendingSaved', { no: r.no }));
   }
   function openPending(n: PendingNote) {
+    if (order && !leaveOrder()) return;
     // Keranjang yang sedang berisi otomatis diparkir dulu (menggantikan slot nota yang dibuka).
     // Nota dengan tagihan QRISGate tetap di daftar sampai nota tersimpan, supaya tagihannya tidak hilang bila modal bayar ditutup.
     const resumable = !!n.era && !editSale;
@@ -356,9 +360,12 @@
       const groups = optionsFor(l.id);
       if (groups.length) return void (choosing = { line: l, qty, groups });
     }
-    const key = lineKey(l.id, l.unit, l.options);
+    if (orderBusy) return flash(t('pos.orders.busy'));
+    const base = lineKey(l.id, l.unit, l.options);
     const m = toMilli(qty) > 0n ? toMilli(qty) : 1000n;
-    const existing = cart.find((x) => x.key === key);
+    // Baris yang sudah terkirim atau bercatatan tidak digabung: catatannya hanya untuk porsi itu.
+    const existing = cart.find((x) => !x.sent && !x.note?.trim() && lineKey(x.id, x.unit, x.options) === base);
+    const key = existing?.key ?? (cart.some((x) => x.key === base) ? `${base}#${crypto.randomUUID()}` : base);
     if (existing) {
       existing.qty = fmtMilli(toMilli(existing.qty) + m);
       // Barang yang baru ditambah selalu naik ke paling atas supaya kasir langsung melihatnya.
@@ -397,8 +404,9 @@
     return f ? `${i}.${f}` : `${i}`;
   }
 
+  const locked = (l: Line) => !!l.sent || orderBusy;
   const remove = (key: string) => {
-    cart = cart.filter((l) => l.key !== key);
+    cart = cart.filter((l) => l.key !== key || locked(l));
     if (!needsApproval()) approval = null;
   };
 
@@ -488,6 +496,7 @@
   }
   /** Pindah tampilan kasir; pilihan diingat sehingga login berikutnya langsung ke tampilan itu. Keranjang ikut (tersimpan di peramban). */
   function switchLayout(to: PosLayout) {
+    if (order && !leaveOrder()) return;
     setPosLayout(to);
     void goto(posPath(to));
   }
@@ -540,7 +549,7 @@
 
   // forPay: sertakan persetujuan (PIN) untuk dikirim saat simpan nota; quote TIDAK pernah membawa PIN.
   const buildSale = (withNote = true, forPay = false): Omit<SaleInput, 'payments'> => ({
-    lines: cart.map((l) => ({ item_id: l.id, ...(l.unitId ? { unit_id: l.unitId } : {}), qty: fmtMilli(toMilli(l.qty)), ...(l.override ? { unit_price: l.override } : {}), ...(l.disc ? { discount: discountOf(l) } : {}), ...(l.options?.length ? { options: l.options.map((o) => o.id) } : {}) })),
+    lines: cart.filter((l) => !l.sent).map((l) => ({ item_id: l.id, ...(l.unitId ? { unit_id: l.unitId } : {}), qty: fmtMilli(toMilli(l.qty)), ...(l.override ? { unit_price: l.override } : {}), ...(l.disc ? { discount: discountOf(l) } : {}), ...(l.options?.length ? { options: l.options.map((o) => o.id) } : {}), ...(withNote && l.note?.trim() ? { note: l.note.trim() } : {}) })),
     ...(forPay && editSale && editApproverId ? { approval: { user_id: editApproverId, pin: editPin } } : forPay && approval && needsApproval() ? { approval: { user_id: approval.id, pin: approval.pin } } : {}),
     ...(costRows.length ? { other_costs: costRows } : otherCostValue && !costs.length ? { other_cost: otherCostValue } : {}),
     apply_tax: taxOn,
@@ -581,9 +590,10 @@
       // Keranjang yang sedang berisi diparkir dulu (tidak hilang).
       const parked = parkInto(pending, '');
       if (parked) setPending(parked.list);
-      cart = s.lines.map((l) => {
+      cart = s.lines.map((l, i) => {
         const hasDisc = Number(l.discount) > 0;
-        return { key: lineKey(l.item_id, l.unit, l.options), options: l.options?.map(({ id, name }) => ({ id, name })), id: l.item_id, override: null, disc: hasDisc ? l.discount : null, discTotal: hasDisc, unitId: l.unit_id, sku: l.sku, name: l.name, unit: l.unit, price: l.unit_price, qty: l.qty, goods: true, imageId: null };
+        // Nota dari pesanan bisa punya baris kembar.
+        return { key: `${lineKey(l.item_id, l.unit, l.options)}#${i}`, note: l.note, options: l.options?.map(({ id, name }) => ({ id, name })), id: l.item_id, override: null, disc: hasDisc ? l.discount : null, discTotal: hasDisc, unitId: l.unit_id, sku: l.sku, name: l.name, unit: l.unit, price: l.unit_price, qty: l.qty, goods: true, imageId: null };
       });
       costs = s.other_costs.map((c) => ({ label: c.name, amount: c.amount }));
       otherCost = costs.length === 0 && Number(s.other_cost) > 0 ? s.other_cost : '';
@@ -622,6 +632,151 @@
       });
     }
   });
+
+  // ---------- Pesanan terbuka di server (Mode Restoran) ----------
+  // Keranjang = item yang belum dikirim di depan, disusul isi pesanan dari server (sent). Urutannya sama dengan quote.lines.
+  type OrderCtx = { id: string; no: number; label: string; service: ServiceType; outletId: string };
+  let order = $state<OrderCtx | null>(null);
+  let orderBusy = $state(false); // sedang mengirim: keranjang dikunci supaya item yang baru diketik tidak tertimpa jawaban server
+  let orderTick = $state(0); // naik = hitung ulang dan ambil isi pesanan terbaru
+  let ordersOpen = $state(false);
+  let orderAsk = $state(false);
+  let orderLabel = $state('');
+  let orderService = $state<ServiceType>('dine_in');
+  const unsent = $derived(cart.filter((l) => !l.sent));
+  const orderTitle = (o: OrderCtx) => [t('pos.orders.no', { no: o.no }), t(`pos.orders.${o.service}`), o.label].filter(Boolean).join(' · ');
+  const closedError = () => new ApiError(409, 'ORDER_CLOSED', '');
+  // Kirim ulang isi yang sama setelah gagal memakai kunci yang sama, jadi tidak tersimpan dua kali.
+  let sendKey = { body: '', key: '' };
+  function keyFor(body: string) {
+    if (sendKey.body !== body) sendKey = { body, key: newIdempotencyKey() };
+    return sendKey.key;
+  }
+  const sentLines = (q: Quote): Line[] =>
+    q.lines.map((l, i) => ({ key: `sent:${i}`, sent: true, id: l.item_id, unitId: l.unit_id, sku: l.sku, name: l.name, unit: l.unit, price: l.unit_price, qty: l.qty, note: l.note, options: l.options?.map(({ id, name }) => ({ id, name })), goods: true, imageId: null, override: null, disc: null, discTotal: false }));
+  /** Pesanan dibayar/dibatalkan dari perangkat lain: item yang belum dikirim tetap ada sebagai keranjang biasa. */
+  function orderFailed(e: unknown) {
+    if (order && e instanceof ApiError && (e.code === 'ORDER_CLOSED' || e.code === 'NOT_FOUND')) {
+      cart = unsent;
+      order = null;
+    }
+    orderTick++;
+    flash(errorMessage(e));
+  }
+  function askOrder() {
+    if (cart.some((l) => l.override || l.disc)) return flash(t('pos.orders.noOverride'));
+    if (order) return void saveItems();
+    orderLabel = '';
+    orderService = 'dine_in';
+    orderAsk = true;
+  }
+  async function createOrder() {
+    if (orderBusy) return;
+    orderBusy = true;
+    try {
+      const input = { service_type: orderService, label: orderLabel.trim(), lines: buildSale().lines };
+      const o = await orders.create(input, keyFor(JSON.stringify(input)));
+      sendKey = { body: '', key: '' };
+      orderAsk = false;
+      resetCart();
+      flash(t('pos.orders.saved', { no: o.queue_no }));
+    } catch (e) {
+      orderFailed(e);
+    } finally {
+      orderBusy = false;
+    }
+  }
+  /** Kirim item baru ke pesanan yang sedang dibuka, lalu tampilkan isi terbarunya. */
+  async function sendItems(ctx: OrderCtx) {
+    const lines = buildSale().lines;
+    if (!lines.length) return;
+    const o = await orders.add(ctx.id, lines, keyFor(ctx.id + JSON.stringify(lines)));
+    sendKey = { body: '', key: '' };
+    if (!o.quote) {
+      cart = [];
+      order = null;
+      throw closedError();
+    }
+    cart = sentLines(o.quote);
+  }
+  async function saveItems() {
+    if (!order || orderBusy) return;
+    const { no } = order;
+    orderBusy = true;
+    try {
+      await sendItems(order);
+      resetCart();
+      flash(t('pos.orders.saved', { no }));
+    } catch (e) {
+      orderFailed(e);
+    } finally {
+      orderBusy = false;
+    }
+  }
+  async function payOrder() {
+    if (!order || orderBusy) return;
+    const { id } = order;
+    orderBusy = true;
+    try {
+      await sendItems(order);
+      const o = await orders.quote(id, buildSale(false)); // total terbaru: perangkat lain mungkin baru menambah item
+      if (!o.quote) throw closedError();
+      cart = sentLines(o.quote);
+      quote = o.quote;
+      quoteError = '';
+      quoteFor = cartKey;
+      if (!o.quote.lines.some((l) => l.issue)) paying = true;
+    } catch (e) {
+      orderFailed(e);
+    } finally {
+      orderBusy = false;
+    }
+  }
+  async function openOrder(id: string) {
+    if (orderBusy) return;
+    if (order?.id === id) return closeOrders();
+    if (order && !leaveOrder()) return;
+    if (cart.length && pending.length >= MAX_PENDING) return flash(t('pos.pendingFull', { max: MAX_PENDING }));
+    orderBusy = true;
+    try {
+      const o: Order = await orders.get(id);
+      if (!o.quote) throw closedError();
+      const parked = parkInto(pending); // keranjang yang sedang berisi tidak hilang
+      if (parked) setPending(parked.list);
+      resetCart();
+      order = { id, no: o.queue_no, label: o.label, service: o.service_type, outletId: session.outlet?.id ?? '' };
+      cart = sentLines(o.quote);
+      ordersOpen = false;
+      if (parked) flash(t('pos.pendingSaved', { no: parked.no }));
+    } catch (e) {
+      orderFailed(e);
+    } finally {
+      orderBusy = false;
+    }
+  }
+  function closeOrders() {
+    ordersOpen = false;
+    orderTick++; // pesanan yang sedang dibuka mungkin baru dibatalkan dari daftar
+  }
+  /** Tutup tampilan pesanan (pesanannya tetap terbuka di server). false = kasir membatalkan karena ada item belum dikirim. */
+  function leaveOrder(): boolean {
+    if (orderBusy || (unsent.length > 0 && !confirm(t('pos.orders.leaveAsk')))) return false;
+    resetCart();
+    return true;
+  }
+  /** Kosongkan isian; isi pesanan yang sudah tersimpan tidak ikut terhapus. */
+  function clearCart() {
+    if (orderBusy) return;
+    cart = cart.filter((l) => l.sent);
+    approval = null;
+    redeem = '';
+    vouchers = [];
+  }
+  // Pindah outlet: pesanan hanya bisa dibuka dari outletnya.
+  $effect(() => {
+    if (order && session.outlet?.id && session.outlet.id !== order.outletId) untrack(resetCart);
+  });
+
   // Potongan manual disimpan per satuan (Rp) agar ikut menyesuaikan saat qty diubah; server menerima total potongan baris.
   function discountOf(l: Line): string {
     const c = l.discTotal ? toCents(l.disc ?? '0') : lineTotal(toCents(l.disc ?? '0'), toMilli(l.qty));
@@ -658,7 +813,13 @@
     return Math.max(0, Math.min(liveMember.points, Math.floor(Number(base) / 100 / pointValue)));
   });
   let qseq = 0;
-  const cartKey = $derived(JSON.stringify(buildSale(false)));
+  const saleBody = $derived(JSON.stringify(buildSale(false)));
+  const cartKey = $derived(`${order?.id ?? ''}:${orderTick}:${cart.length - unsent.length}|${saleBody}`);
+  async function quoteOrder(id: string, body: Omit<SaleInput, 'payments'>): Promise<Quote> {
+    const o = await orders.quote(id, body);
+    if (!o.quote) throw closedError();
+    return o.quote;
+  }
   const fresh = $derived(quote !== null && quoteFor === cartKey && !quoteError);
   const grand = $derived(quote ? toCents(quote.total) : 0n);
   const taxStore = $derived(quote ? toCents(quote.tax_store) : 0n);
@@ -714,12 +875,16 @@
       return;
     }
     const mine = ++qseq;
+    const raw = saleBody;
+    const orderId = order?.id;
     quoting = true;
     const timer = setTimeout(async () => {
       try {
-        const body = JSON.parse(key);
-        const r = editSale ? await sales.quoteEdit(editSale.id, body) : await sales.quote(body);
+        const body = JSON.parse(raw);
+        const r = editSale ? await sales.quoteEdit(editSale.id, body) : orderId ? await quoteOrder(orderId, body) : await sales.quote(body);
         if (mine !== qseq) return;
+        // Perangkat lain menambah item: tampilkan, lalu efek ini menghitung ulang.
+        if (orderId && r.lines.length !== cart.length) return void (cart = [...unsent, ...sentLines({ ...r, lines: r.lines.slice(unsent.length) })]);
         const before = quote?.lines.filter((l) => l.issue).length ?? 0;
         quote = r;
         quoteError = '';
@@ -727,6 +892,7 @@
         if (bad >= 0 && r.lines.filter((l) => l.issue).length > before) flash(`${cart[bad]?.name ?? ''}: ${issueTextOf(r, bad)}`);
       } catch (e) {
         if (mine !== qseq) return;
+        if (orderId && e instanceof ApiError && (e.code === 'ORDER_CLOSED' || e.code === 'NOT_FOUND')) return orderFailed(e);
         quote = null;
         quoteError = e instanceof ApiError && e.code === 'VALIDATION' ? validationText(e) : errorMessage(e);
         // Pilihan baru saja diubah atau habis: muat ulang supaya barang bisa ditambahkan lagi dengan pilihan terbaru.
@@ -764,6 +930,7 @@
       shiftOpenDlg = true;
       return;
     }
+    if (order) return void payOrder();
     paying = true;
   }
   function shiftOpened(s: Shift) {
@@ -774,6 +941,7 @@
   }
   function resetCart() {
     cart = [];
+    order = null;
     approval = null;
     note = '';
     otherCost = '';
@@ -1075,7 +1243,8 @@
 
   // ---------- Shortcut keyboard (daftar lengkap: F1) ----------
   let keysOpen = $state(false);
-  const payDisabled = $derived(!fresh || quoting || hasIssue || grand <= 0n || !editReady);
+  const payDisabled = $derived(!fresh || quoting || hasIssue || grand <= 0n || !editReady || orderBusy);
+  const orderSaveDisabled = $derived(!unsent.length || !fresh || quoting || hasIssue || orderBusy);
 
   /** QTY di baris keranjang: Enter / ↓ ke QTY baris berikutnya (baris terakhir → kolom cari), ↑ ke baris sebelumnya. */
   function qtyNav(e: KeyboardEvent, key: string) {
@@ -1129,7 +1298,7 @@
         return act(openSalesperson);
       case 'F7':
         return act(() => {
-          if (cart.length && !editSale) askHold();
+          if (cart.length && !editSale && !order) askHold();
         });
       case 'F8':
         return act(() => (pendingOpen = true));
@@ -1151,13 +1320,14 @@
     if (e.key === 'ArrowDown') return act(() => selectLine(1));
     if (sel < 0) return;
     const line = cart[sel];
-    if (e.code === 'Equal' || e.code === 'NumpadAdd') return act(() => issueOf(sel) !== 'STOCK_INSUFFICIENT' && (line.qty = bump(line.qty, 1)));
-    if (e.code === 'Minus' || e.code === 'NumpadSubtract') return act(() => (line.qty = bump(line.qty, -1)));
-    if (e.key === 'Delete') return act(() => {
+    const change = (fn: () => void) => act(() => !locked(line) && fn());
+    if (e.code === 'Equal' || e.code === 'NumpadAdd') return change(() => issueOf(sel) !== 'STOCK_INSUFFICIENT' && (line.qty = bump(line.qty, 1)));
+    if (e.code === 'Minus' || e.code === 'NumpadSubtract') return change(() => (line.qty = bump(line.qty, -1)));
+    if (e.key === 'Delete') return change(() => {
       remove(line.key);
       selKey = cart[Math.min(sel, cart.length - 1)]?.key ?? '';
     });
-    if (e.key.toLowerCase() === 'e') return act(() => (editing = sel));
+    if (e.key.toLowerCase() === 'e') return change(() => !order && (editing = sel));
   }
 
   // Item pertama yang ditambahkan tidak perlu memicu muat ulang katalog; efek ini hanya menjaga fokus setelah modal.
@@ -1168,6 +1338,24 @@
 
 <svelte:head><title>{t('pos.docTitle')}</title></svelte:head>
 <svelte:window {onkeydown} />
+
+{#snippet orderBanner(btn: string)}
+  {#if order}
+    <div class="mx-3 mt-2 flex shrink-0 items-center gap-2 rounded-lg border border-[var(--color-primary-500)] bg-[color-mix(in_oklab,var(--color-primary-500)_10%,transparent)] px-3 py-2">
+      <i class="icon-utensils text-[15px] text-[var(--color-primary-600)]"></i>
+      <span class="min-w-0 grow truncate text-[13px] font-bold">{orderTitle(order)}</span>
+      <button type="button" class="{btn} shrink-0" disabled={orderBusy} onclick={leaveOrder}>{t('pos.orders.leave')}</button>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet lineNote(l: Line)}
+  {#if activeFnbService() && !l.sent}
+    <input bind:value={l.note} disabled={orderBusy} maxlength="200" autocomplete="off" aria-label={t('pos.orders.lineNote')} placeholder={t('pos.orders.lineNotePh')} class="mt-1.5 block h-8 w-full max-w-md rounded border border-[var(--border-default)] bg-[var(--surface-base)] px-2 text-[12px] outline-none focus:border-[var(--color-primary-500)]" />
+  {:else if l.note}
+    <span class="block text-[12px] italic text-[var(--text-secondary)]">{l.note}</span>
+  {/if}
+{/snippet}
 
 {#if !classic}
 <div class="flex flex-col h-dvh overflow-hidden bg-[var(--surface-sunken)] text-[var(--text-primary)]">
@@ -1386,6 +1574,9 @@
             {#if pending.length}<span class="absolute -top-1 -end-1 min-w-4 h-4 px-1 grid place-items-center rounded-full bg-[var(--color-warning-500)] text-black text-[10px] font-bold tabular-nums">{pending.length}</span>{/if}
           </button>
         {/if}
+        {#if activeFnbService() && !editSale}
+          <button type="button" class="header-icon-btn" aria-label={t('pos.orders.title')} title={t('pos.orders.title')} onclick={() => (ordersOpen = true)}><i class="icon-utensils text-[16px]"></i></button>
+        {/if}
         <div class="min-w-0 ps-1 leading-tight">
           <div class="text-[11.5px] font-semibold">{t('pos.customer')}</div>
           <div class="text-[11px] truncate {member ? 'font-bold uppercase text-[var(--text-secondary)]' : 'text-[var(--text-tertiary)]'}">{member ? `${member.name} [${member.code}]` : t('pos.customerGeneral')}</div>
@@ -1414,7 +1605,7 @@
           </button>
         {/if}
         {#if cart.length}
-          <button type="button" class="header-icon-btn" aria-label={t('pos.clearCart')} title={t('pos.clearCart')} onclick={() => ((cart = []), (approval = null), (redeem = ''), (vouchers = []))}>
+          <button type="button" class="header-icon-btn" aria-label={t('pos.clearCart')} title={t('pos.clearCart')} onclick={clearCart}>
             <i class="icon-trash-2 text-[15px]"></i>
           </button>
         {/if}
@@ -1442,6 +1633,8 @@
           {/if}
         </div>
       {/if}
+
+      {@render orderBanner('btn btn-sm')}
 
       <!-- Total besar -->
       <div class="px-4 py-3 text-end shrink-0" aria-live="polite">
@@ -1476,13 +1669,18 @@
                 {#if l.options?.length}<div class="text-[11.5px] text-[var(--text-secondary)]">{optionText(l)}</div>{/if}
                 <div class="text-[11px] text-[var(--text-tertiary)]">{t('pos.unitPrice', { price: money(toCents(fresh && quote?.lines[i] ? quote.lines[i].unit_price : l.price)) })} / {l.unit}</div>
               </div>
+              {#if !order}
               <button type="button" class="grid place-items-center size-7 rounded bg-[var(--surface-sunken)] text-[var(--text-secondary)]" aria-label={t('pos.override.button')} title={t('pos.override.button')} onclick={() => (editing = i)}>
                 <i class="icon-pencil text-[13px]"></i>
               </button>
+              {/if}
+              {#if !l.sent}
               <button type="button" class="grid place-items-center size-7 rounded bg-[color-mix(in_oklab,var(--color-danger-500)_14%,transparent)] text-[var(--color-danger-600)]" aria-label={t('pos.remove')} title={t('pos.remove')} onclick={() => remove(l.key)}>
                 <i class="icon-trash-2 text-[13px]"></i>
               </button>
+              {/if}
             </div>
+            {@render lineNote(l)}
             {#if l.override}
               <p class="mt-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--color-warning-600)]">
                 <i class="icon-badge-check"></i>{t('pos.override.badge')}{approval ? ` · ${t('pos.override.approvedBy', { name: approval.name })}` : ''}
@@ -1497,6 +1695,9 @@
             {/if}
             {#if issueOf(i)}<p role="alert" class="mt-1.5 text-[11.5px] font-semibold text-[var(--color-danger-600)]"><i class="icon-triangle-alert me-1"></i>{issueText(i)}</p>{/if}
             <div class="mt-2 flex items-end justify-between gap-2">
+              {#if locked(l)}
+              <span class="text-[13px] font-semibold tabular-nums">{l.qty} {l.unit}{#if l.sent}<span class="ms-2 text-[11px] font-normal text-[var(--color-success-600)]"><i class="icon-check me-0.5"></i>{t('pos.orders.sent')}</span>{/if}</span>
+              {:else}
               <div class="flex items-stretch h-8 rounded overflow-hidden border border-[var(--border-default)]">
                 <button type="button" class="w-8 grid place-items-center text-white bg-[var(--color-primary-600)]" aria-label={t('pos.qtyDec')} onclick={() => (l.qty = bump(l.qty, -1))}><i class="icon-minus text-[13px]"></i></button>
                 <MoneyInput
@@ -1512,6 +1713,7 @@
                 />
                 <button type="button" class="w-8 grid place-items-center text-white bg-[var(--color-primary-600)]" aria-label={t('pos.qtyInc')} disabled={issueOf(i) === 'STOCK_INSUFFICIENT'} onclick={() => (l.qty = bump(l.qty, 1))}><i class="icon-plus text-[13px]"></i></button>
               </div>
+              {/if}
               <div class="text-end text-[11px] leading-tight">
                 <div class="font-semibold text-[var(--text-secondary)]">{t('pos.subtotal')} : <span class="tabular-nums">{lineTotalOf(i) !== null ? money(lineTotalOf(i) ?? 0n) : '…'}</span></div>
                 <div class="text-[var(--text-tertiary)]">{t('pos.discount')} : {money(fresh && quote?.lines[i]?.discount ? toCents(quote.lines[i].discount) : 0n)}</div>
@@ -1567,11 +1769,16 @@
         </div>
       </div>
 
-      <div class="shrink-0 grid grid-cols-[96px_1fr] gap-2 p-3 max-lg:sticky max-lg:bottom-0 max-lg:bg-[var(--surface-card)] max-lg:border-t max-lg:border-[var(--border-subtle)]">
-        <button type="button" class="h-12 rounded text-[12px] font-bold bg-[var(--color-warning-500)] text-black disabled:opacity-60" disabled={!cart.length || !!editSale} onclick={askHold}>
+      <div class="shrink-0 grid {activeFnbService() && !editSale ? 'grid-cols-[80px_92px_1fr]' : 'grid-cols-[96px_1fr]'} gap-2 p-3 max-lg:sticky max-lg:bottom-0 max-lg:bg-[var(--surface-card)] max-lg:border-t max-lg:border-[var(--border-subtle)]">
+        <button type="button" class="h-12 rounded text-[12px] font-bold bg-[var(--color-warning-500)] text-black disabled:opacity-60" disabled={!cart.length || !!editSale || !!order} onclick={askHold}>
           <i class="icon-pause block mx-auto mb-0.5 text-[13px]"></i>{t('pos.pending')}
         </button>
-        <button type="button" class="h-12 rounded text-[16px] font-extrabold text-white bg-[var(--color-success-600)] disabled:opacity-60 tabular-nums" disabled={!fresh || quoting || hasIssue || grand <= 0n || !editReady} title={editReady ? '' : t('pos.edit.notReady')} onclick={startPay}>
+        {#if activeFnbService() && !editSale}
+          <button type="button" class="h-12 rounded text-[11.5px] font-bold leading-tight text-white bg-[var(--color-primary-600)] disabled:opacity-60" disabled={orderSaveDisabled} onclick={askOrder}>
+            <i class="icon-utensils block mx-auto mb-0.5 text-[13px]"></i>{t('pos.orders.save')}
+          </button>
+        {/if}
+        <button type="button" class="h-12 rounded text-[16px] font-extrabold text-white bg-[var(--color-success-600)] disabled:opacity-60 tabular-nums" disabled={payDisabled} title={editReady ? '' : t('pos.edit.notReady')} onclick={startPay}>
           <i class="{editSale ? 'icon-save' : 'icon-wallet'} me-1.5"></i>{editSale ? t('pos.edit.save') : t('pos.pay')} : {money(grand)}
         </button>
       </div>
@@ -1742,6 +1949,8 @@
       </div>
     {/if}
 
+    {@render orderBanner('cl-btn')}
+
     <!-- Total -->
     <div class="cl-card flex shrink-0 items-center justify-between gap-4 px-4 py-2" aria-live="polite">
       <span class="font-display text-[15px] font-bold uppercase tracking-wide text-[var(--text-secondary)]">{t('pos.classic.total')}</span>
@@ -1803,6 +2012,7 @@
                 <td>
                   <span class="text-[14.5px] font-semibold uppercase leading-snug">{l.name}</span>
                   {#if l.options?.length}<span class="block text-[12.5px] text-[var(--text-secondary)]">{optionText(l)}</span>{/if}
+                  {@render lineNote(l)}
                   {#if l.override}
                     <span class="block text-[12px] font-semibold text-[var(--color-warning-600)]">{t('pos.override.badge')}{approval ? ` · ${t('pos.override.approvedBy', { name: approval.name })}` : ''} <button type="button" class="ms-1 font-normal underline" onclick={() => resetOverride(i)}>{t('pos.override.reset')}</button></span>
                   {/if}
@@ -1812,15 +2022,17 @@
                   {#if issueOf(i)}<span role="alert" class="block text-[12px] font-semibold"><i class="icon-triangle-alert me-1"></i>{issueText(i)}</span>{/if}
                 </td>
                 <td class="" style="padding-block:0.375rem">
+                  {#if locked(l)}<span class="block text-end font-bold tabular-nums">{l.qty}{#if l.sent}<span class="block text-[11.5px] font-normal text-[var(--color-success-600)]">{t('pos.orders.sent')}</span>{/if}</span>{:else}
                   <MoneyInput bind:value={l.qty} decimals={3} pad={false} data-cart-qty onfocus={(e) => (selKey = l.key, e.currentTarget.select())} onkeydown={(e) => qtyNav(e, l.key)} onblur={() => normalizeQty(l)} aria-label={t('pos.qty')} class="cl-field ms-auto w-24 text-end font-bold tabular-nums" style="height:2.25rem;font-size:14.5px" />
+                  {/if}
                 </td>
                 <td class="" style="padding-inline-start:1rem">{l.unit}</td>
                 <td class="text-end tabular-nums">{money(toCents(fresh && quote?.lines[i] ? quote.lines[i].unit_price : l.price))}</td>
                 <td class="text-end tabular-nums">{money(fresh && quote?.lines[i]?.discount ? toCents(quote.lines[i].discount) : 0n)}</td>
                 <td class="text-end text-[15px] font-bold tabular-nums">{lineTotalOf(i) !== null ? money(lineTotalOf(i) ?? 0n) : '…'}</td>
                 <td class="whitespace-nowrap text-center">
-                  <button type="button" class="px-1.5 text-[var(--text-secondary)]" aria-label={t('pos.override.button')} title={`${t('pos.override.button')} (Ctrl+E)`} onclick={() => (editing = i)}><i class="icon-pencil text-[15px]"></i></button>
-                  <button type="button" class="px-1.5 text-[var(--color-danger-600)]" aria-label={t('pos.remove')} title={`${t('pos.remove')} (Ctrl+Del)`} onclick={() => remove(l.key)}><i class="icon-trash-2 text-[15px]"></i></button>
+                  {#if !order}<button type="button" class="px-1.5 text-[var(--text-secondary)]" aria-label={t('pos.override.button')} title={`${t('pos.override.button')} (Ctrl+E)`} onclick={() => (editing = i)}><i class="icon-pencil text-[15px]"></i></button>{/if}
+                  {#if !l.sent}<button type="button" class="px-1.5 text-[var(--color-danger-600)]" aria-label={t('pos.remove')} title={`${t('pos.remove')} (Ctrl+Del)`} onclick={() => remove(l.key)}><i class="icon-trash-2 text-[15px]"></i></button>{/if}
                 </td>
               </tr>
             {/each}
@@ -1895,7 +2107,11 @@
         <button type="button" class="cl-btn cl-btn-lg cl-btn-success font-bold" disabled={payDisabled} title={editReady ? 'Ctrl + S' : t('pos.edit.notReady')} onclick={startPay}>
           <i class={editSale ? 'icon-save' : 'icon-wallet'}></i> Ctrl + S - {editSale ? t('pos.edit.save') : t('pos.classic.save')}
         </button>
-        <button type="button" class="cl-btn cl-btn-lg cl-btn-warning" disabled={!cart.length || !!editSale} onclick={askHold}><i class="icon-pause"></i> F7 - {t('pos.pending')}</button>
+        {#if activeFnbService() && !editSale}
+          <button type="button" class="cl-btn cl-btn-lg cl-btn-primary" disabled={orderSaveDisabled} onclick={askOrder}><i class="icon-utensils"></i> {t('pos.orders.save')}</button>
+          <button type="button" class="cl-btn cl-btn-lg" onclick={() => (ordersOpen = true)}><i class="icon-clipboard-list"></i> {t('pos.orders.title')}</button>
+        {/if}
+        <button type="button" class="cl-btn cl-btn-lg cl-btn-warning" disabled={!cart.length || !!editSale || !!order} onclick={askHold}><i class="icon-pause"></i> F7 - {t('pos.pending')}</button>
         <button type="button" class="cl-btn cl-btn-lg" onclick={() => (pendingOpen = true)}>
           <i class="icon-list"></i> F8 - {t('pos.pendingReceipt')}{#if pending.length}<span class="ms-1 min-w-4 rounded-full bg-[var(--color-warning-500)] px-1 text-[10.5px] tabular-nums text-black">{pending.length}</span>{/if}
         </button>
@@ -1912,7 +2128,7 @@
           <a href="/dashboard" class="cl-btn cl-btn-lg"><i class="icon-arrow-left"></i> {t('pos.classic.exit')}</a>
         {/if}
         {#if cart.length}
-          <button type="button" class="cl-btn cl-btn-lg cl-icon" aria-label={t('pos.clearCart')} title={t('pos.clearCart')} onclick={() => ((cart = []), (approval = null), (redeem = ''), (vouchers = []))}><i class="icon-trash-2"></i></button>
+          <button type="button" class="cl-btn cl-btn-lg cl-icon" aria-label={t('pos.clearCart')} title={t('pos.clearCart')} onclick={clearCart}><i class="icon-trash-2"></i></button>
         {/if}
       </div>
     </footer>
@@ -1958,7 +2174,10 @@
     codes={vouchers}
     applied={fresh && quote ? quote.vouchers : []}
     money={(a) => money(toCents(a))}
-    check={(codes) => sales.quote({ ...JSON.parse(cartKey), voucher_codes: codes })}
+    check={(codes) => {
+      const body = { ...JSON.parse(saleBody), voucher_codes: codes };
+      return order ? quoteOrder(order.id, body) : sales.quote(body);
+    }}
     onadd={(c) => (vouchers = [...vouchers, c])}
     onremove={(c) => (vouchers = vouchers.filter((x) => x !== c))}
     onclose={() => {
@@ -2033,7 +2252,7 @@
 {/if}
 
 {#if paying}
-  <PayModal total={grand} edit={editSale ? { id: editSale.id, reason: editReason.trim() } : undefined} build={() => buildSale(true, true)} lineName={(i) => cart[i]?.name ?? ''} onclose={() => ((paying = false), (resumeEra = undefined))} ondone={saleDone} onwait={waitEra} resume={resumeEra?.charge} onsaved={() => { if (resumeEra) setPending(pending.filter((p) => p.id !== resumeEra!.noteId)); resumeEra = undefined; }} member={quote?.member ?? null} credit={quote?.credit ?? null} />
+  <PayModal order={order?.id} total={grand} edit={editSale ? { id: editSale.id, reason: editReason.trim() } : undefined} build={() => buildSale(true, true)} lineName={(i) => cart[i]?.name ?? ''} onclose={() => ((paying = false), (resumeEra = undefined), order && orderTick++)} ondone={saleDone} onwait={order ? undefined : waitEra} resume={resumeEra?.charge} onsaved={() => { if (resumeEra) setPending(pending.filter((p) => p.id !== resumeEra!.noteId)); resumeEra = undefined; }} member={quote?.member ?? null} credit={quote?.credit ?? null} />
 {/if}
 
 {#if costsOpen}
@@ -2099,6 +2318,7 @@
                 <td class="px-2 py-1.5 align-top">
                   <span class="block break-words font-semibold uppercase leading-snug">{l.name}</span>
                   {#if l.options?.length}<span class="block text-[11.5px] text-[var(--text-secondary)]">{optionText(l)}</span>{/if}
+                  {#if l.note}<span class="block text-[11.5px] italic text-[var(--text-secondary)]">{l.note}</span>{/if}
                   <span class="block break-all font-mono text-[11px] text-[var(--text-tertiary)]">{l.sku}</span>
                   {#if issueOf(i)}<span class="block text-[11px] font-normal text-[var(--color-danger-600)]">{issueText(i)}</span>{/if}
                 </td>
@@ -2217,6 +2437,33 @@
       <div class="flex justify-end gap-2">
         <button type="button" class="btn btn-sm" onclick={() => (holdAsk = false)}>{t('pos.pendingCancel')}</button>
         <button type="submit" class="btn btn-primary btn-sm">{t('pos.pendingSave')}</button>
+      </div>
+    </form>
+  </Modal>
+{/if}
+
+{#if ordersOpen}
+  <OrdersModal busy={orderBusy} onopen={openOrder} onclose={closeOrders} />
+{/if}
+
+{#if orderAsk}
+  <Modal title={t('pos.orders.save')} onclose={() => (orderAsk = false)}>
+    <form onsubmit={(e) => { e.preventDefault(); void createOrder(); }} class="space-y-3">
+      <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('pos.orders.service')}>
+        {#each ['dine_in', 'takeaway'] as const as s (s)}
+          <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-[13px] font-semibold {orderService === s ? 'border-[var(--color-primary-500)] bg-[color-mix(in_oklab,var(--color-primary-500)_9%,transparent)]' : 'border-[var(--border-default)]'}">
+            <input type="radio" name="order-service" value={s} bind:group={orderService} />{t(`pos.orders.${s}`)}
+          </label>
+        {/each}
+      </div>
+      <label class="block text-[12.5px] font-semibold">
+        {t('pos.orders.label')}
+        <input class="mt-1 w-full h-10 rounded border border-[var(--border-default)] bg-[var(--surface-base)] px-2" maxlength={MAX_LABEL} bind:value={orderLabel} placeholder={t('pos.orders.labelPh')} use:focusOnMount />
+      </label>
+      <p class="text-[12px] text-[var(--text-tertiary)]">{t('pos.orders.saveHint')}</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-sm" onclick={() => (orderAsk = false)}>{t('pos.pendingCancel')}</button>
+        <button type="submit" class="btn btn-primary btn-sm" disabled={orderBusy}>{t('pos.orders.save')}</button>
       </div>
     </form>
   </Modal>

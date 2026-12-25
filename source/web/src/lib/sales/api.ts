@@ -48,7 +48,7 @@ export type Sale = {
   created_at: string;
   note: string;
   outlet_id: string;
-  lines: { item_id: string; unit_id: string; sku: string; name: string; unit: string; qty: string; unit_price: string; list_price?: string; price_override?: boolean; discount: string; line_total: string; options?: SaleLineOption[] }[];
+  lines: { item_id: string; unit_id: string; sku: string; name: string; unit: string; qty: string; unit_price: string; list_price?: string; price_override?: boolean; discount: string; line_total: string; note: string; options?: SaleLineOption[] }[];
   payments: { method: PayMethod; method_id: string; method_name: string; amount: string; ref_no: string; gateway_ref?: string; gateway?: string; /** QRISGate: kode unik di atas harga; kosong = tidak ada. */ unique_code?: string; fee_pct: string; fee: string; fee_bearer: 'store' | 'customer' }[];
   /** Biaya metode yang ditagihkan ke pelanggan (di luar total). Ditagih = total + surcharge. */
   surcharge: string;
@@ -86,7 +86,7 @@ export type Sale = {
 
 /** Hasil hitung server tanpa menyimpan (pratinjau kasir): harga grosir/satuan/pajak outlet sudah diterapkan. */
 export type Quote = {
-  lines: { unit_price: string; list_price?: string; price_override?: boolean; line_total: string; discount: string; qty: string; issue?: 'STOCK_INSUFFICIENT' | 'BELOW_COST'; available?: string }[];
+  lines: { item_id: string; unit_id: string; sku: string; name: string; unit: string; note: string; options?: SaleLineOption[]; unit_price: string; list_price?: string; price_override?: boolean; line_total: string; discount: string; qty: string; issue?: 'STOCK_INSUFFICIENT' | 'BELOW_COST'; available?: string }[];
   subtotal: string;
   discount: string;
   tax_store_pct: string;
