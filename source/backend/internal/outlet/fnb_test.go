@@ -161,21 +161,22 @@ func TestServiceChargeSetting(t *testing.T) {
 	ctx := context.Background()
 	on, off := true, false
 	for _, c := range []struct {
-		name    string
-		in      Input
-		pct     string
-		taxable bool
+		name     string
+		in       Input
+		pct      string
+		taxable  bool
+		takeaway bool
 	}{
-		{"bawaan", Input{}, "0", true},
-		{"diisi", Input{FnbEnabled: &on, ServicePct: "7.5", ServiceTaxable: &off}, "7.5", false},
-		{"klien lama", Input{}, "7.5", false},
-		{"mode mati", Input{FnbEnabled: &off}, "7.5", false},
-		{"nol", Input{ServicePct: "0", ServiceTaxable: &on}, "0", true},
+		{"bawaan", Input{}, "0", true, false},
+		{"diisi", Input{FnbEnabled: &on, ServicePct: "7.5", ServiceTaxable: &off, ServiceTakeaway: &on}, "7.5", false, true},
+		{"klien lama", Input{}, "7.5", false, true},
+		{"mode mati", Input{FnbEnabled: &off}, "7.5", false, true},
+		{"nol", Input{ServicePct: "0", ServiceTaxable: &on, ServiceTakeaway: &off}, "0", true, false},
 	} {
 		c.in.Name, c.in.Active = "Pusat", true
 		o, err := e.svc.Update(ctx, e.owner, e.first, c.in)
-		if err != nil || o.ServicePct.String() != c.pct || o.ServiceTaxable != c.taxable {
-			t.Errorf("%s: %v %s/%v, ingin %s/%v", c.name, err, o.ServicePct, o.ServiceTaxable, c.pct, c.taxable)
+		if err != nil || o.ServicePct.String() != c.pct || o.ServiceTaxable != c.taxable || o.ServiceTakeaway != c.takeaway {
+			t.Errorf("%s: %v %s/%v/%v, ingin %s/%v/%v", c.name, err, o.ServicePct, o.ServiceTaxable, o.ServiceTakeaway, c.pct, c.taxable, c.takeaway)
 		}
 	}
 	for _, bad := range []string{"-1", "101", "abc"} {
@@ -186,8 +187,8 @@ func TestServiceChargeSetting(t *testing.T) {
 		}
 	}
 	var after string
-	if err := e.admin.QueryRow(ctx, `SELECT (details->'after'->>'service_pct') || '/' || (details->'after'->>'service_taxable') FROM audit_log
-		WHERE tenant_id = $1 AND action = 'outlet.update' ORDER BY created_at OFFSET 1 LIMIT 1`, e.tenant).Scan(&after); err != nil || after != "7.5/false" {
+	if err := e.admin.QueryRow(ctx, `SELECT (details->'after'->>'service_pct') || '/' || (details->'after'->>'service_taxable') || '/' || (details->'after'->>'service_takeaway') FROM audit_log
+		WHERE tenant_id = $1 AND action = 'outlet.update' ORDER BY created_at OFFSET 1 LIMIT 1`, e.tenant).Scan(&after); err != nil || after != "7.5/false/true" {
 		t.Errorf("audit: %q %v", after, err)
 	}
 }

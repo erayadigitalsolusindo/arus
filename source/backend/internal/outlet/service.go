@@ -78,9 +78,10 @@ type Outlet struct {
 	// Mode Restoran (F&B); FnbService hanya berlaku saat FnbEnabled.
 	FnbEnabled bool   `json:"fnb_enabled"`
 	FnbService string `json:"fnb_service"`
-	// Biaya layanan makan di tempat; hanya berlaku saat FnbEnabled, tetapi nilainya disimpan walau mode dimatikan.
-	ServicePct     decimal.Decimal `json:"service_pct"`
-	ServiceTaxable bool            `json:"service_taxable"`
+	// Biaya layanan makan di tempat, dan bawa pulang bila ServiceTakeaway; hanya berlaku saat FnbEnabled, tetapi nilainya disimpan walau mode dimatikan.
+	ServicePct      decimal.Decimal `json:"service_pct"`
+	ServiceTaxable  bool            `json:"service_taxable"`
+	ServiceTakeaway bool            `json:"service_takeaway"`
 }
 
 type Service struct {
@@ -111,9 +112,10 @@ type Input struct {
 	// mengirim bidang ini tidak mematikan mode.
 	FnbEnabled *bool
 	FnbService string
-	// Biaya layanan: ServicePct kosong / ServiceTaxable nil = tidak diubah (saat membuat: 0%, kena pajak).
-	ServicePct     string
-	ServiceTaxable *bool
+	// Biaya layanan: ServicePct kosong / ServiceTaxable dan ServiceTakeaway nil = tidak diubah (saat membuat: 0%, kena pajak, makan di tempat saja).
+	ServicePct      string
+	ServiceTaxable  *bool
+	ServiceTakeaway *bool
 }
 
 type clean struct {
@@ -226,7 +228,7 @@ func outletOf[R outletRow](row R) Outlet {
 	r := gen.OutletListRow(row)
 	return Outlet{Latitude: numF(r.Latitude), Longitude: numF(r.Longitude), ID: r.ID, Code: r.Code, Name: r.Name, TaxStorePct: r.TaxStorePct, TaxGovPct: r.TaxGovPct, Timezone: r.Timezone,
 		Active: r.Active, CreatedAt: r.CreatedAt.Time, Address: r.Address, Phone: r.Phone, ReceiptHeader: r.ReceiptHeader, ReceiptFooter: r.ReceiptFooter,
-		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService, ServicePct: r.ServicePct, ServiceTaxable: r.ServiceTaxable}
+		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService, ServicePct: r.ServicePct, ServiceTaxable: r.ServiceTaxable, ServiceTakeaway: r.ServiceTakeaway}
 }
 
 // fnb = nilai Mode Restoran yang disimpan: yang tidak dikirim klien memakai nilai lama.
@@ -238,14 +240,17 @@ func (in Input) fnb(enabled bool, service string) (bool, string) {
 }
 
 // serviceCharge = biaya layanan yang disimpan, dengan aturan yang sama seperti fnb.
-func (in Input) serviceCharge(c clean, pct decimal.Decimal, taxable bool) (decimal.Decimal, bool) {
+func (in Input) serviceCharge(c clean, pct decimal.Decimal, taxable, takeaway bool) (decimal.Decimal, bool, bool) {
 	if strings.TrimSpace(in.ServicePct) != "" {
 		pct = c.service
 	}
 	if in.ServiceTaxable != nil {
 		taxable = *in.ServiceTaxable
 	}
-	return pct, taxable
+	if in.ServiceTakeaway != nil {
+		takeaway = *in.ServiceTakeaway
+	}
+	return pct, taxable, takeaway
 }
 
 func numF(n pgtype.Numeric) *float64 {
@@ -291,14 +296,14 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in Input) (*Out
 		return nil, f
 	}
 	fnbOn, fnbService := in.fnb(false, FnbPayLater)
-	svcPct, svcTaxable := in.serviceCharge(c, decimal.Zero, true)
+	svcPct, svcTaxable, svcTakeaway := in.serviceCharge(c, decimal.Zero, true, false)
 	var row gen.OutletCreateRow
 	err := db.WithTenant(ctx, s.pool, actor.TenantID, func(tx pgx.Tx) error {
 		q := gen.New(tx)
 		var err error
 		row, err = q.OutletCreate(ctx, gen.OutletCreateParams{TenantID: actor.TenantID, Code: c.code, Name: c.name, TaxStorePct: c.taxStore, TaxGovPct: c.taxGov, Timezone: c.tz,
 			Address: c.receipt.address, Phone: c.receipt.phone, ReceiptHeader: c.receipt.header, ReceiptFooter: c.receipt.footer, Latitude: c.lat, Longitude: c.lng,
-			FnbEnabled: fnbOn, FnbService: fnbService, ServicePct: svcPct, ServiceTaxable: svcTaxable})
+			FnbEnabled: fnbOn, FnbService: fnbService, ServicePct: svcPct, ServiceTaxable: svcTaxable, ServiceTakeaway: svcTakeaway})
 		if err != nil {
 			return err
 		}
@@ -311,7 +316,7 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in Input) (*Out
 		return audit.Record(ctx, tx, audit.FromActor(actor), audit.Entry{
 			Action: audit.ActionOutletCreate, Entity: audit.EntityOutlet, EntityID: row.ID.String(),
 			Details: map[string]any{"code": row.Code, "name": row.Name, "fnb_enabled": row.FnbEnabled, "fnb_service": row.FnbService,
-				"service_pct": row.ServicePct.String(), "service_taxable": row.ServiceTaxable},
+				"service_pct": row.ServicePct.String(), "service_taxable": row.ServiceTaxable, "service_takeaway": row.ServiceTakeaway},
 		})
 	})
 	var pgErr *pgconn.PgError
@@ -355,7 +360,7 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 			}
 		}
 		fnbOn, fnbService := in.fnb(cur.FnbEnabled, cur.FnbService)
-		svcPct, svcTaxable := in.serviceCharge(c, cur.ServicePct, cur.ServiceTaxable)
+		svcPct, svcTaxable, svcTakeaway := in.serviceCharge(c, cur.ServicePct, cur.ServiceTaxable, cur.ServiceTakeaway)
 		if cur.FnbEnabled && !fnbOn {
 			// Baris outlet sudah terkunci (OutletLockActive); pembuatan pesanan mengunci baris yang sama lebih dulu.
 			if open, err := q.OutletHasOpenOrders(ctx, gen.OutletHasOpenOrdersParams{TenantID: actor.TenantID, OutletID: id}); err != nil {
@@ -366,7 +371,7 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 		}
 		row, err = q.OutletUpdate(ctx, gen.OutletUpdateParams{TenantID: actor.TenantID, ID: id, Name: c.name, TaxStorePct: c.taxStore, TaxGovPct: c.taxGov, Timezone: c.tz, Active: in.Active,
 			Address: c.receipt.address, Phone: c.receipt.phone, ReceiptHeader: c.receipt.header, ReceiptFooter: c.receipt.footer, Latitude: c.lat, Longitude: c.lng,
-			FnbEnabled: fnbOn, FnbService: fnbService, ServicePct: svcPct, ServiceTaxable: svcTaxable})
+			FnbEnabled: fnbOn, FnbService: fnbService, ServicePct: svcPct, ServiceTaxable: svcTaxable, ServiceTakeaway: svcTakeaway})
 		if err != nil {
 			return err
 		}
@@ -377,12 +382,12 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 					"address": cur.Address, "phone": cur.Phone, "receipt_header": cur.ReceiptHeader, "receipt_footer": cur.ReceiptFooter,
 					"latitude": numF(cur.Latitude), "longitude": numF(cur.Longitude),
 					"fnb_enabled": cur.FnbEnabled, "fnb_service": cur.FnbService,
-					"service_pct": cur.ServicePct.String(), "service_taxable": cur.ServiceTaxable},
+					"service_pct": cur.ServicePct.String(), "service_taxable": cur.ServiceTaxable, "service_takeaway": cur.ServiceTakeaway},
 				"after": map[string]any{"name": row.Name, "timezone": row.Timezone, "tax_store_pct": row.TaxStorePct.String(), "tax_gov_pct": row.TaxGovPct.String(), "active": row.Active,
 					"address": row.Address, "phone": row.Phone, "receipt_header": row.ReceiptHeader, "receipt_footer": row.ReceiptFooter,
 					"latitude": numF(row.Latitude), "longitude": numF(row.Longitude),
 					"fnb_enabled": row.FnbEnabled, "fnb_service": row.FnbService,
-					"service_pct": row.ServicePct.String(), "service_taxable": row.ServiceTaxable},
+					"service_pct": row.ServicePct.String(), "service_taxable": row.ServiceTaxable, "service_takeaway": row.ServiceTakeaway},
 			},
 		})
 	})

@@ -120,7 +120,7 @@ func TestRestaurantBillSpec(t *testing.T) {
 	}
 }
 
-// Layanan hanya untuk makan di tempat di outlet Mode Restoran; klien lama yang tidak mengirim jenis pesanan tidak pernah kurang bayar.
+// Bawaan: layanan hanya untuk makan di tempat di outlet Mode Restoran; klien lama yang tidak mengirim jenis pesanan tidak pernah kurang bayar.
 func TestServiceChargeScope(t *testing.T) {
 	e, a, _, teh := serviceEnv(t)
 	ctx := context.Background()
@@ -155,6 +155,48 @@ func TestServiceChargeScope(t *testing.T) {
 	e.exec(t, `UPDATE outlets SET fnb_enabled = false WHERE id = $1`, e.outlet)
 	if s, _, err := e.svc.Create(ctx, a, key(), req("")); err != nil || s.Total != "8000.00" {
 		t.Errorf("mode mati: %v %+v", err, s)
+	}
+}
+
+// Outlet yang mengaturnya mengenakan layanan juga ke bawa pulang: pratinjau, pesanan, tagihan sementara, dan nota sama angkanya.
+// Makan di tempat tidak berubah, penjualan tanpa jenis tetap nol, dan nota lama tidak ikut saat pengaturannya diubah lagi.
+func TestServiceChargeTakeaway(t *testing.T) {
+	e, a, _, teh := serviceEnv(t)
+	ctx := context.Background()
+	e.exec(t, `UPDATE outlets SET service_takeaway = true WHERE id = $1`, e.outlet)
+	in := func(service, amount string) Request {
+		return Request{Lines: []LineIn{line(teh, "1")}, ServiceType: service, ApplyTax: true, Payments: []PaymentIn{pay("cash", amount)}}
+	}
+	// 8.000 + layanan 400 + pajak 840; tanpa jenis: 8.000 + 800.
+	for _, c := range []struct{ service, charge, total string }{{"takeaway", "400.00", "9240.00"}, {"dine_in", "400.00", "9240.00"}, {"", "0.00", "8800.00"}} {
+		if q, err := e.svc.Quote(ctx, a, in(c.service, c.total)); err != nil || q.ServiceCharge != c.charge || q.Total != c.total {
+			t.Errorf("pratinjau %q: %v %+v", c.service, err, q)
+		}
+		if s, _, err := e.svc.Create(ctx, a, key(), in(c.service, c.total)); err != nil || s.ServiceCharge != c.charge || s.Total != c.total {
+			t.Errorf("nota %q: %v %+v", c.service, err, s)
+		}
+	}
+	off := in("", "8800")
+	off.Offline = true
+	if s, _, err := e.svc.Create(ctx, a, key(), off); err != nil || s.ServiceCharge != "0.00" {
+		t.Errorf("offline: %v %+v", err, s)
+	}
+
+	o, _, err := e.svc.CreateOrder(ctx, a, key(), OrderInput{ServiceType: "takeaway", Lines: []LineIn{line(teh, "1")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bill, err := e.svc.OrderBill(ctx, a, o.ID, Request{ApplyTax: true})
+	if err != nil || bill.Sale.ServiceCharge != "400.00" || bill.Sale.Total != "9240.00" {
+		t.Errorf("tagihan sementara: %v %+v", err, bill)
+	}
+	s, _, err := e.svc.PayOrder(ctx, a, o.ID, key(), Request{ApplyTax: true, Payments: []PaymentIn{pay("cash", "9240")}})
+	if err != nil || s.ServiceCharge != "400.00" || s.Total != "9240.00" {
+		t.Fatalf("bayar pesanan: %v %+v", err, s)
+	}
+	e.exec(t, `UPDATE outlets SET service_takeaway = false WHERE id = $1`, e.outlet)
+	if g, err := e.svc.Get(ctx, a, s.ID); err != nil || g.ServiceCharge != "400.00" || g.Total != "9240.00" {
+		t.Errorf("nota lama: %v %+v", err, g)
 	}
 }
 

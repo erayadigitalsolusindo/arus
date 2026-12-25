@@ -1,5 +1,5 @@
 -- name: SalesOutletInfo :one
-SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone, fnb_enabled, service_pct, service_taxable,
+SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone, fnb_enabled, service_pct, service_taxable, service_takeaway,
        (now() AT TIME ZONE timezone)::date AS local_day
 FROM outlets WHERE tenant_id = $1 AND id = $2;
 

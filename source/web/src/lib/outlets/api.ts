@@ -26,9 +26,10 @@ export type Outlet = {
   /** Mode Restoran (F&B); `fnb_service` hanya berlaku saat aktif. */
   fnb_enabled: boolean;
   fnb_service: FnbService;
-  /** Biaya layanan makan di tempat; hanya berlaku saat Mode Restoran aktif. */
+  /** Biaya layanan makan di tempat, dan bawa pulang bila `service_takeaway`; hanya berlaku saat Mode Restoran aktif. */
   service_pct: string;
   service_taxable: boolean;
+  service_takeaway: boolean;
 };
 
 export type OutletInput = {
@@ -49,6 +50,7 @@ export type OutletInput = {
   fnb_service?: FnbService;
   service_pct?: number;
   service_taxable?: boolean;
+  service_takeaway?: boolean;
 };
 
 /** Desain struk outlet: gaya + logo 1-bit ("LEBARxTINGGI:base64", kosong = tanpa logo). */

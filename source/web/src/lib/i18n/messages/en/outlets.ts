@@ -117,7 +117,8 @@ Per payment: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.payer} {pay.tot
     payFirst: 'Pay first',
     servicePct: 'Service charge (%)',
     serviceTaxable: 'Service charge is taxed',
-    serviceHint: 'Calculated on the amount after discounts, for dine-in only. Enter 0 for none. Receipts already paid do not change.'
+    serviceTakeaway: 'Also charge takeaway orders',
+    serviceHint: 'Calculated on the amount after discounts for dine-in orders. Enter 0 for none. Receipts already paid do not change.'
   },
   tables: {
     docTitle: 'Tables | ACIRABA',

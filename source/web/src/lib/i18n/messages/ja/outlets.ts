@@ -117,7 +117,8 @@ const outlets: Messages['outlets'] = {
     payFirst: '先払い',
     servicePct: 'サービス料 (%)',
     serviceTaxable: 'サービス料に課税する',
-    serviceHint: '値引後の金額に対して計算し、店内飲食のみに適用します。不要な場合は 0 にしてください。支払い済みのレシートは変わりません。'
+    serviceTakeaway: '持ち帰りにも適用する',
+    serviceHint: '値引後の金額に対して計算し、店内飲食の注文に適用します。不要な場合は 0 にしてください。支払い済みのレシートは変わりません。'
   },
   tables: {
     docTitle: 'テーブル | ACIRABA',

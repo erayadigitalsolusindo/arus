@@ -338,7 +338,7 @@ Berlaku untuk **kasir web dan Kasir Mobile**.
 
 Di kedua cara, biaya layanan ditambahkan ke TOTAL NOTA dan tidak menghasilkan poin. Biaya layanan dihitung dari hasil langkah 6, yaitu setelah diskon, kupon, dan poin (keputusan 2026-12-25). Contoh belanja Rp100.000, layanan 5%, pajak 10%: kena pajak = 100.000 + 5.000 + 10.500 = **Rp115.500**; tidak kena pajak = 100.000 + 5.000 + 10.000 = **Rp115.000**. Nota ritel tidak berubah.
 
-Berlaku hanya untuk nota **makan di tempat**; bawa pulang dan penjualan tanpa jenis layanan (mis. ARUS Mobile sebelum 11.10) tidak dikenai (bawaan teknis 2026-12-25, dapat diubah pemilik produk). Retur mengembalikan biaya layanan sebanding dengan nilai barang yang diretur.
+Berlaku untuk nota **makan di tempat**; **bawa pulang** ikut dikenai bila outlet mengaturnya, dengan persen dan status pajak yang sama (keputusan 2026-12-25; bawaannya makan di tempat saja). Penjualan tanpa jenis layanan (mis. ARUS Mobile sebelum 11.10) tidak dikenai. Retur mengembalikan biaya layanan sebanding dengan nilai barang yang diretur.
 
 Nota yang setelah potongan/kupon/tukar poin jatuh di bawah HPP ditolak (kecuali barang "boleh di bawah HPP").
 

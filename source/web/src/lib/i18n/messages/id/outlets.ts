@@ -115,7 +115,8 @@ Per pembayaran: {pay.method} {pay.amount} {pay.ref} {pay.code} {pay.payer} {pay.
     payFirst: 'Bayar dulu',
     servicePct: 'Biaya layanan (%)',
     serviceTaxable: 'Biaya layanan ikut dikenai pajak',
-    serviceHint: 'Dihitung dari belanja setelah diskon, hanya untuk makan di tempat. Isi 0 bila tidak ada. Nota yang sudah dibayar tidak berubah.'
+    serviceTakeaway: 'Kenakan juga untuk bawa pulang',
+    serviceHint: 'Dihitung dari belanja setelah diskon untuk pesanan makan di tempat. Isi 0 bila tidak ada. Nota yang sudah dibayar tidak berubah.'
   },
   tables: {
     docTitle: 'Meja | ACIRABA',

@@ -68,14 +68,15 @@ type request struct {
 	FnbEnabled *bool  `json:"fnb_enabled"`
 	FnbService string `json:"fnb_service"`
 	// Biaya layanan (opsional; tidak dikirim = tidak diubah).
-	ServicePct     json.Number `json:"service_pct"`
-	ServiceTaxable *bool       `json:"service_taxable"`
+	ServicePct      json.Number `json:"service_pct"`
+	ServiceTaxable  *bool       `json:"service_taxable"`
+	ServiceTakeaway *bool       `json:"service_takeaway"`
 }
 
 func (r request) input(creating bool) (Input, bool) {
 	in := Input{Code: r.Code, Name: r.Name, Timezone: r.Timezone, TaxStorePct: r.TaxStorePct.String(), TaxGovPct: r.TaxGovPct.String(), Active: true,
 		Address: r.Address, Phone: r.Phone, ReceiptHeader: r.ReceiptHeader, ReceiptFooter: r.ReceiptFooter, Latitude: r.Latitude, Longitude: r.Longitude,
-		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService, ServicePct: r.ServicePct.String(), ServiceTaxable: r.ServiceTaxable}
+		FnbEnabled: r.FnbEnabled, FnbService: r.FnbService, ServicePct: r.ServicePct.String(), ServiceTaxable: r.ServiceTaxable, ServiceTakeaway: r.ServiceTakeaway}
 	if !creating {
 		if r.Active == nil {
 			return in, false

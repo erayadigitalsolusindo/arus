@@ -37,6 +37,7 @@
     fnbService: FnbService;
     servicePct: string;
     serviceTaxable: boolean;
+    serviceTakeaway: boolean;
     locating: boolean;
     saving: boolean;
     error: string;
@@ -66,12 +67,12 @@
   const canWrite = (o: Outlet | null) => (o ? can('outlets', 'update') : can('outlets', 'create'));
 
   function openNew() {
-    editor = { id: null, code: '', name: '', timezone: ZONES[0], taxStore: '0', taxGov: '0', active: true, address: '', phone: '', header: '', footer: '', lat: '', lng: '', fnbEnabled: false, fnbService: 'pay_later', servicePct: '0', serviceTaxable: true, locating: false, saving: false, error: '', errors: {} };
+    editor = { id: null, code: '', name: '', timezone: ZONES[0], taxStore: '0', taxGov: '0', active: true, address: '', phone: '', header: '', footer: '', lat: '', lng: '', fnbEnabled: false, fnbService: 'pay_later', servicePct: '0', serviceTaxable: true, serviceTakeaway: false, locating: false, saving: false, error: '', errors: {} };
   }
 
   function openOutlet(o: Outlet) {
     editor = { id: o.id, code: o.code, name: o.name, timezone: o.timezone, taxStore: o.tax_store_pct, taxGov: o.tax_gov_pct, active: o.active,
-      address: o.address, phone: o.phone, header: o.receipt_header, footer: o.receipt_footer, lat: o.latitude?.toString() ?? '', lng: o.longitude?.toString() ?? '', fnbEnabled: o.fnb_enabled, fnbService: o.fnb_service, servicePct: o.service_pct, serviceTaxable: o.service_taxable, locating: false, saving: false, error: '', errors: {} };
+      address: o.address, phone: o.phone, header: o.receipt_header, footer: o.receipt_footer, lat: o.latitude?.toString() ?? '', lng: o.longitude?.toString() ?? '', fnbEnabled: o.fnb_enabled, fnbService: o.fnb_service, servicePct: o.service_pct, serviceTaxable: o.service_taxable, serviceTakeaway: o.service_takeaway, locating: false, saving: false, error: '', errors: {} };
   }
 
   /** Persen 0..100, maks 2 desimal; kosong dianggap 0. */
@@ -135,7 +136,7 @@
       const body = {
         name: name.value, timezone: ed.timezone, tax_store_pct: store!, tax_gov_pct: gov!,
         address: ed.address, phone: ed.phone, receipt_header: ed.header, receipt_footer: ed.footer, latitude: lat, longitude: lng,
-        fnb_enabled: ed.fnbEnabled, fnb_service: ed.fnbService, service_pct: service!, service_taxable: ed.serviceTaxable
+        fnb_enabled: ed.fnbEnabled, fnb_service: ed.fnbService, service_pct: service!, service_taxable: ed.serviceTaxable, service_takeaway: ed.serviceTakeaway
       };
       if (ed.id) {
         await api.update(ed.id, { ...body, active: ed.active });
@@ -334,6 +335,10 @@
           <label class="flex items-center gap-2 text-[12.5px] font-medium cursor-pointer">
             <input type="checkbox" class="size-4 rounded accent-[var(--color-primary-600)]" bind:checked={ed.serviceTaxable} disabled={ro} />
             {t('outlets.fnb.serviceTaxable')}
+          </label>
+          <label class="flex items-center gap-2 text-[12.5px] font-medium cursor-pointer">
+            <input type="checkbox" class="size-4 rounded accent-[var(--color-primary-600)]" bind:checked={ed.serviceTakeaway} disabled={ro} />
+            {t('outlets.fnb.serviceTakeaway')}
           </label>
         {/if}
       </fieldset>

@@ -780,6 +780,7 @@ type Outlet struct {
 	FnbService      string
 	ServicePct      decimal.Decimal
 	ServiceTaxable  bool
+	ServiceTakeaway bool
 }
 
 type OwnerPayout struct {

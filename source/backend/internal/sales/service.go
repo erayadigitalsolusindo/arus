@@ -441,10 +441,10 @@ type serviceRate struct {
 	taxable bool
 }
 
-// useServiceRate memasang biaya layanan outlet. Hanya untuk makan di tempat: bawa pulang dan penjualan langsung tanpa jenis
-// pesanan (klien lama, ARUS Mobile, nota offline) tidak dikenai.
+// useServiceRate memasang biaya layanan outlet: makan di tempat, dan bawa pulang bila outlet mengaturnya. Penjualan langsung
+// tanpa jenis pesanan (klien lama, ARUS Mobile, nota offline) tidak dikenai.
 func (n *norm) useServiceRate(o gen.SalesOutletInfoRow) {
-	if n.rate == nil && o.FnbEnabled && n.service == "dine_in" {
+	if n.rate == nil && o.FnbEnabled && (n.service == "dine_in" || n.service == "takeaway" && o.ServiceTakeaway) {
 		n.rate = &serviceRate{pct: o.ServicePct, taxable: o.ServiceTaxable}
 	}
 }
