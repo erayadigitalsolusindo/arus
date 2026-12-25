@@ -212,12 +212,15 @@ func TestSaleReturnToDepositAndVoid(t *testing.T) {
 		t.Fatalf("filter void: %+v %v", list, err)
 	}
 	// Daftar bawaan (tanpa tanggal) memuat retur hari ini walau hari lokal outlet sudah mendahului UTC.
+	// Zona +24 jam (POSIX) membuat hari lokal selalu = tanggal UTC + 1, jam berapa pun test dijalankan.
+	e.exec(t, `UPDATE outlets SET timezone = '<+24>-24' WHERE id = $1`, e.outlet)
 	if _, err := e.admin.Exec(ctx, `UPDATE sales_returns SET return_date = (now() AT TIME ZONE 'UTC')::date + 1 WHERE tenant_id = $1 AND id = $2`, a.TenantID, r1.ID); err != nil {
 		t.Fatal(err)
 	}
 	if list, err = e.svc.ListSaleReturns(ctx, a, SaleReturnListParams{Status: "void"}); err != nil || len(list.Data) != 1 {
 		t.Fatalf("hari lokal mendahului UTC: %+v %v", list, err)
 	}
+	e.exec(t, `UPDATE outlets SET timezone = 'Asia/Jakarta' WHERE id = $1`, e.outlet)
 
 	// Deposit hasil retur yang sudah terpakai → batal retur ditolak, tidak ada yang berubah.
 	r3, _, err := e.svc.CreateSaleReturn(ctx, a, key(), saleReturnRequest(sale.ID, 1, "1", &dep))
