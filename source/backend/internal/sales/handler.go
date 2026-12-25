@@ -10,8 +10,8 @@ import (
 
 	"aciraba/internal/approval"
 	"aciraba/internal/authz"
-	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/plan"
+	pauth "aciraba/internal/platform/auth"
 	"aciraba/internal/platform/httpx"
 	"aciraba/internal/shift"
 	"aciraba/internal/stock"
@@ -71,6 +71,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.With(authz.Require(Module, authz.ActView)).Get("/{id}", h.Get)
 		r.With(authz.Require(Module, authz.ActView)).Get("/{id}/receipt", h.Receipt)
 		r.With(authz.Require(Module, authz.ActView)).Post("/{id}/receipt/reprint", h.Reprint)
+		r.With(authz.Require(Module, authz.ActView)).Post("/{id}/receipt/split", h.SplitReceipts)
 		r.With(authz.Require(Module, authz.ActView)).Post("/{id}/erapay/check", h.CheckEraPay)
 		r.With(authz.Require(Module, authz.ActView)).Post("/{id}/erapay/confirm", h.ConfirmEraPay)
 		r.With(authz.Require(Module, authz.ActUpdate)).Put("/{id}", h.Edit)
@@ -215,7 +216,13 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrOrderClosed):
 		httpx.Error(w, http.StatusConflict, "ORDER_CLOSED", "Pesanan ini sudah dibayar, dibatalkan, atau digabung.")
 	case errors.Is(err, ErrOrderChanged):
-		httpx.Error(w, http.StatusConflict, "ORDER_CHANGED", "Jumlah item ini baru saja berubah di perangkat lain. Periksa lagi pesanannya.")
+		httpx.Error(w, http.StatusConflict, "ORDER_CHANGED", "Pesanan ini baru saja berubah di perangkat lain. Muat ulang lalu periksa lagi.")
+	case errors.Is(err, ErrOrderPartlyPaid):
+		httpx.Error(w, http.StatusConflict, "ORDER_PARTLY_PAID", "Pesanan ini sudah dibayar sebagian. Bayar sisanya lewat Pisah tagihan, atau batalkan item yang belum dibayar satu per satu.")
+	case errors.Is(err, ErrLinePaid):
+		httpx.Error(w, http.StatusConflict, "ORDER_LINE_PAID", "Item ini sudah dibayar sebagian atau seluruhnya, sehingga tidak bisa dibatalkan.")
+	case errors.Is(err, ErrSaleSplit):
+		httpx.Error(w, http.StatusConflict, "SALE_SPLIT", "Nota dari split bill tidak bisa diedit. Batalkan notanya; selama pesanannya masih terbuka, itemnya kembali ke sisa tagihan.")
 	case errors.Is(err, ErrTableOccupied):
 		httpx.Error(w, http.StatusConflict, "TABLE_OCCUPIED", "Meja ini sedang dipakai pesanan yang belum dibayar.")
 	case errors.Is(err, ErrTableUnavailable):

@@ -362,6 +362,7 @@ type FnbOrder struct {
 	ClosedAt     pgtype.Timestamptz
 	TableID      pgtype.UUID
 	MergedInto   pgtype.UUID
+	Split        []byte
 }
 
 type FnbOrderBatch struct {
@@ -405,6 +406,21 @@ type FnbOrderLineCancel struct {
 	CancelledBy    pgtype.UUID
 	ApprovedBy     uuid.UUID
 	CreatedAt      pgtype.Timestamptz
+}
+
+type FnbOrderLinePayment struct {
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	OrderID      uuid.UUID
+	LineID       uuid.UUID
+	SaleID       uuid.UUID
+	SalePosition int32
+	Payer        string
+	PayerNo      int32
+	Qty          decimal.Decimal
+	UnitPrice    decimal.Decimal
+	Amount       decimal.Decimal
+	Exact        decimal.Decimal
 }
 
 type FnbOrderLineStatus struct {
@@ -1310,6 +1326,7 @@ type SalePayment struct {
 	FeeFlat    decimal.Decimal
 	FeeAmount  decimal.Decimal
 	FeeBearer  string
+	Payer      string
 }
 
 type SaleVoucher struct {

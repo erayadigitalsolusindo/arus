@@ -180,6 +180,7 @@ const (
 	ActionFnbItemCancel  = "fnb_order.item_cancel"
 	ActionFnbOrderMove   = "fnb_order.move"
 	ActionFnbOrderMerge  = "fnb_order.merge"
+	ActionFnbBillPay     = "fnb_order.bill_pay" // satu tagihan split bill dibayar
 
 	EntityFnbTable       = "fnb_table"
 	ActionFnbTableCreate = "fnb_table.create"

@@ -26,6 +26,8 @@ type Receipt struct {
 	// Bill = tagihan sementara dari pesanan yang BELUM dibayar: Sale tidak punya nomor nota, id, maupun pembayaran.
 	Bill      bool   `json:"bill,omitempty"`
 	TableName string `json:"table_name,omitempty"`
+	// Payer = struk ini hanya bagian orang itu (tagihan per nama, atau struk per nama dari nota Sale.DocNo yang sudah lunas).
+	Payer string `json:"payer,omitempty"`
 }
 
 // ReceiptStore = identitas toko di kepala/kaki struk.
@@ -61,6 +63,9 @@ func (s *Service) Receipt(ctx context.Context, a authz.Actor, id uuid.UUID) (Rec
 			return err
 		}
 		out.LocalTime = localTime(sale.CreatedAt, tz)
+		if err := groupByPayer(ctx, tx, a.TenantID, &out.Sale); err != nil {
+			return err
+		}
 		n, err := reprintCount(ctx, tx, a.TenantID, id)
 		out.Reprints = n
 		return err

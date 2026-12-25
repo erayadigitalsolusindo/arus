@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"time"
@@ -49,7 +50,7 @@ import (
 
 const (
 	maxLines    = 500
-	maxPayments = 10
+	maxPayments = 30
 	maxCosts    = 20
 	maxOptions  = 50 // pilihan menu per baris
 	maxCostName = 80
@@ -145,6 +146,7 @@ type PaymentIn struct {
 	Method   string      `json:"method"`
 	Amount   json.Number `json:"amount"` // yang DITERIMA; tunai boleh melebihi sisa (selisihnya kembalian)
 	RefNo    string      `json:"ref_no"`
+	Payer    string      `json:"payer"` // nama bebas (bukan member), opsional
 }
 
 // ApprovalIn = penyetuju (Owner/Supervisor) beserta PIN-nya untuk ubah harga.
@@ -218,6 +220,8 @@ type Line struct {
 	LineID *uuid.UUID `json:"line_id,omitempty"`
 	// Options = salinan pilihan menu; harganya sudah termasuk di UnitPrice.
 	Options []menuoption.Selected `json:"options,omitempty"`
+	// Payer = nama pembayar bagian ini; hanya di struk split bill.
+	Payer string `json:"payer,omitempty"`
 }
 
 type Payment struct {
@@ -232,6 +236,7 @@ type Payment struct {
 	Fee        string    `json:"fee"`                   // biaya metode (MDR)
 	FeeBearer  string    `json:"fee_bearer"`            // "store" = ditanggung toko; "customer" = ditagihkan ke pelanggan
 	UniqueCode string    `json:"unique_code,omitempty"` // QRISGate: kode unik di atas harga (nominal QR = Amount + UniqueCode); kosong = tidak ada
+	Payer      string    `json:"payer,omitempty"`
 }
 
 type Sale struct {
@@ -375,7 +380,11 @@ type normLine struct {
 	// sent = baris pesanan terbuka: sudah dipesan pelanggan, jadi tetap sah (dengan harga pilihan saat dipesan) walau
 	// barangnya diarsipkan atau pilihannya habis sesudah itu.
 	sent *[]menuoption.Selected
+	// paid != nil = sebagian baris ini sudah dibayar lewat split bill; qty hanya sisanya dan harganya terkunci.
+	paid *linePaid
 }
+
+type linePaid struct{ qty, amount, price dec }
 
 type normCost struct {
 	name   string
@@ -392,6 +401,7 @@ type normPayment struct {
 	bearer   string // "store" | "customer"
 	feeFlat  dec
 	fee      dec // biaya yang ditanggung toko (tidak mengubah total belanja)
+	payer    string
 }
 
 type norm struct {
@@ -418,6 +428,12 @@ type norm struct {
 	// keep (hanya edit nota): baris nota asli per item|satuan|pilihan. Baris yang cocok mempertahankan harga, harga normal, dan HPP
 	// saat transaksi awal (tidak dihitung ulang dari master); hanya baris baru yang memakai harga/HPP sekarang.
 	keep map[string][]gen.SalesLinesRow
+	// Split bill (useOrder): settled = bagian pesanan yang sudah dibayar, paidBase = qty dasarnya per barang (tetap dihitung untuk
+	// tier grosir), split = potongan nota dibatasi subtotal, bukan ditolak. calc = tagihan yang sudah dihitung dari seluruh pesanan.
+	settled  settled
+	paidBase map[uuid.UUID]dec
+	split    bool
+	calc     *billCalc
 }
 
 type serviceRate struct {
@@ -592,6 +608,9 @@ func normalize(in Request) (norm, FieldErrors) {
 			f[k+"ref_no"] = sanitize.Invalid
 		}
 		np.refNo = ref
+		if np.payer, ok = sanitize.Text(p.Payer); !ok || utf8.RuneCountInString(np.payer) > maxPayerName {
+			f[k+"payer"] = sanitize.Invalid
+		}
 		n.payments = append(n.payments, np)
 	}
 	return n, f
@@ -603,7 +622,10 @@ func (n norm) hash() string {
 		Item, Unit, Qty, Disc, Note, Price string
 		Opts                               string `json:",omitempty"` // dihilangkan bila kosong: sidik jari nota lama tidak berubah
 	}
-	type p struct{ M, A, R string }
+	type p struct {
+		M, A, R string
+		W       string `json:",omitempty"` // nama pembayar
+	}
 	v := struct {
 		L    []l
 		P    []p
@@ -628,7 +650,7 @@ func (n norm) hash() string {
 		v.S = n.salesperson.String()
 	}
 	for _, c := range n.costs {
-		v.C = append(v.C, p{c.name, c.amount.String(), ""})
+		v.C = append(v.C, p{M: c.name, A: c.amount.String()})
 	}
 	for _, x := range n.lines {
 		u := ""
@@ -646,7 +668,7 @@ func (n norm) hash() string {
 		if x.methodID != nil {
 			m = x.methodID.String()
 		}
-		v.P = append(v.P, p{m, x.amount.String(), x.refNo})
+		v.P = append(v.P, p{m, x.amount.String(), x.refNo, x.payer})
 	}
 	raw, _ := json.Marshal(v)
 	sum := sha256.Sum256(raw)
@@ -802,6 +824,10 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 	if len(f) > 0 {
 		return nil, totals{}, f
 	}
+	needBase := maps.Clone(totalBase) // yang masih akan mengurangi stok
+	for id, q := range n.paidBase {
+		totalBase[id] = totalBase[id].Add(q)
+	}
 
 	// Pass 2: harga, potongan, HPP.
 	var t totals
@@ -852,6 +878,11 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 			cl.keptDisc = cl.discount.Equal(kept.Discount)
 		}
 		gross := cl.unitPrice.Mul(cl.qty).Round(2)
+		paid := n.lines[i].paid
+		if paid != nil {
+			cl.unitPrice, cl.listPrice = paid.price, paid.price
+			gross = paid.price.Mul(cl.qty.Add(paid.qty)).Round(2).Sub(paid.amount)
+		}
 		if cl.discount.GreaterThan(gross) {
 			f[k+"discount"] = codeDiscountOver
 			continue
@@ -862,7 +893,7 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 		// sudah diserahkan) tetap jalan.
 		if info.soldOut && !n.offline && n.lines[i].sent == nil && (kept == nil || cl.qty.GreaterThan(kept.Qty)) {
 			cl.issue = codeSoldOut
-		} else if !info.row.SellBelowCost && cl.total.LessThan(cl.unitCost.Mul(cl.qty).Round(2)) {
+		} else if paid == nil && !info.row.SellBelowCost && cl.total.LessThan(cl.unitCost.Mul(cl.qty).Round(2)) {
 			cl.issue = codeBelowCost // Create menolaknya; quote hanya menandai agar kasir bisa memperbaiki
 		}
 		t.subtotal = t.subtotal.Add(cl.total)
@@ -875,7 +906,7 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 			continue
 		}
 		lines[i].available = info.row.StockDisplay.String()
-		if totalBase[info.row.ID].GreaterThan(info.row.StockDisplay) && lines[i].issue == "" {
+		if needBase[info.row.ID].GreaterThan(info.row.StockDisplay) && lines[i].issue == "" {
 			lines[i].issue = codeStockShort
 		}
 	}
@@ -884,23 +915,34 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 	}
 
 	t.discount = n.discount
+	if n.split {
+		t.discount = decimal.Min(t.discount, t.subtotal)
+	}
 	if t.discount.GreaterThan(t.subtotal) {
 		f["discount"] = codeDiscountOver
 		return nil, totals{}, f
 	}
 	base := t.subtotal.Sub(t.discount)
-	taxed := base
+	// Layanan dan pajak dihitung dari seluruh pesanan lalu dikurangi yang sudah dibayar, jadi jumlah semua notanya tepat sama
+	// dengan total pesanan. Tanpa split bill, settled = nol dan whole = base.
+	paid := n.settled
+	whole := base.Add(paid.base)
+	taxed := whole
 	if n.rate != nil && n.rate.pct.IsPositive() {
 		t.servicePct, t.serviceTaxable = n.rate.pct, n.rate.taxable
-		t.service = base.Mul(t.servicePct).Div(hundred).Round(2)
+		service := whole.Mul(t.servicePct).Div(hundred).Round(2)
 		if t.serviceTaxable {
-			taxed = base.Add(t.service)
+			taxed = whole.Add(service)
 		}
+		t.service = decimal.Max(decimal.Zero, service.Sub(paid.service))
 	}
 	if n.applyTax {
+		if paid.count > 0 { // tarif tetap seperti tagihan pertama yang dibayar
+			taxStorePct, taxGovPct = paid.taxStorePct, paid.taxGovPct
+		}
 		t.taxStorePct, t.taxGovPct = taxStorePct, taxGovPct
-		t.taxStore = taxed.Mul(taxStorePct).Div(hundred).Round(2)
-		t.taxGov = taxed.Mul(taxGovPct).Div(hundred).Round(2)
+		t.taxStore = decimal.Max(decimal.Zero, taxed.Mul(taxStorePct).Div(hundred).Round(2).Sub(paid.taxStore))
+		t.taxGov = decimal.Max(decimal.Zero, taxed.Mul(taxGovPct).Div(hundred).Round(2).Sub(paid.taxGov))
 	}
 	t.other = n.otherCost
 	t.total = base.Add(t.service).Add(t.taxStore).Add(t.taxGov).Add(t.other)
@@ -1123,12 +1165,18 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 		return err
 	}
 	n.useServiceRate(out)
-	lines, t, fe := price(n, infos, out.TaxStorePct, out.TaxGovPct)
-	if len(fe) > 0 {
-		return fe
-	}
-	if fe := manualDiscountError(lines, t); len(fe) > 0 {
-		return fe
+	var lines []calcLine
+	var t totals
+	var fe FieldErrors
+	if n.calc != nil {
+		lines, t = n.calc.lines, n.calc.t // potongannya sudah diperiksa terhadap seluruh pesanan
+	} else {
+		if lines, t, fe = price(n, infos, out.TaxStorePct, out.TaxGovPct); len(fe) > 0 {
+			return fe
+		}
+		if fe := manualDiscountError(lines, t); len(fe) > 0 {
+			return fe
+		}
 	}
 	vc, nv, lines, t, fe, err := resolveVouchers(ctx, tx, a, n, day, true, infos, out.TaxStorePct, out.TaxGovPct, lines, t)
 	if err != nil {
@@ -1334,7 +1382,7 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 	for i, p := range n.payments {
 		if err := q.SalesPaymentInsert(ctx, gen.SalesPaymentInsertParams{TenantID: a.TenantID, SaleID: hdr.ID, Position: int32(i + 1),
 			Method: p.method, MethodID: *p.methodID, MethodName: p.name, Amount: p.amount, RefNo: p.refNo,
-			FeePct: p.feePct, FeeFlat: p.feeFlat, FeeAmount: p.fee, FeeBearer: p.bearer}); err != nil {
+			FeePct: p.feePct, FeeFlat: p.feeFlat, FeeAmount: p.fee, FeeBearer: p.bearer, Payer: p.payer}); err != nil {
 			return err
 		}
 	}
@@ -1578,7 +1626,7 @@ func (s *Service) Get(ctx context.Context, a authz.Actor, id uuid.UUID) (Sale, e
 		}
 		for _, p := range ps {
 			out.Payments = append(out.Payments, Payment{Method: p.Method, MethodID: p.MethodID, MethodName: p.MethodName, Amount: p.Amount.StringFixed(2), RefNo: p.RefNo, GatewayRef: p.GatewayRef, Gateway: p.Gateway,
-				FeePct: p.FeePct.StringFixed(2), Fee: p.FeeAmount.StringFixed(2), FeeBearer: p.FeeBearer, UniqueCode: uniqueCodeStr(p.UniqueCode)})
+				FeePct: p.FeePct.StringFixed(2), Fee: p.FeeAmount.StringFixed(2), FeeBearer: p.FeeBearer, UniqueCode: uniqueCodeStr(p.UniqueCode), Payer: p.Payer})
 		}
 		return nil
 	})
@@ -1705,7 +1753,8 @@ func (s *Service) quoteTx(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm,
 	if len(fe) > 0 {
 		return Quote{}, fe
 	}
-	if fe := manualDiscountError(lines, t); len(fe) > 0 {
+	if fe := manualDiscountError(lines, t); len(fe) > 0 && !n.split { // split bill: potongannya sudah diperiksa saat dibagi
+
 		return Quote{}, fe
 	}
 	vc, nv, lines, t, fe, err := resolveVouchers(ctx, tx, a, n, day, false, infos, o.TaxStorePct, o.TaxGovPct, lines, t)
@@ -1745,11 +1794,15 @@ func (s *Service) quoteTx(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm,
 		out.Credit = &CreditTerms{Limit: terms.Limit.StringFixed(2), Outstanding: outstanding.StringFixed(2), DueDays: terms.DueDays}
 	}
 	for _, l := range lines {
-		out.Lines = append(out.Lines, Line{ItemID: l.item.row.ID, SKU: l.item.row.Sku, Name: l.item.row.Name, UnitID: l.unitID, Unit: l.unitName,
-			Factor: l.factor.String(), Qty: l.qty.String(), UnitPrice: l.unitPrice.StringFixed(2), Discount: l.discount.StringFixed(2),
-			LineTotal: l.total.StringFixed(2), Note: l.note, Issue: l.issue, Available: l.available, ListPrice: l.listPrice.StringFixed(2), PriceOverride: l.overridden, Options: l.options})
+		out.Lines = append(out.Lines, l.view())
 	}
 	return out, nil
+}
+
+func (l calcLine) view() Line {
+	return Line{ItemID: l.item.row.ID, SKU: l.item.row.Sku, Name: l.item.row.Name, UnitID: l.unitID, Unit: l.unitName,
+		Factor: l.factor.String(), Qty: l.qty.String(), UnitPrice: l.unitPrice.StringFixed(2), Discount: l.discount.StringFixed(2),
+		LineTotal: l.total.StringFixed(2), Note: l.note, Issue: l.issue, Available: l.available, ListPrice: l.listPrice.StringFixed(2), PriceOverride: l.overridden, Options: l.options}
 }
 
 // overriddenLines = baris yang harganya diubah dari harga hasil hitung server.

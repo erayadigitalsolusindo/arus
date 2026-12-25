@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -627,4 +628,61 @@ func TestRoutes(t *testing.T) {
 		}
 	}
 	waitFor("event: kitchen")
+}
+
+// Split bill: bayar sebagian tidak menghapus atau menggandakan tiket, dan hanya bagian yang notanya batal setelah pesanan selesai yang ditandai.
+func TestSplitBillKeepsTickets(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	o := e.order(t, "Split", e.geprek, e.es)
+	s, err := e.sales.GetSplit(ctx, e.cook, o.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := sales.SplitInput{Names: []string{"A", "B"}}
+	for i, l := range s.Lines {
+		in.Lines = append(in.Lines, sales.SplitLineInput{LineID: *l.LineID, Qty: json.Number(l.Qty), Payers: []int{i}})
+	}
+	if s, err = e.sales.SaveSplit(ctx, e.cook, o.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	pay := func(i int) uuid.UUID {
+		t.Helper()
+		sale, _, err := e.sales.PaySplit(ctx, e.cook, o.ID, key(), sales.SplitPayInput{Request: e.paid(s.Bills[i].Total.Total), Rev: s.Bills[i].Rev})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sale.ID
+	}
+	check := func(when string, cancelled ...bool) {
+		t.Helper()
+		tk := e.board(t, e.cook)
+		var got []bool
+		for _, x := range tk {
+			for _, l := range x.Lines {
+				got = append(got, l.Cancelled || x.Cancelled)
+			}
+		}
+		if !slices.Equal(got, cancelled) {
+			t.Errorf("%s: batal %v, ingin %v (%+v)", when, got, cancelled, tk)
+		}
+	}
+	a := pay(0)
+	check("A dibayar", false, false)
+	void := func(id uuid.UUID) {
+		e.Exec(t, `UPDATE sales SET status = 'void', void_reason = 'uji', voided_at = now() WHERE id = $1`, id)
+	}
+	void(a)
+	check("nota A batal, pesanan terbuka", false, false)
+	if s, err = e.sales.GetSplit(ctx, e.cook, o.ID); err != nil {
+		t.Fatal(err)
+	}
+	b := pay(0) // B
+	if s, err = e.sales.GetSplit(ctx, e.cook, o.ID); err != nil {
+		t.Fatal(err)
+	}
+	pay(len(s.Bills) - 1)
+	check("semua dibayar", false, false)
+	void(b)
+	check("nota B batal, pesanan selesai", false, true)
 }

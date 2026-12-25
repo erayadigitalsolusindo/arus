@@ -56,8 +56,8 @@ VALUES (@tenant_id, @sale_id, @position, @item_id, @sku, @name, @unit_id, @unit_
         @unit_cost, @discount, @line_total, @note, @list_price, @price_override, sqlc.narg('owner_id'), @commission, @owner_share, @options);
 
 -- name: SalesPaymentInsert :exec
-INSERT INTO sale_payments (tenant_id, sale_id, position, method, method_id, method_name, amount, ref_no, fee_pct, fee_flat, fee_amount, fee_bearer)
-VALUES (@tenant_id, @sale_id, @position, @method, @method_id, @method_name, @amount, @ref_no, @fee_pct, @fee_flat, @fee_amount, @fee_bearer);
+INSERT INTO sale_payments (tenant_id, sale_id, position, method, method_id, method_name, amount, ref_no, fee_pct, fee_flat, fee_amount, fee_bearer, payer)
+VALUES (@tenant_id, @sale_id, @position, @method, @method_id, @method_name, @amount, @ref_no, @fee_pct, @fee_flat, @fee_amount, @fee_bearer, @payer);
 
 -- name: SalesPaymentMethodByID :one
 SELECT id, name, kind, active, fee_pct, fee_flat, fee_bearer, small_tx_limit, small_tx_flat FROM payment_methods WHERE tenant_id = $1 AND id = $2;
@@ -78,7 +78,10 @@ SELECT s.id, s.outlet_id, s.doc_no, s.status, s.note, s.subtotal, s.discount, s.
        s.erapay_pending,
        s.revision, s.root_id, s.supersedes_id, s.superseded_by, coalesce(s.void_reason, '')::text AS void_reason,
        coalesce(s.revision_reason, '')::text AS revision_reason,
-       coalesce((SELECT o.queue_no FROM fnb_orders o WHERE o.tenant_id = s.tenant_id AND o.sale_id = s.id), 0)::int AS queue_no
+       -- Nota split bill ditautkan lewat fnb_order_line_payments; hanya yang terakhir juga menjadi sale_id pesanan.
+       coalesce((SELECT o.queue_no FROM fnb_orders o WHERE o.tenant_id = s.tenant_id AND o.sale_id = s.id),
+                (SELECT o.queue_no FROM fnb_order_line_payments p JOIN fnb_orders o ON o.tenant_id = p.tenant_id AND o.id = p.order_id
+                 WHERE p.tenant_id = s.tenant_id AND p.sale_id = s.id LIMIT 1), 0)::int AS queue_no
 FROM sales s LEFT JOIN salespeople sp ON sp.tenant_id = s.tenant_id AND sp.id = s.salesperson_id
 LEFT JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.cashier_id
 LEFT JOIN members mb ON mb.tenant_id = s.tenant_id AND mb.id = s.member_id
@@ -92,7 +95,7 @@ FROM sale_lines WHERE tenant_id = $1 AND sale_id = $2 ORDER BY position;
 -- name: SalesPayments :many
 -- gateway_ref = ID pembayaran EraPay (sama dengan partnerReferenceNo di DOKU); ref_no pada pembayaran EraPay berisi id charge ARUS.
 -- Join lewat PK charge (ref_no bukan UUID untuk metode lain → CASE melindungi cast).
-SELECT p.method, p.method_id, p.method_name, p.amount, p.ref_no, p.fee_pct, p.fee_amount, p.fee_bearer,
+SELECT p.method, p.method_id, p.method_name, p.amount, p.ref_no, p.fee_pct, p.fee_amount, p.fee_bearer, p.payer,
        coalesce(c.erapay_payment_id, '')::text AS gateway_ref, coalesce(c.gateway, '')::text AS gateway,
        (CASE WHEN c.pay_amount > c.amount THEN c.pay_amount - c.amount ELSE 0 END)::numeric AS unique_code
 FROM sale_payments p
@@ -360,7 +363,7 @@ VALUES (@tenant_id, @outlet_id, @day, @queue_no, @service_type,
 RETURNING id;
 
 -- name: FnbOrderLock :one
-SELECT id, day, queue_no, service_type, label, status, table_id FROM fnb_orders WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id FOR UPDATE;
+SELECT id, day, queue_no, service_type, label, status, table_id, split FROM fnb_orders WHERE tenant_id = @tenant_id AND outlet_id = @outlet_id AND id = @id FOR UPDATE;
 
 -- name: FnbOrderLockPair :many
 -- Selalu dikunci urut id: gabung silang A→B dan B→A antre, bukan deadlock.
@@ -385,19 +388,19 @@ UPDATE fnb_orders SET status = 'merged', merged_into = @into_id::uuid, closed_at
 
 -- name: FnbOrderGet :one
 SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.status, o.sale_id, coalesce(o.cancel_reason, '')::text AS cancel_reason, o.created_at,
-       o.table_id, coalesce(t.name, '')::text AS table_name, o.merged_into
+       o.table_id, coalesce(t.name, '')::text AS table_name, o.merged_into, o.split
 FROM fnb_orders o LEFT JOIN fnb_tables t ON t.tenant_id = o.tenant_id AND t.id = o.table_id
 WHERE o.tenant_id = @tenant_id AND o.outlet_id = @outlet_id AND o.id = @id;
 
 -- name: FnbOrdersOpen :many
-SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at, o.table_id, coalesce(t.name, '')::text AS table_name
+SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at, o.table_id, coalesce(t.name, '')::text AS table_name, o.split
 FROM fnb_orders o LEFT JOIN fnb_tables t ON t.tenant_id = o.tenant_id AND t.id = o.table_id
 WHERE o.tenant_id = @tenant_id AND o.outlet_id = @outlet_id AND o.status = 'open'
 ORDER BY o.created_at, o.id;
 
 -- name: FnbOrderLines :many
 -- Isi beberapa pesanan sekaligus, termasuk pesanan yang digabung ke dalamnya (berantai). root_id = pesanan yang diminta.
--- qty = yang masih berlaku (dipesan dikurangi batal item; 0 = batal seluruhnya).
+-- qty = yang masih berlaku (dipesan dikurangi batal item; 0 = batal seluruhnya). paid_* = bagiannya yang sudah dibayar lewat split bill.
 -- Urutannya tidak berubah saat pesanan ditutup: hash bayar memakai urutan ini.
 WITH RECURSIVE parts AS (
     SELECT o.id AS root_id, o.id, o.closed_at FROM fnb_orders o WHERE o.tenant_id = @tenant_id AND o.id = ANY (@order_ids::uuid[])
@@ -405,12 +408,17 @@ WITH RECURSIVE parts AS (
     SELECT p.root_id, c.id, c.closed_at FROM parts p JOIN fnb_orders c ON c.tenant_id = @tenant_id AND c.merged_into = p.id
 )
 SELECT p.root_id, l.id, l.order_id, l.batch_no, l.item_id, l.unit_id, (l.qty - coalesce(c.qty, 0))::numeric AS qty, l.note, l.options, i.name,
-       coalesce(iu.factor, 1)::numeric AS factor
+       coalesce(iu.factor, 1)::numeric AS factor,
+       coalesce(pd.qty, 0)::numeric AS paid_qty, coalesce(pd.amount, 0)::numeric AS paid_amount, coalesce(pd.exact, 0)::numeric AS paid_exact,
+       coalesce(pd.unit_price, 0)::numeric AS paid_price
 FROM parts p
 JOIN fnb_order_lines l ON l.tenant_id = @tenant_id AND l.order_id = p.id
 JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
 LEFT JOIN item_units iu ON iu.tenant_id = l.tenant_id AND iu.item_id = l.item_id AND iu.unit_id = l.unit_id
 LEFT JOIN LATERAL (SELECT sum(x.qty) AS qty FROM fnb_order_line_cancels x WHERE x.tenant_id = l.tenant_id AND x.line_id = l.id) c ON true
+LEFT JOIN LATERAL (SELECT sum(y.qty) AS qty, sum(y.amount) AS amount, sum(y.exact) AS exact, max(y.unit_price) AS unit_price
+                   FROM fnb_order_line_payments y JOIN sales s ON s.tenant_id = y.tenant_id AND s.id = y.sale_id AND s.status = 'completed'
+                   WHERE y.tenant_id = l.tenant_id AND y.line_id = l.id) pd ON true
 ORDER BY p.root_id, (l.order_id = p.root_id) DESC, p.closed_at, l.order_id, l.batch_no, l.position;
 
 -- name: FnbOrderBatchByKey :one
@@ -451,3 +459,26 @@ UPDATE fnb_orders SET status = 'cancelled', cancel_reason = @reason, closed_at =
 -- name: FnbOrderMoveSale :exec
 -- Nota diedit = revisi baru: pesanan menunjuk nota yang berlaku.
 UPDATE fnb_orders SET sale_id = @new_sale_id WHERE tenant_id = @tenant_id AND sale_id = @old_sale_id;
+
+-- name: FnbOrderSetSplit :exec
+UPDATE fnb_orders SET split = @split WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: FnbLinePaymentInsert :exec
+INSERT INTO fnb_order_line_payments (tenant_id, order_id, line_id, sale_id, sale_position, payer, payer_no, qty, unit_price, amount, exact)
+VALUES (@tenant_id, @order_id, @line_id, @sale_id, @sale_position, @payer, @payer_no, @qty, @unit_price, @amount, @exact);
+
+-- name: FnbOrderPaidSales :many
+-- Nota split bill yang berlaku per pesanan, terlama dulu, beserta nama pembayarnya.
+SELECT p.order_id, s.id, s.doc_no, s.created_at, s.subtotal, s.discount, s.service_charge, s.tax_store, s.tax_gov, s.total,
+       s.service_pct, s.service_taxable, s.tax_store_pct, s.tax_gov_pct, p.payers::text[] AS payers
+FROM (SELECT x.order_id, x.sale_id, array_agg(DISTINCT x.payer) FILTER (WHERE x.payer <> '') AS payers
+      FROM fnb_order_line_payments x WHERE x.tenant_id = @tenant_id AND x.order_id = ANY (@order_ids::uuid[]) GROUP BY x.order_id, x.sale_id) p
+JOIN sales s ON s.tenant_id = @tenant_id AND s.id = p.sale_id AND s.status = 'completed'
+ORDER BY p.order_id, s.created_at, s.id;
+
+-- name: FnbSaleShares :many
+-- Bagian per nama di satu nota split bill, urut nama lalu baris nota.
+SELECT payer, sale_position, qty, amount FROM fnb_order_line_payments WHERE tenant_id = @tenant_id AND sale_id = @sale_id ORDER BY payer_no, sale_position;
+
+-- name: SaleIsSplit :one
+SELECT EXISTS (SELECT 1 FROM fnb_order_line_payments WHERE tenant_id = @tenant_id AND sale_id = @sale_id);

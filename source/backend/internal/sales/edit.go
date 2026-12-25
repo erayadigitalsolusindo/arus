@@ -40,6 +40,7 @@ import (
 var (
 	ErrNotEditable    = errors.New("nota tidak dapat diubah lagi")
 	ErrEditWindow     = errors.New("batas waktu edit nota sudah lewat")
+	ErrSaleSplit      = errors.New("nota split bill tidak dapat diedit")
 	ErrOutletMismatch = errors.New("nota milik outlet lain; pindah ke outlet nota itu dulu")
 )
 
@@ -108,6 +109,14 @@ func lockForEdit(ctx context.Context, q *gen.Queries, a authz.Actor, id uuid.UUI
 	}
 	if row.Status != "completed" {
 		return row, ErrNotEditable
+	}
+	if sameOutlet {
+		// Isi dan pembulatan nota split bill terikat pada pesanannya; menghitungnya ulang sendirian membuat jumlah nota tidak cocok lagi.
+		if split, err := q.SaleIsSplit(ctx, gen.SaleIsSplitParams{TenantID: a.TenantID, SaleID: row.ID}); err != nil {
+			return row, err
+		} else if split {
+			return row, ErrSaleSplit
+		}
 	}
 	hasReturns, err := q.SaleHasReturns(ctx, gen.SaleHasReturnsParams{TenantID: a.TenantID, SaleID: row.ID})
 	if err != nil {

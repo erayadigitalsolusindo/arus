@@ -107,6 +107,8 @@ func (s *Service) Board(ctx context.Context, a authz.Actor) (Board, error) {
 					TableName: r.TableName, Label: r.Label, SentAt: r.SentAt.Time, Cancelled: r.Cancelled})
 				n++
 			}
+			// Split bill: satu tiket bisa berisi baris yang notanya batal dan yang tidak.
+			out.Tickets[n].Cancelled = out.Tickets[n].Cancelled && r.Cancelled
 			l := Line{ID: r.ID, Name: r.Name, Unit: r.UnitName, Qty: r.Qty.String(), Options: []string{}, Note: r.Note, Status: r.Status, Cancelled: r.Cancelled}
 			if left := r.Qty.Sub(r.CancelledQty); !left.IsPositive() {
 				l.Cancelled = true

@@ -580,6 +580,42 @@ func (q *Queries) FnbCancels(ctx context.Context, arg FnbCancelsParams) ([]FnbCa
 	return items, nil
 }
 
+const fnbLinePaymentInsert = `-- name: FnbLinePaymentInsert :exec
+INSERT INTO fnb_order_line_payments (tenant_id, order_id, line_id, sale_id, sale_position, payer, payer_no, qty, unit_price, amount, exact)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+`
+
+type FnbLinePaymentInsertParams struct {
+	TenantID     uuid.UUID
+	OrderID      uuid.UUID
+	LineID       uuid.UUID
+	SaleID       uuid.UUID
+	SalePosition int32
+	Payer        string
+	PayerNo      int32
+	Qty          decimal.Decimal
+	UnitPrice    decimal.Decimal
+	Amount       decimal.Decimal
+	Exact        decimal.Decimal
+}
+
+func (q *Queries) FnbLinePaymentInsert(ctx context.Context, arg FnbLinePaymentInsertParams) error {
+	_, err := q.db.Exec(ctx, fnbLinePaymentInsert,
+		arg.TenantID,
+		arg.OrderID,
+		arg.LineID,
+		arg.SaleID,
+		arg.SalePosition,
+		arg.Payer,
+		arg.PayerNo,
+		arg.Qty,
+		arg.UnitPrice,
+		arg.Amount,
+		arg.Exact,
+	)
+	return err
+}
+
 const fnbOrderBatchByKey = `-- name: FnbOrderBatchByKey :one
 SELECT order_id, request_hash FROM fnb_order_batches WHERE tenant_id = $1 AND idempotency_key = $2
 `
@@ -650,7 +686,7 @@ func (q *Queries) FnbOrderCancel(ctx context.Context, arg FnbOrderCancelParams) 
 
 const fnbOrderGet = `-- name: FnbOrderGet :one
 SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.status, o.sale_id, coalesce(o.cancel_reason, '')::text AS cancel_reason, o.created_at,
-       o.table_id, coalesce(t.name, '')::text AS table_name, o.merged_into
+       o.table_id, coalesce(t.name, '')::text AS table_name, o.merged_into, o.split
 FROM fnb_orders o LEFT JOIN fnb_tables t ON t.tenant_id = o.tenant_id AND t.id = o.table_id
 WHERE o.tenant_id = $1 AND o.outlet_id = $2 AND o.id = $3
 `
@@ -674,6 +710,7 @@ type FnbOrderGetRow struct {
 	TableID      pgtype.UUID
 	TableName    string
 	MergedInto   pgtype.UUID
+	Split        []byte
 }
 
 func (q *Queries) FnbOrderGet(ctx context.Context, arg FnbOrderGetParams) (FnbOrderGetRow, error) {
@@ -692,6 +729,7 @@ func (q *Queries) FnbOrderGet(ctx context.Context, arg FnbOrderGetParams) (FnbOr
 		&i.TableID,
 		&i.TableName,
 		&i.MergedInto,
+		&i.Split,
 	)
 	return i, err
 }
@@ -801,12 +839,17 @@ WITH RECURSIVE parts AS (
     SELECT p.root_id, c.id, c.closed_at FROM parts p JOIN fnb_orders c ON c.tenant_id = $1 AND c.merged_into = p.id
 )
 SELECT p.root_id, l.id, l.order_id, l.batch_no, l.item_id, l.unit_id, (l.qty - coalesce(c.qty, 0))::numeric AS qty, l.note, l.options, i.name,
-       coalesce(iu.factor, 1)::numeric AS factor
+       coalesce(iu.factor, 1)::numeric AS factor,
+       coalesce(pd.qty, 0)::numeric AS paid_qty, coalesce(pd.amount, 0)::numeric AS paid_amount, coalesce(pd.exact, 0)::numeric AS paid_exact,
+       coalesce(pd.unit_price, 0)::numeric AS paid_price
 FROM parts p
 JOIN fnb_order_lines l ON l.tenant_id = $1 AND l.order_id = p.id
 JOIN items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
 LEFT JOIN item_units iu ON iu.tenant_id = l.tenant_id AND iu.item_id = l.item_id AND iu.unit_id = l.unit_id
 LEFT JOIN LATERAL (SELECT sum(x.qty) AS qty FROM fnb_order_line_cancels x WHERE x.tenant_id = l.tenant_id AND x.line_id = l.id) c ON true
+LEFT JOIN LATERAL (SELECT sum(y.qty) AS qty, sum(y.amount) AS amount, sum(y.exact) AS exact, max(y.unit_price) AS unit_price
+                   FROM fnb_order_line_payments y JOIN sales s ON s.tenant_id = y.tenant_id AND s.id = y.sale_id AND s.status = 'completed'
+                   WHERE y.tenant_id = l.tenant_id AND y.line_id = l.id) pd ON true
 ORDER BY p.root_id, (l.order_id = p.root_id) DESC, p.closed_at, l.order_id, l.batch_no, l.position
 `
 
@@ -816,21 +859,25 @@ type FnbOrderLinesParams struct {
 }
 
 type FnbOrderLinesRow struct {
-	RootID  uuid.UUID
-	ID      uuid.UUID
-	OrderID uuid.UUID
-	BatchNo int32
-	ItemID  uuid.UUID
-	UnitID  uuid.UUID
-	Qty     decimal.Decimal
-	Note    string
-	Options []byte
-	Name    string
-	Factor  decimal.Decimal
+	RootID     uuid.UUID
+	ID         uuid.UUID
+	OrderID    uuid.UUID
+	BatchNo    int32
+	ItemID     uuid.UUID
+	UnitID     uuid.UUID
+	Qty        decimal.Decimal
+	Note       string
+	Options    []byte
+	Name       string
+	Factor     decimal.Decimal
+	PaidQty    decimal.Decimal
+	PaidAmount decimal.Decimal
+	PaidExact  decimal.Decimal
+	PaidPrice  decimal.Decimal
 }
 
 // Isi beberapa pesanan sekaligus, termasuk pesanan yang digabung ke dalamnya (berantai). root_id = pesanan yang diminta.
-// qty = yang masih berlaku (dipesan dikurangi batal item; 0 = batal seluruhnya).
+// qty = yang masih berlaku (dipesan dikurangi batal item; 0 = batal seluruhnya). paid_* = bagiannya yang sudah dibayar lewat split bill.
 // Urutannya tidak berubah saat pesanan ditutup: hash bayar memakai urutan ini.
 func (q *Queries) FnbOrderLines(ctx context.Context, arg FnbOrderLinesParams) ([]FnbOrderLinesRow, error) {
 	rows, err := q.db.Query(ctx, fnbOrderLines, arg.TenantID, arg.OrderIds)
@@ -853,6 +900,10 @@ func (q *Queries) FnbOrderLines(ctx context.Context, arg FnbOrderLinesParams) ([
 			&i.Options,
 			&i.Name,
 			&i.Factor,
+			&i.PaidQty,
+			&i.PaidAmount,
+			&i.PaidExact,
+			&i.PaidPrice,
 		); err != nil {
 			return nil, err
 		}
@@ -865,7 +916,7 @@ func (q *Queries) FnbOrderLines(ctx context.Context, arg FnbOrderLinesParams) ([
 }
 
 const fnbOrderLock = `-- name: FnbOrderLock :one
-SELECT id, day, queue_no, service_type, label, status, table_id FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE
+SELECT id, day, queue_no, service_type, label, status, table_id, split FROM fnb_orders WHERE tenant_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE
 `
 
 type FnbOrderLockParams struct {
@@ -882,6 +933,7 @@ type FnbOrderLockRow struct {
 	Label       string
 	Status      string
 	TableID     pgtype.UUID
+	Split       []byte
 }
 
 func (q *Queries) FnbOrderLock(ctx context.Context, arg FnbOrderLockParams) (FnbOrderLockRow, error) {
@@ -895,6 +947,7 @@ func (q *Queries) FnbOrderLock(ctx context.Context, arg FnbOrderLockParams) (Fnb
 		&i.Label,
 		&i.Status,
 		&i.TableID,
+		&i.Split,
 	)
 	return i, err
 }
@@ -1058,8 +1111,92 @@ func (q *Queries) FnbOrderOutlet(ctx context.Context, arg FnbOrderOutletParams) 
 	return i, err
 }
 
+const fnbOrderPaidSales = `-- name: FnbOrderPaidSales :many
+SELECT p.order_id, s.id, s.doc_no, s.created_at, s.subtotal, s.discount, s.service_charge, s.tax_store, s.tax_gov, s.total,
+       s.service_pct, s.service_taxable, s.tax_store_pct, s.tax_gov_pct, p.payers::text[] AS payers
+FROM (SELECT x.order_id, x.sale_id, array_agg(DISTINCT x.payer) FILTER (WHERE x.payer <> '') AS payers
+      FROM fnb_order_line_payments x WHERE x.tenant_id = $1 AND x.order_id = ANY ($2::uuid[]) GROUP BY x.order_id, x.sale_id) p
+JOIN sales s ON s.tenant_id = $1 AND s.id = p.sale_id AND s.status = 'completed'
+ORDER BY p.order_id, s.created_at, s.id
+`
+
+type FnbOrderPaidSalesParams struct {
+	TenantID uuid.UUID
+	OrderIds []uuid.UUID
+}
+
+type FnbOrderPaidSalesRow struct {
+	OrderID        uuid.UUID
+	ID             uuid.UUID
+	DocNo          string
+	CreatedAt      pgtype.Timestamptz
+	Subtotal       decimal.Decimal
+	Discount       decimal.Decimal
+	ServiceCharge  decimal.Decimal
+	TaxStore       decimal.Decimal
+	TaxGov         decimal.Decimal
+	Total          decimal.Decimal
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
+	TaxStorePct    decimal.Decimal
+	TaxGovPct      decimal.Decimal
+	Payers         []string
+}
+
+// Nota split bill yang berlaku per pesanan, terlama dulu, beserta nama pembayarnya.
+func (q *Queries) FnbOrderPaidSales(ctx context.Context, arg FnbOrderPaidSalesParams) ([]FnbOrderPaidSalesRow, error) {
+	rows, err := q.db.Query(ctx, fnbOrderPaidSales, arg.TenantID, arg.OrderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbOrderPaidSalesRow
+	for rows.Next() {
+		var i FnbOrderPaidSalesRow
+		if err := rows.Scan(
+			&i.OrderID,
+			&i.ID,
+			&i.DocNo,
+			&i.CreatedAt,
+			&i.Subtotal,
+			&i.Discount,
+			&i.ServiceCharge,
+			&i.TaxStore,
+			&i.TaxGov,
+			&i.Total,
+			&i.ServicePct,
+			&i.ServiceTaxable,
+			&i.TaxStorePct,
+			&i.TaxGovPct,
+			&i.Payers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fnbOrderSetSplit = `-- name: FnbOrderSetSplit :exec
+UPDATE fnb_orders SET split = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type FnbOrderSetSplitParams struct {
+	Split    []byte
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) FnbOrderSetSplit(ctx context.Context, arg FnbOrderSetSplitParams) error {
+	_, err := q.db.Exec(ctx, fnbOrderSetSplit, arg.Split, arg.TenantID, arg.ID)
+	return err
+}
+
 const fnbOrdersOpen = `-- name: FnbOrdersOpen :many
-SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at, o.table_id, coalesce(t.name, '')::text AS table_name
+SELECT o.id, o.day, o.queue_no, o.service_type, o.label, o.created_at, o.table_id, coalesce(t.name, '')::text AS table_name, o.split
 FROM fnb_orders o LEFT JOIN fnb_tables t ON t.tenant_id = o.tenant_id AND t.id = o.table_id
 WHERE o.tenant_id = $1 AND o.outlet_id = $2 AND o.status = 'open'
 ORDER BY o.created_at, o.id
@@ -1079,6 +1216,7 @@ type FnbOrdersOpenRow struct {
 	CreatedAt   pgtype.Timestamptz
 	TableID     pgtype.UUID
 	TableName   string
+	Split       []byte
 }
 
 func (q *Queries) FnbOrdersOpen(ctx context.Context, arg FnbOrdersOpenParams) ([]FnbOrdersOpenRow, error) {
@@ -1099,6 +1237,49 @@ func (q *Queries) FnbOrdersOpen(ctx context.Context, arg FnbOrdersOpenParams) ([
 			&i.CreatedAt,
 			&i.TableID,
 			&i.TableName,
+			&i.Split,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fnbSaleShares = `-- name: FnbSaleShares :many
+SELECT payer, sale_position, qty, amount FROM fnb_order_line_payments WHERE tenant_id = $1 AND sale_id = $2 ORDER BY payer_no, sale_position
+`
+
+type FnbSaleSharesParams struct {
+	TenantID uuid.UUID
+	SaleID   uuid.UUID
+}
+
+type FnbSaleSharesRow struct {
+	Payer        string
+	SalePosition int32
+	Qty          decimal.Decimal
+	Amount       decimal.Decimal
+}
+
+// Bagian per nama di satu nota split bill, urut nama lalu baris nota.
+func (q *Queries) FnbSaleShares(ctx context.Context, arg FnbSaleSharesParams) ([]FnbSaleSharesRow, error) {
+	rows, err := q.db.Query(ctx, fnbSaleShares, arg.TenantID, arg.SaleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FnbSaleSharesRow
+	for rows.Next() {
+		var i FnbSaleSharesRow
+		if err := rows.Scan(
+			&i.Payer,
+			&i.SalePosition,
+			&i.Qty,
+			&i.Amount,
 		); err != nil {
 			return nil, err
 		}
@@ -4284,9 +4465,16 @@ WITH RECURSIVE chain AS (
     UNION ALL
     SELECT c.line_id, p.status, p.sale_id, p.merged_into FROM chain c JOIN fnb_orders p ON p.tenant_id = $1 AND p.id = c.merged_into
 )
-SELECT c.line_id, (c.status = 'cancelled' OR coalesce(s.status = 'void', false) OR l.qty <= coalesce(
+SELECT c.line_id, (c.status = 'cancelled' OR CASE WHEN sp.split THEN NOT sp.paid ELSE coalesce(s.status = 'void', false) END OR l.qty <= coalesce(
            (SELECT sum(x.qty) FROM fnb_order_line_cancels x WHERE x.tenant_id = $1 AND x.line_id = c.line_id), 0))::boolean AS cancelled
 FROM chain c JOIN fnb_order_lines l ON l.tenant_id = $1 AND l.id = c.line_id LEFT JOIN sales s ON s.tenant_id = $1 AND s.id = c.sale_id
+LEFT JOIN LATERAL (
+    -- Pesanan yang ditutup split bill: baris batal hanya bila semua nota yang memuatnya batal. Selama masih terbuka, bagian dari
+    -- nota yang batal kembali ke sisa tagihan dan tetap dimasak.
+    SELECT EXISTS (SELECT 1 FROM fnb_order_line_payments y WHERE y.tenant_id = $1 AND y.sale_id = c.sale_id) AS split,
+           EXISTS (SELECT 1 FROM fnb_order_line_payments y JOIN sales ys ON ys.tenant_id = y.tenant_id AND ys.id = y.sale_id AND ys.status = 'completed'
+                   WHERE y.tenant_id = $1 AND y.line_id = c.line_id) AS paid
+) sp ON true
 WHERE c.merged_into IS NULL
 `
 
@@ -4330,7 +4518,7 @@ WITH RECURSIVE chain AS (
     SELECT c.src, p.id, p.merged_into FROM chain c JOIN fnb_orders p ON p.tenant_id = $1 AND p.id = c.merged_into
 )
 SELECT l.id, l.order_id, l.batch_no, b.created_at AS sent_at, r.queue_no, r.service_type, r.label, coalesce(t.name, '')::text AS table_name,
-       (r.status = 'cancelled' OR coalesce(s.status = 'void', false))::boolean AS cancelled,
+       (r.status = 'cancelled' OR CASE WHEN sp.split THEN NOT sp.paid ELSE coalesce(s.status = 'void', false) END)::boolean AS cancelled,
        i.name, u.name AS unit_name, l.qty, coalesce(x.qty, 0)::numeric AS cancelled_qty, l.note, l.options, coalesce(ls.status, 'new')::text AS status, ls.ready_at, st.id AS station_id
 FROM chain c
 JOIN fnb_orders r ON r.tenant_id = $1 AND r.id = c.cur
@@ -4340,6 +4528,13 @@ JOIN items i ON i.tenant_id = $1 AND i.id = l.item_id
 JOIN units u ON u.tenant_id = $1 AND u.id = l.unit_id
 LEFT JOIN fnb_tables t ON t.tenant_id = $1 AND t.id = r.table_id
 LEFT JOIN sales s ON s.tenant_id = $1 AND s.id = r.sale_id
+LEFT JOIN LATERAL (
+    -- Pesanan yang ditutup split bill: baris batal hanya bila semua nota yang memuatnya batal. Selama masih terbuka, bagian dari
+    -- nota yang batal kembali ke sisa tagihan dan tetap dimasak.
+    SELECT EXISTS (SELECT 1 FROM fnb_order_line_payments y WHERE y.tenant_id = $1 AND y.sale_id = r.sale_id) AS split,
+           EXISTS (SELECT 1 FROM fnb_order_line_payments y JOIN sales ys ON ys.tenant_id = y.tenant_id AND ys.id = y.sale_id AND ys.status = 'completed'
+                   WHERE y.tenant_id = $1 AND y.line_id = l.id) AS paid
+) sp ON true
 LEFT JOIN fnb_order_line_status ls ON ls.tenant_id = $1 AND ls.line_id = l.id
 LEFT JOIN LATERAL (SELECT sum(c.qty) AS qty FROM fnb_order_line_cancels c WHERE c.tenant_id = $1 AND c.line_id = l.id) x ON true
 LEFT JOIN fnb_station_categories sc ON sc.tenant_id = $1 AND sc.outlet_id = $2 AND sc.category_id = i.category_id
@@ -9948,6 +10143,22 @@ func (q *Queries) SaleHasReturns(ctx context.Context, arg SaleHasReturnsParams) 
 	return exists, err
 }
 
+const saleIsSplit = `-- name: SaleIsSplit :one
+SELECT EXISTS (SELECT 1 FROM fnb_order_line_payments WHERE tenant_id = $1 AND sale_id = $2)
+`
+
+type SaleIsSplitParams struct {
+	TenantID uuid.UUID
+	SaleID   uuid.UUID
+}
+
+func (q *Queries) SaleIsSplit(ctx context.Context, arg SaleIsSplitParams) (bool, error) {
+	row := q.db.QueryRow(ctx, saleIsSplit, arg.TenantID, arg.SaleID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const salesAltUnits = `-- name: SalesAltUnits :many
 SELECT iu.item_id, iu.unit_id, u.name AS unit_name, iu.factor, iu.sell_price
 FROM item_units iu
@@ -10146,7 +10357,10 @@ SELECT s.id, s.outlet_id, s.doc_no, s.status, s.note, s.subtotal, s.discount, s.
        s.erapay_pending,
        s.revision, s.root_id, s.supersedes_id, s.superseded_by, coalesce(s.void_reason, '')::text AS void_reason,
        coalesce(s.revision_reason, '')::text AS revision_reason,
-       coalesce((SELECT o.queue_no FROM fnb_orders o WHERE o.tenant_id = s.tenant_id AND o.sale_id = s.id), 0)::int AS queue_no
+       -- Nota split bill ditautkan lewat fnb_order_line_payments; hanya yang terakhir juga menjadi sale_id pesanan.
+       coalesce((SELECT o.queue_no FROM fnb_orders o WHERE o.tenant_id = s.tenant_id AND o.sale_id = s.id),
+                (SELECT o.queue_no FROM fnb_order_line_payments p JOIN fnb_orders o ON o.tenant_id = p.tenant_id AND o.id = p.order_id
+                 WHERE p.tenant_id = s.tenant_id AND p.sale_id = s.id LIMIT 1), 0)::int AS queue_no
 FROM sales s LEFT JOIN salespeople sp ON sp.tenant_id = s.tenant_id AND sp.id = s.salesperson_id
 LEFT JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.cashier_id
 LEFT JOIN members mb ON mb.tenant_id = s.tenant_id AND mb.id = s.member_id
@@ -11334,8 +11548,8 @@ func (q *Queries) SalesOutletInfo(ctx context.Context, arg SalesOutletInfoParams
 }
 
 const salesPaymentInsert = `-- name: SalesPaymentInsert :exec
-INSERT INTO sale_payments (tenant_id, sale_id, position, method, method_id, method_name, amount, ref_no, fee_pct, fee_flat, fee_amount, fee_bearer)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO sale_payments (tenant_id, sale_id, position, method, method_id, method_name, amount, ref_no, fee_pct, fee_flat, fee_amount, fee_bearer, payer)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 `
 
 type SalesPaymentInsertParams struct {
@@ -11351,6 +11565,7 @@ type SalesPaymentInsertParams struct {
 	FeeFlat    decimal.Decimal
 	FeeAmount  decimal.Decimal
 	FeeBearer  string
+	Payer      string
 }
 
 func (q *Queries) SalesPaymentInsert(ctx context.Context, arg SalesPaymentInsertParams) error {
@@ -11367,6 +11582,7 @@ func (q *Queries) SalesPaymentInsert(ctx context.Context, arg SalesPaymentInsert
 		arg.FeeFlat,
 		arg.FeeAmount,
 		arg.FeeBearer,
+		arg.Payer,
 	)
 	return err
 }
@@ -11451,7 +11667,7 @@ func (q *Queries) SalesPaymentMethodByKind(ctx context.Context, arg SalesPayment
 }
 
 const salesPayments = `-- name: SalesPayments :many
-SELECT p.method, p.method_id, p.method_name, p.amount, p.ref_no, p.fee_pct, p.fee_amount, p.fee_bearer,
+SELECT p.method, p.method_id, p.method_name, p.amount, p.ref_no, p.fee_pct, p.fee_amount, p.fee_bearer, p.payer,
        coalesce(c.erapay_payment_id, '')::text AS gateway_ref, coalesce(c.gateway, '')::text AS gateway,
        (CASE WHEN c.pay_amount > c.amount THEN c.pay_amount - c.amount ELSE 0 END)::numeric AS unique_code
 FROM sale_payments p
@@ -11474,6 +11690,7 @@ type SalesPaymentsRow struct {
 	FeePct     decimal.Decimal
 	FeeAmount  decimal.Decimal
 	FeeBearer  string
+	Payer      string
 	GatewayRef string
 	Gateway    string
 	UniqueCode decimal.Decimal
@@ -11499,6 +11716,7 @@ func (q *Queries) SalesPayments(ctx context.Context, arg SalesPaymentsParams) ([
 			&i.FeePct,
 			&i.FeeAmount,
 			&i.FeeBearer,
+			&i.Payer,
 			&i.GatewayRef,
 			&i.Gateway,
 			&i.UniqueCode,

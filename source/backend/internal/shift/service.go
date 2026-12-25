@@ -251,7 +251,9 @@ const recapSQL = `
 WITH x AS (
   SELECT 'sale' AS src, p.method_id, p.method AS kind,
          p.amount + CASE WHEN p.fee_bearer = 'customer' THEN p.fee_amount ELSE 0 END
-           - CASE WHEN p.method = 'cash' THEN s.change ELSE 0 END AS amt  -- satu baris tunai per nota (metode unik per nota)
+           -- kembalian dikurangkan sekali per nota: satu nota bisa punya beberapa pembayaran tunai (split bill)
+           - CASE WHEN p.method = 'cash' AND p.position = (SELECT min(c.position) FROM sale_payments c
+               WHERE c.tenant_id = p.tenant_id AND c.sale_id = p.sale_id AND c.method = 'cash') THEN s.change ELSE 0 END AS amt
   FROM sales s JOIN sale_payments p ON p.tenant_id = s.tenant_id AND p.sale_id = s.id
   WHERE s.tenant_id = $1 AND s.outlet_id = $2 AND s.cashier_id = $3 AND s.status = 'completed' AND s.created_at >= $4 AND s.created_at < $5
   UNION ALL

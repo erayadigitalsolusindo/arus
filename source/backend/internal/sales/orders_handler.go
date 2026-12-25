@@ -24,6 +24,10 @@ func (h *Handler) OrderRoutes(r chi.Router) {
 		r.With(create).Post("/{id}/quote", h.QuoteOrder)
 		r.With(create).Post("/{id}/bill", h.OrderBill)
 		r.With(create).Post("/{id}/pay", h.PayOrder)
+		r.With(view).Get("/{id}/split", h.GetSplit)
+		r.With(create).Put("/{id}/split", h.SaveSplit)
+		r.With(create).Post("/{id}/split/bill", h.SplitBill)
+		r.With(create).Post("/{id}/split/pay", h.PaySplit)
 		r.With(create).Post("/{id}/move", h.MoveOrder)
 		r.With(create).Post("/{id}/merge", h.MergeOrder)
 		r.With(create).Post("/{id}/items/cancel", h.CancelItem)
@@ -222,4 +226,90 @@ func (h *Handler) CancelOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	h.orderChanged(actor(r), actor(r).OutletID)
 	httpx.JSON(w, http.StatusOK, o)
+}
+
+func (h *Handler) GetSplit(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.svc.GetSplit(r.Context(), actor(r), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) SaveSplit(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req SplitInput
+	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
+		return
+	}
+	out, err := h.svc.SaveSplit(r.Context(), actor(r), id, req)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.orderChanged(actor(r), actor(r).OutletID)
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+// SplitBill: tagihan sementara satu tagihan; each = satu lembar per nama.
+func (h *Handler) SplitBill(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Rev  string `json:"rev"`
+		Each bool   `json:"each"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	out, err := h.svc.SplitBill(r.Context(), actor(r), id, req.Rev, req.Each)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"data": out})
+}
+
+func (h *Handler) PaySplit(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req SplitPayInput
+	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
+		return
+	}
+	sale, replayed, err := h.svc.PaySplit(r.Context(), actor(r), id, r.Header.Get("Idempotency-Key"), req)
+	if err == nil && !replayed {
+		h.changed(actor(r), actor(r).OutletID)
+	}
+	h.saved(w, r, sale, replayed, err)
+}
+
+// SplitReceipts (POST /sales/{id}/receipt/split): struk per nama dari nota lunas; hanya membaca.
+func (h *Handler) SplitReceipts(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req SplitReceiptInput
+	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
+		return
+	}
+	out, err := h.svc.SplitReceipts(r.Context(), actor(r), id, req)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"data": out})
 }

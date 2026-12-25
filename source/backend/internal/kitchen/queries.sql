@@ -8,7 +8,7 @@ WITH RECURSIVE chain AS (
     SELECT c.src, p.id, p.merged_into FROM chain c JOIN fnb_orders p ON p.tenant_id = @tenant_id AND p.id = c.merged_into
 )
 SELECT l.id, l.order_id, l.batch_no, b.created_at AS sent_at, r.queue_no, r.service_type, r.label, coalesce(t.name, '')::text AS table_name,
-       (r.status = 'cancelled' OR coalesce(s.status = 'void', false))::boolean AS cancelled,
+       (r.status = 'cancelled' OR CASE WHEN sp.split THEN NOT sp.paid ELSE coalesce(s.status = 'void', false) END)::boolean AS cancelled,
        i.name, u.name AS unit_name, l.qty, coalesce(x.qty, 0)::numeric AS cancelled_qty, l.note, l.options, coalesce(ls.status, 'new')::text AS status, ls.ready_at, st.id AS station_id
 FROM chain c
 JOIN fnb_orders r ON r.tenant_id = @tenant_id AND r.id = c.cur
@@ -18,6 +18,13 @@ JOIN items i ON i.tenant_id = @tenant_id AND i.id = l.item_id
 JOIN units u ON u.tenant_id = @tenant_id AND u.id = l.unit_id
 LEFT JOIN fnb_tables t ON t.tenant_id = @tenant_id AND t.id = r.table_id
 LEFT JOIN sales s ON s.tenant_id = @tenant_id AND s.id = r.sale_id
+LEFT JOIN LATERAL (
+    -- Pesanan yang ditutup split bill: baris batal hanya bila semua nota yang memuatnya batal. Selama masih terbuka, bagian dari
+    -- nota yang batal kembali ke sisa tagihan dan tetap dimasak.
+    SELECT EXISTS (SELECT 1 FROM fnb_order_line_payments y WHERE y.tenant_id = @tenant_id AND y.sale_id = r.sale_id) AS split,
+           EXISTS (SELECT 1 FROM fnb_order_line_payments y JOIN sales ys ON ys.tenant_id = y.tenant_id AND ys.id = y.sale_id AND ys.status = 'completed'
+                   WHERE y.tenant_id = @tenant_id AND y.line_id = l.id) AS paid
+) sp ON true
 LEFT JOIN fnb_order_line_status ls ON ls.tenant_id = @tenant_id AND ls.line_id = l.id
 LEFT JOIN LATERAL (SELECT sum(c.qty) AS qty FROM fnb_order_line_cancels c WHERE c.tenant_id = @tenant_id AND c.line_id = l.id) x ON true
 LEFT JOIN fnb_station_categories sc ON sc.tenant_id = @tenant_id AND sc.outlet_id = @outlet_id AND sc.category_id = i.category_id
@@ -34,9 +41,16 @@ WITH RECURSIVE chain AS (
     UNION ALL
     SELECT c.line_id, p.status, p.sale_id, p.merged_into FROM chain c JOIN fnb_orders p ON p.tenant_id = @tenant_id AND p.id = c.merged_into
 )
-SELECT c.line_id, (c.status = 'cancelled' OR coalesce(s.status = 'void', false) OR l.qty <= coalesce(
+SELECT c.line_id, (c.status = 'cancelled' OR CASE WHEN sp.split THEN NOT sp.paid ELSE coalesce(s.status = 'void', false) END OR l.qty <= coalesce(
            (SELECT sum(x.qty) FROM fnb_order_line_cancels x WHERE x.tenant_id = @tenant_id AND x.line_id = c.line_id), 0))::boolean AS cancelled
 FROM chain c JOIN fnb_order_lines l ON l.tenant_id = @tenant_id AND l.id = c.line_id LEFT JOIN sales s ON s.tenant_id = @tenant_id AND s.id = c.sale_id
+LEFT JOIN LATERAL (
+    -- Pesanan yang ditutup split bill: baris batal hanya bila semua nota yang memuatnya batal. Selama masih terbuka, bagian dari
+    -- nota yang batal kembali ke sisa tagihan dan tetap dimasak.
+    SELECT EXISTS (SELECT 1 FROM fnb_order_line_payments y WHERE y.tenant_id = @tenant_id AND y.sale_id = c.sale_id) AS split,
+           EXISTS (SELECT 1 FROM fnb_order_line_payments y JOIN sales ys ON ys.tenant_id = y.tenant_id AND ys.id = y.sale_id AND ys.status = 'completed'
+                   WHERE y.tenant_id = @tenant_id AND y.line_id = c.line_id) AS paid
+) sp ON true
 WHERE c.merged_into IS NULL;
 
 -- name: KitchenLockStatus :many
