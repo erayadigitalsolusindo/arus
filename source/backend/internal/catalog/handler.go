@@ -52,7 +52,7 @@ func (h *Handler) Routes(r chi.Router) {
 				perms := [][2]string{{k.Path, authz.ActView}, {ItemsModule, authz.ActView}, {"stock_opname", authz.ActCreate}}
 				if k.Path == "categories" {
 					// Kasir memfilter katalog per kategori tanpa izin halaman master.
-					perms = append(perms, [2]string{"sales_orders", authz.ActCreate})
+					perms = append(perms, [2]string{"sales_orders", authz.ActCreate}, authz.AsWaiter)
 				}
 				r.With(authz.RequireAny(perms...)).Get("/"+k.Path+"/", h.listSimple(k))
 			}

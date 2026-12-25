@@ -64,7 +64,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Route("/sales", func(r chi.Router) {
 		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
 		r.With(authz.Require(Module, authz.ActCreate)).Post("/", h.Create)
-		r.With(authz.Require(Module, authz.ActCreate)).Post("/quote", h.Quote)
+		r.With(authz.RequireAny([2]string{Module, authz.ActCreate}, authz.AsWaiter)).Post("/quote", h.Quote)
 		r.With(authz.Require(Module, authz.ActView)).Get("/", h.List)
 		r.With(authz.Require(ModuleList, authz.ActView)).Get("/all", h.ListAll)
 		r.With(authz.Require(ModuleList, authz.ActView)).Get("/{id}/detail", h.Detail)
@@ -113,7 +113,7 @@ func (h *Handler) Quote(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
 		return
 	}
-	q, err := h.svc.Quote(r.Context(), actor(r), req)
+	q, err := h.svc.Quote(r.Context(), actor(r), previewOf(actor(r), req))
 	if err != nil {
 		h.fail(w, r, err)
 		return

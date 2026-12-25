@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"aciraba/internal/authz"
 )
 
 func TestSearchPatterns(t *testing.T) {
@@ -83,6 +85,17 @@ func TestSearch(t *testing.T) {
 	page, _ := e.svc.Search(ctx, e.a, SearchParams{Q: "rose"})
 	if len(page.Data) != 1 || page.Data[0].ID != lip || page.Data[0].Price != "45000.00" || page.Data[0].Unit != "Pcs" || page.Data[0].Stock.Display != "0" {
 		t.Fatalf("baris hasil cari: %+v", page.Data)
+	}
+
+	// Pelayan (tanpa izin item) mencari menu tanpa melihat modalnya.
+	waiter := e.a
+	waiter.Perms = authz.Permissions{Grants: map[string][]string{authz.ModuleWaiter: {authz.ActView}}}
+	if page, _ := e.svc.Search(ctx, waiter, SearchParams{Q: "wrd-1"}); page.Exact[0].Price != "45000.00" || page.Exact[0].AvgCost+page.Data[0].LastCost != "" {
+		t.Errorf("hasil cari pelayan: %+v", page.Exact)
+	}
+	e.a.Perms = authz.Permissions{Grants: map[string][]string{ModuleID: {authz.ActView}}}
+	if page, _ := e.svc.Search(ctx, e.a, SearchParams{Q: "rose"}); page.Data[0].AvgCost == "" {
+		t.Error("pemegang izin item kehilangan kolom modal")
 	}
 
 	// Kode persis: WRD-1 juga cocok sebagian dengan WRD-10, tetapi Exact hanya WRD-1 (tanpa membedakan huruf).

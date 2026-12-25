@@ -632,6 +632,9 @@ func (s *Service) SaveSplit(ctx context.Context, a authz.Actor, id uuid.UUID, in
 		if old.Version != in.Version {
 			return ErrOrderChanged
 		}
+		if !canPay(a) && !doc.Discount.Equal(old.Discount) { // pelayan mengatur pembagian, bukan potongan harga
+			return FieldErrors{"discount": codeSplitLocked}
+		}
 		c, err := s.splitOrder(ctx, tx, a, id, o.ServiceType, raw)
 		if err != nil {
 			return err

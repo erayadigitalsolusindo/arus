@@ -17,6 +17,13 @@ const (
 	ActApprove = "approve"
 )
 
+// ModuleWaiter = pelayan restoran. Modul sendiri, bukan aksi sales_orders, supaya tidak ada jalur nota atau pembayaran yang
+// ikut terbuka. Kasir (sales_orders.create) sudah boleh semua yang boleh dilakukan pelayan.
+const ModuleWaiter = "waiter"
+
+// AsWaiter = pasangan izin pelayan untuk RequireAny.
+var AsWaiter = [2]string{ModuleWaiter, ActView}
+
 // Module = satu unit izin; ID-nya sama dengan id menu di sidebar (web/src/lib/nav.ts) agar UI bisa menyaring menu.
 type Module struct {
 	ID      string   `json:"id"`
@@ -46,6 +53,7 @@ var Modules = []Module{
 	{"brands", crud},
 	{"principals", crud},
 	{"sales_orders", []string{ActView, ActCreate, ActUpdate, ActDelete, ActApprove}},
+	{ModuleWaiter, viewing},                           // mode pelayan: pesanan dan meja tanpa pembayaran (rute yang menerimanya memakai AsWaiter)
 	{"kitchen", []string{ActView, ActUpdate}},         // layar dapur/bar (tanpa harga): lihat tiket; update = ubah statusnya
 	{"price_override", []string{ActView, ActApprove}}, // Owner/Supervisor yang boleh menyetujui ubah harga di kasir lewat PIN
 	{"outlet_switch", []string{ActView, ActApprove}},  // Owner/Supervisor yang boleh menyetujui pindah outlet di kasir lewat PIN

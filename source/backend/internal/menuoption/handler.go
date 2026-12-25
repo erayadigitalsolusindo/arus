@@ -33,7 +33,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Route("/option-groups", func(r chi.Router) {
 		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
 		r.With(authz.Require(module, authz.ActView)).Get("/", h.list)
-		r.With(authz.RequireAny([2]string{module, authz.ActView}, [2]string{"sales_orders", authz.ActCreate})).Get("/menu", h.menu)
+		r.With(authz.RequireAny([2]string{module, authz.ActView}, [2]string{"sales_orders", authz.ActCreate}, authz.AsWaiter)).Get("/menu", h.menu)
 		r.With(authz.Require(module, authz.ActView)).Get("/{id}/items", h.items)
 		r.With(authz.Require(module, authz.ActUpdate)).Post("/", h.create)
 		r.With(authz.Require(module, authz.ActUpdate)).Put("/{id}", h.update)

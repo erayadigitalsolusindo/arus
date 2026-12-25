@@ -36,7 +36,7 @@ type env struct {
 }
 
 func (e *env) actor(tenant uuid.UUID) authz.Actor {
-	return authz.Actor{TenantID: tenant, UserID: e.user, OutletID: e.outlet, Name: "Kasir Uji"}
+	return authz.Actor{TenantID: tenant, UserID: e.user, OutletID: e.outlet, Name: "Kasir Uji", Perms: authz.Permissions{Grants: map[string][]string{Module: {authz.ActView, authz.ActCreate}}}}
 }
 
 func newEnv(t *testing.T) *env {

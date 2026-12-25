@@ -12,27 +12,40 @@ import (
 
 // OrderRoutes: /orders — pesanan terbuka Mode Restoran di outlet aktif. Izin mengikuti nota (sales_orders): membuat, menambah,
 // memindah/menggabung meja, membayar, dan batal item = create; membatalkan pesanan = delete, sama seperti batal nota. Kedua
-// pembatalan selalu butuh PIN penyetuju edit nota (sale_edit).
+// pembatalan selalu butuh PIN penyetuju edit nota (sale_edit). Pelayan (waiter) boleh semua yang kasir boleh KECUALI membayar.
 func (h *Handler) OrderRoutes(r chi.Router) {
 	r.Route("/orders", func(r chi.Router) {
 		r.Use(httpx.RequireAuth(h.tokens), h.resolver.Authenticate)
-		view, create := authz.Require(Module, authz.ActView), authz.Require(Module, authz.ActCreate)
+		view := authz.RequireAny([2]string{Module, authz.ActView}, authz.AsWaiter)
+		order, pay := authz.RequireAny([2]string{Module, authz.ActCreate}, authz.AsWaiter), authz.Require(Module, authz.ActCreate)
 		r.With(view).Get("/", h.ListOrders)
 		r.With(view).Get("/{id}", h.GetOrder)
-		r.With(create).Post("/", h.CreateOrder)
-		r.With(create).Post("/{id}/items", h.AddOrderLines)
-		r.With(create).Post("/{id}/quote", h.QuoteOrder)
-		r.With(create).Post("/{id}/bill", h.OrderBill)
-		r.With(create).Post("/{id}/pay", h.PayOrder)
+		r.With(order).Post("/", h.CreateOrder)
+		r.With(order).Post("/{id}/items", h.AddOrderLines)
+		r.With(order).Post("/{id}/quote", h.QuoteOrder)
+		r.With(order).Post("/{id}/bill", h.OrderBill)
+		r.With(pay).Post("/{id}/pay", h.PayOrder)
 		r.With(view).Get("/{id}/split", h.GetSplit)
-		r.With(create).Put("/{id}/split", h.SaveSplit)
-		r.With(create).Post("/{id}/split/bill", h.SplitBill)
-		r.With(create).Post("/{id}/split/pay", h.PaySplit)
-		r.With(create).Post("/{id}/move", h.MoveOrder)
-		r.With(create).Post("/{id}/merge", h.MergeOrder)
-		r.With(create).Post("/{id}/items/cancel", h.CancelItem)
+		r.With(order).Put("/{id}/split", h.SaveSplit)
+		r.With(order).Post("/{id}/split/bill", h.SplitBill)
+		r.With(pay).Post("/{id}/split/pay", h.PaySplit)
+		r.With(order).Post("/{id}/move", h.MoveOrder)
+		r.With(order).Post("/{id}/merge", h.MergeOrder)
+		r.With(order).Post("/{id}/items/cancel", h.CancelItem)
 		r.With(authz.Require(Module, authz.ActDelete)).Post("/{id}/cancel", h.CancelOrder)
 	})
+}
+
+// canPay: false = pelayan.
+func canPay(a authz.Actor) bool { return a.Perms.Has(Module, authz.ActCreate) }
+
+// previewOf membuang isian yang hanya hak kasir (diskon, kupon, member, biaya lain) dari pratinjau pelayan, supaya tagihan
+// sementara yang dicetaknya tidak bisa lebih murah dari yang nanti ditagih kasir.
+func previewOf(a authz.Actor, in Request) Request {
+	if canPay(a) {
+		return in
+	}
+	return Request{Lines: in.Lines, ApplyTax: in.ApplyTax, ServiceType: in.ServiceType}
 }
 
 // saved menulis hasil simpan idempoten: 201 = baru; 200 + Idempotent-Replay = kunci yang sama sudah pernah menyimpan.
@@ -151,7 +164,7 @@ func (h *Handler) QuoteOrder(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
 		return
 	}
-	o, err := h.svc.QuoteOrder(r.Context(), actor(r), id, req)
+	o, err := h.svc.QuoteOrder(r.Context(), actor(r), id, previewOf(actor(r), req))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -169,7 +182,7 @@ func (h *Handler) OrderBill(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
 		return
 	}
-	b, err := h.svc.OrderBill(r.Context(), actor(r), id, req)
+	b, err := h.svc.OrderBill(r.Context(), actor(r), id, previewOf(actor(r), req))
 	if err != nil {
 		h.fail(w, r, err)
 		return
