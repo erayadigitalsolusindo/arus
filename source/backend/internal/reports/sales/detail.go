@@ -83,24 +83,25 @@ type DetailMethod struct {
 
 // DetailSale satu nota beserta isinya.
 type DetailSale struct {
-	ID          string `json:"id"`
-	DocNo       string `json:"doc_no"`
-	Time        string `json:"time"` // HH:MM (zona waktu outlet)
-	Status      string `json:"status"`
-	OutletCode  string `json:"outlet_code"`
-	OutletName  string `json:"outlet_name"`
-	CashierName string `json:"cashier_name"`
-	MemberName  string `json:"member_name"`
-	Salesperson string `json:"salesperson_name"`
-	Subtotal    string `json:"subtotal"`
-	Discount    string `json:"discount"`
-	TaxStore    string `json:"tax_store"`
-	TaxGov      string `json:"tax_gov"`
-	OtherCost   string `json:"other_cost"`
-	Total       string `json:"total"`
-	Paid        string `json:"paid"`
-	Change      string `json:"change"`
-	Receivable  string `json:"receivable"`
+	ID            string `json:"id"`
+	DocNo         string `json:"doc_no"`
+	Time          string `json:"time"` // HH:MM (zona waktu outlet)
+	Status        string `json:"status"`
+	OutletCode    string `json:"outlet_code"`
+	OutletName    string `json:"outlet_name"`
+	CashierName   string `json:"cashier_name"`
+	MemberName    string `json:"member_name"`
+	Salesperson   string `json:"salesperson_name"`
+	Subtotal      string `json:"subtotal"`
+	Discount      string `json:"discount"`
+	TaxStore      string `json:"tax_store"`
+	TaxGov        string `json:"tax_gov"`
+	ServiceCharge string `json:"service_charge"`
+	OtherCost     string `json:"other_cost"`
+	Total         string `json:"total"`
+	Paid          string `json:"paid"`
+	Change        string `json:"change"`
+	Receivable    string `json:"receivable"`
 	// LinesTotal = Σ baris yang ditampilkan. Sama dengan Subtotal bila tanpa
 	// filter kategori; lebih kecil bila hanya sebagian baris kategori yang tampil.
 	LinesTotal string         `json:"lines_total"`
@@ -110,30 +111,32 @@ type DetailSale struct {
 
 // DetailDay satu tanggal beserta nota-notanya.
 type DetailDay struct {
-	Date       string       `json:"date"`
-	SaleCount  int          `json:"sale_count"`
-	VoidCount  int          `json:"void_count"`
-	Subtotal   string       `json:"subtotal"`
-	Discount   string       `json:"discount"`
-	TaxStore   string       `json:"tax_store"`
-	TaxGov     string       `json:"tax_gov"`
-	Total      string       `json:"total"`
-	Paid       string       `json:"paid"`
-	Receivable string       `json:"receivable"`
-	Sales      []DetailSale `json:"sales"`
+	Date          string       `json:"date"`
+	SaleCount     int          `json:"sale_count"`
+	VoidCount     int          `json:"void_count"`
+	Subtotal      string       `json:"subtotal"`
+	Discount      string       `json:"discount"`
+	TaxStore      string       `json:"tax_store"`
+	TaxGov        string       `json:"tax_gov"`
+	ServiceCharge string       `json:"service_charge"`
+	Total         string       `json:"total"`
+	Paid          string       `json:"paid"`
+	Receivable    string       `json:"receivable"`
+	Sales         []DetailSale `json:"sales"`
 }
 
 // DetailSummary = Σ SELURUH nota yang cocok filter (bukan hanya halaman dimuat).
 type DetailSummary struct {
-	SaleCount  int    `json:"sale_count"`
-	VoidCount  int    `json:"void_count"`
-	Subtotal   string `json:"subtotal"`
-	Discount   string `json:"discount"`
-	TaxStore   string `json:"tax_store"`
-	TaxGov     string `json:"tax_gov"`
-	Total      string `json:"total"`
-	Paid       string `json:"paid"`
-	Receivable string `json:"receivable"`
+	SaleCount     int    `json:"sale_count"`
+	VoidCount     int    `json:"void_count"`
+	Subtotal      string `json:"subtotal"`
+	Discount      string `json:"discount"`
+	TaxStore      string `json:"tax_store"`
+	TaxGov        string `json:"tax_gov"`
+	ServiceCharge string `json:"service_charge"`
+	Total         string `json:"total"`
+	Paid          string `json:"paid"`
+	Receivable    string `json:"receivable"`
 }
 
 // DetailResult hasil laporan penjualan detail.
@@ -217,7 +220,7 @@ SELECT s.id, s.doc_no, s.status, s.created_at,
        to_char(s.created_at AT TIME ZONE ol.timezone, 'HH24:MI')    AS clock,
        ol.code, ol.name,
        coalesce(u.name, ''), coalesce(mb.name, ''), coalesce(sp.name, ''),
-       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.other_cost,
+       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.service_charge, s.other_cost,
        s.total, s.paid, s.change, s.receivable
 FROM (
   SELECT l.*
@@ -225,7 +228,7 @@ FROM (
   CROSS JOIN LATERAL (
     SELECT s.id, s.outlet_id, s.doc_no, s.status, s.created_at,
            s.cashier_id, s.member_id, s.salesperson_id,
-           s.subtotal, s.discount, s.tax_store, s.tax_gov, s.other_cost,
+           s.subtotal, s.discount, s.tax_store, s.tax_gov, s.service_charge, s.other_cost,
            s.total, s.paid, s.change, s.receivable
     FROM sales s
     WHERE s.tenant_id = $1 AND s.outlet_id = ol.id
@@ -256,6 +259,7 @@ SELECT count(*) FILTER (WHERE s.status = 'completed')::int,
        coalesce(sum(s.discount) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')::text), 0),
        coalesce(sum(s.tax_store) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')::text), 0),
        coalesce(sum(s.tax_gov) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')::text), 0),
+       coalesce(sum(s.service_charge) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')::text), 0),
        coalesce(sum(s.total) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')::text), 0),
        coalesce(sum(s.paid - s.change) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')::text), 0),
        coalesce(sum(s.receivable) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')::text), 0)
@@ -301,6 +305,7 @@ type loadedSale struct {
 	Disc      decimal.Decimal
 	TaxS      decimal.Decimal
 	TaxG      decimal.Decimal
+	Svc       decimal.Decimal
 	Tot       decimal.Decimal
 	PaidV     decimal.Decimal
 	Chgv      decimal.Decimal
@@ -311,7 +316,7 @@ type loadedSale struct {
 // (completed, atau void bila filter status=void); paid = netto (paid − change)
 // agar identik dengan laporan penjualan per tanggal.
 type dayAcc struct {
-	sub, disc, taxS, taxG, tot, paid, recv decimal.Decimal
+	sub, disc, taxS, taxG, svc, tot, paid, recv decimal.Decimal
 }
 
 // Detail: laporan penjualan detail per tanggal (rinci per nota).
@@ -457,10 +462,10 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, p DetailParams) (De
 
 		// ── Ringkasan seluruh hasil filter (di luar paginasi) ───────────────
 		var sc, vc int
-		var sumSub, sumDisc, sumTaxStore, sumTaxGov, sumTotal, sumPaid, sumRecv decimal.Decimal
+		var sumSub, sumDisc, sumTaxStore, sumTaxGov, sumSvc, sumTotal, sumPaid, sumRecv decimal.Decimal
 		if err := tx.QueryRow(ctx, detailSummarySQL,
 			a.TenantID, outlets, fd, td, cashier, status, category, owner).
-			Scan(&sc, &vc, &sumSub, &sumDisc, &sumTaxStore, &sumTaxGov, &sumTotal, &sumPaid, &sumRecv); err != nil {
+			Scan(&sc, &vc, &sumSub, &sumDisc, &sumTaxStore, &sumTaxGov, &sumSvc, &sumTotal, &sumPaid, &sumRecv); err != nil {
 			return err
 		}
 		// sc = jumlah nota completed (SQL); vc = jumlah void. Bila filter
@@ -468,7 +473,7 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, p DetailParams) (De
 		result.Summary = DetailSummary{
 			SaleCount: sc, VoidCount: vc,
 			Subtotal: sumSub.StringFixed(2), Discount: sumDisc.StringFixed(2),
-			TaxStore: sumTaxStore.StringFixed(2), TaxGov: sumTaxGov.StringFixed(2),
+			TaxStore: sumTaxStore.StringFixed(2), TaxGov: sumTaxGov.StringFixed(2), ServiceCharge: sumSvc.StringFixed(2),
 			Total: sumTotal.StringFixed(2), Paid: sumPaid.StringFixed(2),
 			Receivable: sumRecv.StringFixed(2),
 		}
@@ -485,19 +490,19 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, p DetailParams) (De
 			var ls loadedSale
 			var saleID uuid.UUID
 			var day, clock string
-			var sub, disc, taxS, taxG, oc, tot, paid, chg, recv decimal.Decimal
+			var sub, disc, taxS, taxG, svc, oc, tot, paid, chg, recv decimal.Decimal
 			if err := rows.Scan(&saleID, &ls.DocNo, &ls.Status, &ls.createdAt, &day, &clock,
 				&ls.OutletCode, &ls.OutletName, &ls.CashierName, &ls.MemberName, &ls.Salesperson,
-				&sub, &disc, &taxS, &taxG, &oc,
+				&sub, &disc, &taxS, &taxG, &svc, &oc,
 				&tot, &paid, &chg, &recv); err != nil {
 				rows.Close()
 				return err
 			}
 			ls.ID = saleID.String()
 			ls.Day, ls.Time = day, clock
-			ls.Sub, ls.Disc, ls.TaxS, ls.TaxG, ls.Tot, ls.PaidV, ls.Chgv, ls.Recv = sub, disc, taxS, taxG, tot, paid, chg, recv
+			ls.Sub, ls.Disc, ls.TaxS, ls.TaxG, ls.Svc, ls.Tot, ls.PaidV, ls.Chgv, ls.Recv = sub, disc, taxS, taxG, svc, tot, paid, chg, recv
 			ls.Subtotal, ls.Discount = sub.StringFixed(2), disc.StringFixed(2)
-			ls.TaxStore, ls.TaxGov = taxS.StringFixed(2), taxG.StringFixed(2)
+			ls.TaxStore, ls.TaxGov, ls.ServiceCharge = taxS.StringFixed(2), taxG.StringFixed(2), svc.StringFixed(2)
 			ls.OtherCost = oc.StringFixed(2)
 			ls.Total = tot.StringFixed(2)
 			ls.Paid, ls.Change, ls.Receivable = paid.StringFixed(2), chg.StringFixed(2), recv.StringFixed(2)
@@ -630,6 +635,7 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, p DetailParams) (De
 			a.disc = a.disc.Add(ls.Disc)
 			a.taxS = a.taxS.Add(ls.TaxS)
 			a.taxG = a.taxG.Add(ls.TaxG)
+			a.svc = a.svc.Add(ls.Svc)
 			a.tot = a.tot.Add(ls.Tot)
 			a.paid = a.paid.Add(ls.PaidV).Sub(ls.Chgv)
 			a.recv = a.recv.Add(ls.Recv)
@@ -640,6 +646,7 @@ func (s *Service) Detail(ctx context.Context, a authz.Actor, p DetailParams) (De
 			days[i].Discount = a.disc.StringFixed(2)
 			days[i].TaxStore = a.taxS.StringFixed(2)
 			days[i].TaxGov = a.taxG.StringFixed(2)
+			days[i].ServiceCharge = a.svc.StringFixed(2)
 			days[i].Total = a.tot.StringFixed(2)
 			days[i].Paid = a.paid.StringFixed(2)
 			days[i].Receivable = a.recv.StringFixed(2)

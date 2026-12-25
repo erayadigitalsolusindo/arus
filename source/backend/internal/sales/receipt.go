@@ -23,6 +23,9 @@ type Receipt struct {
 	LocalTime string `json:"local_time"`
 	// Reprints = berapa kali struk ini sudah dicetak ulang (dari audit sale.reprint).
 	Reprints int `json:"reprints"`
+	// Bill = tagihan sementara dari pesanan yang BELUM dibayar: Sale tidak punya nomor nota, id, maupun pembayaran.
+	Bill      bool   `json:"bill,omitempty"`
+	TableName string `json:"table_name,omitempty"`
 }
 
 // ReceiptStore = identitas toko di kepala/kaki struk.
@@ -53,12 +56,8 @@ func (s *Service) Receipt(ctx context.Context, a authz.Actor, id uuid.UUID) (Rec
 	out := Receipt{Sale: sale}
 	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
 		var tz string
-		if err := tx.QueryRow(ctx, `
-			SELECT t.name, o.code, o.name, o.address, o.phone, o.receipt_header, o.receipt_footer, o.receipt_style, o.receipt_logo, o.receipt_template, o.timezone
-			FROM outlets o JOIN tenants t ON t.id = o.tenant_id
-			WHERE o.tenant_id = $1 AND o.id = $2`, a.TenantID, sale.OutletID).Scan(
-			&out.Store.TenantName, &out.Store.OutletCode, &out.Store.OutletName, &out.Store.Address, &out.Store.Phone,
-			&out.Store.Header, &out.Store.Footer, &out.Store.Style, &out.Store.Logo, &out.Store.Template, &tz); err != nil {
+		var err error
+		if out.Store, tz, err = receiptStore(ctx, tx, a.TenantID, sale.OutletID); err != nil {
 			return err
 		}
 		out.LocalTime = localTime(sale.CreatedAt, tz)
@@ -67,6 +66,15 @@ func (s *Service) Receipt(ctx context.Context, a authz.Actor, id uuid.UUID) (Rec
 		return err
 	})
 	return out, err
+}
+
+func receiptStore(ctx context.Context, tx pgx.Tx, tenant, outlet uuid.UUID) (s ReceiptStore, tz string, err error) {
+	err = tx.QueryRow(ctx, `
+		SELECT t.name, o.code, o.name, o.address, o.phone, o.receipt_header, o.receipt_footer, o.receipt_style, o.receipt_logo, o.receipt_template, o.timezone
+		FROM outlets o JOIN tenants t ON t.id = o.tenant_id
+		WHERE o.tenant_id = $1 AND o.id = $2`, tenant, outlet).Scan(
+		&s.TenantName, &s.OutletCode, &s.OutletName, &s.Address, &s.Phone, &s.Header, &s.Footer, &s.Style, &s.Logo, &s.Template, &tz)
+	return s, tz, err
 }
 
 // Reprint mencatat satu cetak ulang di audit dan mengembalikan nomor salinan (1 = cetak ulang pertama).

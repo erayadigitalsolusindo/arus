@@ -2410,6 +2410,7 @@ const iasSalesReturnTotals = `-- name: IasSalesReturnTotals :one
 SELECT count(*)::bigint AS n,
        coalesce(sum(subtotal - discount), 0)::numeric(18,2) AS revenue,
        coalesce(sum(tax_amount), 0)::numeric(18,2) AS tax,
+       coalesce(sum(service_charge), 0)::numeric(18,2) AS service,
        coalesce(sum(receivable_cut), 0)::numeric(18,2) AS receivable_cut
 FROM sales_returns WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND return_date = $3
 `
@@ -2424,6 +2425,7 @@ type IasSalesReturnTotalsRow struct {
 	N             int64
 	Revenue       decimal.Decimal
 	Tax           decimal.Decimal
+	Service       decimal.Decimal
 	ReceivableCut decimal.Decimal
 }
 
@@ -2434,6 +2436,7 @@ func (q *Queries) IasSalesReturnTotals(ctx context.Context, arg IasSalesReturnTo
 		&i.N,
 		&i.Revenue,
 		&i.Tax,
+		&i.Service,
 		&i.ReceivableCut,
 	)
 	return i, err
@@ -2443,6 +2446,7 @@ const iasSalesTotals = `-- name: IasSalesTotals :one
 SELECT count(*)::bigint AS n,
        coalesce(sum(subtotal - discount), 0)::numeric(18,2) AS revenue,
        coalesce(sum(tax_store + tax_gov), 0)::numeric(18,2) AS tax,
+       coalesce(sum(service_charge), 0)::numeric(18,2) AS service,
        coalesce(sum(other_cost), 0)::numeric(18,2) AS other_cost,
        coalesce(sum(change), 0)::numeric(18,2) AS change_given
 FROM sales
@@ -2460,6 +2464,7 @@ type IasSalesTotalsRow struct {
 	N           int64
 	Revenue     decimal.Decimal
 	Tax         decimal.Decimal
+	Service     decimal.Decimal
 	OtherCost   decimal.Decimal
 	ChangeGiven decimal.Decimal
 }
@@ -2476,6 +2481,7 @@ func (q *Queries) IasSalesTotals(ctx context.Context, arg IasSalesTotalsParams) 
 		&i.N,
 		&i.Revenue,
 		&i.Tax,
+		&i.Service,
 		&i.OtherCost,
 		&i.ChangeGiven,
 	)
@@ -6548,45 +6554,49 @@ func (q *Queries) OutletAssignUser(ctx context.Context, arg OutletAssignUserPara
 }
 
 const outletCreate = `-- name: OutletCreate :one
-INSERT INTO outlets (tenant_id, code, name, tax_store_pct, tax_gov_pct, timezone, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-RETURNING id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service
+INSERT INTO outlets (tenant_id, code, name, tax_store_pct, tax_gov_pct, timezone, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+RETURNING id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable
 `
 
 type OutletCreateParams struct {
-	TenantID      uuid.UUID
-	Code          string
-	Name          string
-	TaxStorePct   decimal.Decimal
-	TaxGovPct     decimal.Decimal
-	Timezone      string
-	Address       string
-	Phone         string
-	ReceiptHeader string
-	ReceiptFooter string
-	Latitude      pgtype.Numeric
-	Longitude     pgtype.Numeric
-	FnbEnabled    bool
-	FnbService    string
+	TenantID       uuid.UUID
+	Code           string
+	Name           string
+	TaxStorePct    decimal.Decimal
+	TaxGovPct      decimal.Decimal
+	Timezone       string
+	Address        string
+	Phone          string
+	ReceiptHeader  string
+	ReceiptFooter  string
+	Latitude       pgtype.Numeric
+	Longitude      pgtype.Numeric
+	FnbEnabled     bool
+	FnbService     string
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
 }
 
 type OutletCreateRow struct {
-	ID            uuid.UUID
-	Code          string
-	Name          string
-	TaxStorePct   decimal.Decimal
-	TaxGovPct     decimal.Decimal
-	Timezone      string
-	Active        bool
-	CreatedAt     pgtype.Timestamptz
-	Address       string
-	Phone         string
-	ReceiptHeader string
-	ReceiptFooter string
-	Latitude      pgtype.Numeric
-	Longitude     pgtype.Numeric
-	FnbEnabled    bool
-	FnbService    string
+	ID             uuid.UUID
+	Code           string
+	Name           string
+	TaxStorePct    decimal.Decimal
+	TaxGovPct      decimal.Decimal
+	Timezone       string
+	Active         bool
+	CreatedAt      pgtype.Timestamptz
+	Address        string
+	Phone          string
+	ReceiptHeader  string
+	ReceiptFooter  string
+	Latitude       pgtype.Numeric
+	Longitude      pgtype.Numeric
+	FnbEnabled     bool
+	FnbService     string
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
 }
 
 func (q *Queries) OutletCreate(ctx context.Context, arg OutletCreateParams) (OutletCreateRow, error) {
@@ -6605,6 +6615,8 @@ func (q *Queries) OutletCreate(ctx context.Context, arg OutletCreateParams) (Out
 		arg.Longitude,
 		arg.FnbEnabled,
 		arg.FnbService,
+		arg.ServicePct,
+		arg.ServiceTaxable,
 	)
 	var i OutletCreateRow
 	err := row.Scan(
@@ -6624,12 +6636,14 @@ func (q *Queries) OutletCreate(ctx context.Context, arg OutletCreateParams) (Out
 		&i.Longitude,
 		&i.FnbEnabled,
 		&i.FnbService,
+		&i.ServicePct,
+		&i.ServiceTaxable,
 	)
 	return i, err
 }
 
 const outletGet = `-- name: OutletGet :one
-SELECT id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service
+SELECT id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable
 FROM outlets WHERE tenant_id = $1 AND id = $2
 `
 
@@ -6639,22 +6653,24 @@ type OutletGetParams struct {
 }
 
 type OutletGetRow struct {
-	ID            uuid.UUID
-	Code          string
-	Name          string
-	TaxStorePct   decimal.Decimal
-	TaxGovPct     decimal.Decimal
-	Timezone      string
-	Active        bool
-	CreatedAt     pgtype.Timestamptz
-	Address       string
-	Phone         string
-	ReceiptHeader string
-	ReceiptFooter string
-	Latitude      pgtype.Numeric
-	Longitude     pgtype.Numeric
-	FnbEnabled    bool
-	FnbService    string
+	ID             uuid.UUID
+	Code           string
+	Name           string
+	TaxStorePct    decimal.Decimal
+	TaxGovPct      decimal.Decimal
+	Timezone       string
+	Active         bool
+	CreatedAt      pgtype.Timestamptz
+	Address        string
+	Phone          string
+	ReceiptHeader  string
+	ReceiptFooter  string
+	Latitude       pgtype.Numeric
+	Longitude      pgtype.Numeric
+	FnbEnabled     bool
+	FnbService     string
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
 }
 
 func (q *Queries) OutletGet(ctx context.Context, arg OutletGetParams) (OutletGetRow, error) {
@@ -6677,6 +6693,8 @@ func (q *Queries) OutletGet(ctx context.Context, arg OutletGetParams) (OutletGet
 		&i.Longitude,
 		&i.FnbEnabled,
 		&i.FnbService,
+		&i.ServicePct,
+		&i.ServiceTaxable,
 	)
 	return i, err
 }
@@ -6698,27 +6716,29 @@ func (q *Queries) OutletHasOpenOrders(ctx context.Context, arg OutletHasOpenOrde
 }
 
 const outletList = `-- name: OutletList :many
-SELECT id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service
+SELECT id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable
 FROM outlets WHERE tenant_id = $1 ORDER BY created_at, code
 `
 
 type OutletListRow struct {
-	ID            uuid.UUID
-	Code          string
-	Name          string
-	TaxStorePct   decimal.Decimal
-	TaxGovPct     decimal.Decimal
-	Timezone      string
-	Active        bool
-	CreatedAt     pgtype.Timestamptz
-	Address       string
-	Phone         string
-	ReceiptHeader string
-	ReceiptFooter string
-	Latitude      pgtype.Numeric
-	Longitude     pgtype.Numeric
-	FnbEnabled    bool
-	FnbService    string
+	ID             uuid.UUID
+	Code           string
+	Name           string
+	TaxStorePct    decimal.Decimal
+	TaxGovPct      decimal.Decimal
+	Timezone       string
+	Active         bool
+	CreatedAt      pgtype.Timestamptz
+	Address        string
+	Phone          string
+	ReceiptHeader  string
+	ReceiptFooter  string
+	Latitude       pgtype.Numeric
+	Longitude      pgtype.Numeric
+	FnbEnabled     bool
+	FnbService     string
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
 }
 
 func (q *Queries) OutletList(ctx context.Context, tenantID uuid.UUID) ([]OutletListRow, error) {
@@ -6747,6 +6767,8 @@ func (q *Queries) OutletList(ctx context.Context, tenantID uuid.UUID) ([]OutletL
 			&i.Longitude,
 			&i.FnbEnabled,
 			&i.FnbService,
+			&i.ServicePct,
+			&i.ServiceTaxable,
 		); err != nil {
 			return nil, err
 		}
@@ -6786,46 +6808,50 @@ func (q *Queries) OutletLockActive(ctx context.Context, tenantID uuid.UUID) ([]u
 const outletUpdate = `-- name: OutletUpdate :one
 UPDATE outlets SET name = $3, tax_store_pct = $4, tax_gov_pct = $5, timezone = $6, active = $7,
     address = $8, phone = $9, receipt_header = $10, receipt_footer = $11, latitude = $12, longitude = $13,
-    fnb_enabled = $14, fnb_service = $15
+    fnb_enabled = $14, fnb_service = $15, service_pct = $16, service_taxable = $17
 WHERE tenant_id = $1 AND id = $2
-RETURNING id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service
+RETURNING id, code, name, tax_store_pct, tax_gov_pct, timezone, active, created_at, address, phone, receipt_header, receipt_footer, latitude, longitude, fnb_enabled, fnb_service, service_pct, service_taxable
 `
 
 type OutletUpdateParams struct {
-	TenantID      uuid.UUID
-	ID            uuid.UUID
-	Name          string
-	TaxStorePct   decimal.Decimal
-	TaxGovPct     decimal.Decimal
-	Timezone      string
-	Active        bool
-	Address       string
-	Phone         string
-	ReceiptHeader string
-	ReceiptFooter string
-	Latitude      pgtype.Numeric
-	Longitude     pgtype.Numeric
-	FnbEnabled    bool
-	FnbService    string
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	Name           string
+	TaxStorePct    decimal.Decimal
+	TaxGovPct      decimal.Decimal
+	Timezone       string
+	Active         bool
+	Address        string
+	Phone          string
+	ReceiptHeader  string
+	ReceiptFooter  string
+	Latitude       pgtype.Numeric
+	Longitude      pgtype.Numeric
+	FnbEnabled     bool
+	FnbService     string
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
 }
 
 type OutletUpdateRow struct {
-	ID            uuid.UUID
-	Code          string
-	Name          string
-	TaxStorePct   decimal.Decimal
-	TaxGovPct     decimal.Decimal
-	Timezone      string
-	Active        bool
-	CreatedAt     pgtype.Timestamptz
-	Address       string
-	Phone         string
-	ReceiptHeader string
-	ReceiptFooter string
-	Latitude      pgtype.Numeric
-	Longitude     pgtype.Numeric
-	FnbEnabled    bool
-	FnbService    string
+	ID             uuid.UUID
+	Code           string
+	Name           string
+	TaxStorePct    decimal.Decimal
+	TaxGovPct      decimal.Decimal
+	Timezone       string
+	Active         bool
+	CreatedAt      pgtype.Timestamptz
+	Address        string
+	Phone          string
+	ReceiptHeader  string
+	ReceiptFooter  string
+	Latitude       pgtype.Numeric
+	Longitude      pgtype.Numeric
+	FnbEnabled     bool
+	FnbService     string
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
 }
 
 func (q *Queries) OutletUpdate(ctx context.Context, arg OutletUpdateParams) (OutletUpdateRow, error) {
@@ -6845,6 +6871,8 @@ func (q *Queries) OutletUpdate(ctx context.Context, arg OutletUpdateParams) (Out
 		arg.Longitude,
 		arg.FnbEnabled,
 		arg.FnbService,
+		arg.ServicePct,
+		arg.ServiceTaxable,
 	)
 	var i OutletUpdateRow
 	err := row.Scan(
@@ -6864,6 +6892,8 @@ func (q *Queries) OutletUpdate(ctx context.Context, arg OutletUpdateParams) (Out
 		&i.Longitude,
 		&i.FnbEnabled,
 		&i.FnbService,
+		&i.ServicePct,
+		&i.ServiceTaxable,
 	)
 	return i, err
 }
@@ -10108,7 +10138,7 @@ func (q *Queries) SalesCosts(ctx context.Context, arg SalesCostsParams) ([]Sales
 
 const salesGet = `-- name: SalesGet :one
 SELECT s.id, s.outlet_id, s.doc_no, s.status, s.note, s.subtotal, s.discount, s.tax_store_pct, s.tax_gov_pct,
-       s.tax_store, s.tax_gov, s.other_cost, s.total, s.paid, s.change, s.surcharge, s.receivable, s.created_at,
+       s.tax_store, s.tax_gov, s.service_pct, s.service_taxable, s.service_charge, s.other_cost, s.total, s.paid, s.change, s.surcharge, s.receivable, s.created_at,
        s.cashier_id, coalesce(u.name, '')::text AS cashier_name, coalesce(ap.name, '')::text AS approver_name,
        s.member_id, coalesce(mb.code, '')::text AS member_code, coalesce(mb.name, '')::text AS member_name,
        s.points_earned, s.points_redeemed, s.redeem_amount,
@@ -10141,6 +10171,9 @@ type SalesGetRow struct {
 	TaxGovPct       decimal.Decimal
 	TaxStore        decimal.Decimal
 	TaxGov          decimal.Decimal
+	ServicePct      decimal.Decimal
+	ServiceTaxable  bool
+	ServiceCharge   decimal.Decimal
 	OtherCost       decimal.Decimal
 	Total           decimal.Decimal
 	Paid            decimal.Decimal
@@ -10184,6 +10217,9 @@ func (q *Queries) SalesGet(ctx context.Context, arg SalesGetParams) (SalesGetRow
 		&i.TaxGovPct,
 		&i.TaxStore,
 		&i.TaxGov,
+		&i.ServicePct,
+		&i.ServiceTaxable,
+		&i.ServiceCharge,
 		&i.OtherCost,
 		&i.Total,
 		&i.Paid,
@@ -10216,11 +10252,11 @@ func (q *Queries) SalesGet(ctx context.Context, arg SalesGetParams) (SalesGetRow
 
 const salesInsert = `-- name: SalesInsert :one
 INSERT INTO sales (tenant_id, outlet_id, doc_no, idempotency_key, request_hash, cashier_id, approved_by, note, subtotal, discount,
-                   tax_store_pct, tax_gov_pct, tax_store, tax_gov, other_cost, total, paid, change, surcharge, receivable,
+                   tax_store_pct, tax_gov_pct, tax_store, tax_gov, service_pct, service_taxable, service_charge, other_cost, total, paid, change, surcharge, receivable,
                    member_id, points_earned, points_redeemed, redeem_amount, salesperson_id, erapay_pending)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-        $21, $22, $23, $24, $25, $26)
+        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+        $24, $25, $26, $27, $28, $29)
 ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
 RETURNING id, created_at
 `
@@ -10240,6 +10276,9 @@ type SalesInsertParams struct {
 	TaxGovPct      decimal.Decimal
 	TaxStore       decimal.Decimal
 	TaxGov         decimal.Decimal
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
+	ServiceCharge  decimal.Decimal
 	OtherCost      decimal.Decimal
 	Total          decimal.Decimal
 	Paid           decimal.Decimal
@@ -10276,6 +10315,9 @@ func (q *Queries) SalesInsert(ctx context.Context, arg SalesInsertParams) (Sales
 		arg.TaxGovPct,
 		arg.TaxStore,
 		arg.TaxGov,
+		arg.ServicePct,
+		arg.ServiceTaxable,
+		arg.ServiceCharge,
 		arg.OtherCost,
 		arg.Total,
 		arg.Paid,
@@ -10296,13 +10338,13 @@ func (q *Queries) SalesInsert(ctx context.Context, arg SalesInsertParams) (Sales
 
 const salesInsertRevision = `-- name: SalesInsertRevision :one
 INSERT INTO sales (tenant_id, outlet_id, doc_no, idempotency_key, request_hash, cashier_id, approved_by, note, subtotal, discount,
-                   tax_store_pct, tax_gov_pct, tax_store, tax_gov, other_cost, total, paid, change, surcharge, receivable,
+                   tax_store_pct, tax_gov_pct, tax_store, tax_gov, service_pct, service_taxable, service_charge, other_cost, total, paid, change, surcharge, receivable,
                    member_id, points_earned, points_redeemed, redeem_amount, salesperson_id, erapay_pending,
                    created_at, root_id, revision, supersedes_id, revision_reason, revised_at, revised_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-        $21, $22, $23, $24, $25, $26,
-        $27, $28, $29, $30, $31, now(), $32)
+        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+        $24, $25, $26, $27, $28, $29,
+        $30, $31, $32, $33, $34, now(), $35)
 ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
 RETURNING id, created_at
 `
@@ -10322,6 +10364,9 @@ type SalesInsertRevisionParams struct {
 	TaxGovPct      decimal.Decimal
 	TaxStore       decimal.Decimal
 	TaxGov         decimal.Decimal
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
+	ServiceCharge  decimal.Decimal
 	OtherCost      decimal.Decimal
 	Total          decimal.Decimal
 	Paid           decimal.Decimal
@@ -10365,6 +10410,9 @@ func (q *Queries) SalesInsertRevision(ctx context.Context, arg SalesInsertRevisi
 		arg.TaxGovPct,
 		arg.TaxStore,
 		arg.TaxGov,
+		arg.ServicePct,
+		arg.ServiceTaxable,
+		arg.ServiceCharge,
 		arg.OtherCost,
 		arg.Total,
 		arg.Paid,
@@ -10728,7 +10776,7 @@ SELECT s.id, s.doc_no, s.status, s.created_at, s.revision, s.outlet_id, o.code A
        coalesce(u.name, '')::text AS cashier_name,
        coalesce(mb.name, '')::text AS member_name,
        coalesce(sp.name, '')::text AS salesperson_name,
-       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.other_cost, s.total, s.change, s.receivable,
+       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.service_charge, s.other_cost, s.total, s.change, s.receivable,
        s.points_earned, s.points_redeemed, s.redeem_amount,
        lc.line_count, lc.line_discount, lc.cost, lc.override_count,
        vc.voucher_amount, vc.voucher_codes,
@@ -10798,6 +10846,7 @@ type SalesListAllRow struct {
 	Discount        decimal.Decimal
 	TaxStore        decimal.Decimal
 	TaxGov          decimal.Decimal
+	ServiceCharge   decimal.Decimal
 	OtherCost       decimal.Decimal
 	Total           decimal.Decimal
 	Change          decimal.Decimal
@@ -10859,6 +10908,7 @@ func (q *Queries) SalesListAll(ctx context.Context, arg SalesListAllParams) ([]S
 			&i.Discount,
 			&i.TaxStore,
 			&i.TaxGov,
+			&i.ServiceCharge,
 			&i.OtherCost,
 			&i.Total,
 			&i.Change,
@@ -11115,7 +11165,7 @@ func (q *Queries) SalesListAllSummary(ctx context.Context, arg SalesListAllSumma
 
 const salesLockForEdit = `-- name: SalesLockForEdit :one
 SELECT s.id, s.outlet_id, s.doc_no, s.status, s.cashier_id, s.created_at, s.revision, s.root_id, s.note,
-       s.member_id, s.salesperson_id, s.total,
+       s.member_id, s.salesperson_id, s.total, s.service_pct, s.service_taxable,
        (s.created_at AT TIME ZONE o.timezone)::date AS local_day,
        (now() AT TIME ZONE o.timezone)::date AS today,
        t.sale_edit_window_days
@@ -11144,6 +11194,8 @@ type SalesLockForEditRow struct {
 	MemberID           pgtype.UUID
 	SalespersonID      pgtype.UUID
 	Total              decimal.Decimal
+	ServicePct         decimal.Decimal
+	ServiceTaxable     bool
 	LocalDay           pgtype.Date
 	Today              pgtype.Date
 	SaleEditWindowDays int32
@@ -11167,6 +11219,8 @@ func (q *Queries) SalesLockForEdit(ctx context.Context, arg SalesLockForEditPara
 		&i.MemberID,
 		&i.SalespersonID,
 		&i.Total,
+		&i.ServicePct,
+		&i.ServiceTaxable,
 		&i.LocalDay,
 		&i.Today,
 		&i.SaleEditWindowDays,
@@ -11238,7 +11292,7 @@ func (q *Queries) SalesNextNo(ctx context.Context, arg SalesNextNoParams) (int64
 }
 
 const salesOutletInfo = `-- name: SalesOutletInfo :one
-SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone, fnb_enabled,
+SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone, fnb_enabled, service_pct, service_taxable,
        (now() AT TIME ZONE timezone)::date AS local_day
 FROM outlets WHERE tenant_id = $1 AND id = $2
 `
@@ -11249,14 +11303,16 @@ type SalesOutletInfoParams struct {
 }
 
 type SalesOutletInfoRow struct {
-	Code        string
-	Name        string
-	TaxStorePct decimal.Decimal
-	TaxGovPct   decimal.Decimal
-	Active      bool
-	Timezone    string
-	FnbEnabled  bool
-	LocalDay    pgtype.Date
+	Code           string
+	Name           string
+	TaxStorePct    decimal.Decimal
+	TaxGovPct      decimal.Decimal
+	Active         bool
+	Timezone       string
+	FnbEnabled     bool
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
+	LocalDay       pgtype.Date
 }
 
 func (q *Queries) SalesOutletInfo(ctx context.Context, arg SalesOutletInfoParams) (SalesOutletInfoRow, error) {
@@ -11270,6 +11326,8 @@ func (q *Queries) SalesOutletInfo(ctx context.Context, arg SalesOutletInfoParams
 		&i.Active,
 		&i.Timezone,
 		&i.FnbEnabled,
+		&i.ServicePct,
+		&i.ServiceTaxable,
 		&i.LocalDay,
 	)
 	return i, err

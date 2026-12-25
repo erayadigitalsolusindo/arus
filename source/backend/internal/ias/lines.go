@@ -14,7 +14,8 @@ import (
 // Peran akuntansi yang dirujuk jurnal harian; tenant memetakannya ke kode akun IAS. Metode bayar memakai kunci methodKey.
 const (
 	MapSalesRevenue       = "sales_revenue"
-	MapOtherIncome        = "other_income" // biaya lain / biaya tambahan metode bayar yang ditanggung pelanggan / pembulatan
+	MapOtherIncome        = "other_income"   // biaya lain / biaya tambahan metode bayar yang ditanggung pelanggan / pembulatan
+	MapServiceIncome      = "service_income" // biaya layanan restoran; belum dipetakan = ikut other_income
 	MapReceivable         = "receivable"
 	MapCOGS               = "cogs"
 	MapInventory          = "inventory"
@@ -45,7 +46,7 @@ type group struct {
 // Hitungan sumber lain sudah ada di sources.go: aktifkan dengan menambah grupnya di sini. Metode bayar ikut di sharedGroup (lihat Settings).
 var groups = []group{
 	{sharedGroup, nil, []string{MapInventory, MapStockVariance}},
-	{"sales", []string{SourceSalesDaily, SourceSalesReturnsDaily}, []string{MapSalesRevenue, MapOtherIncome, MapReceivable, MapCOGS,
+	{"sales", []string{SourceSalesDaily, SourceSalesReturnsDaily}, []string{MapSalesRevenue, MapOtherIncome, MapServiceIncome, MapReceivable, MapCOGS,
 		MapTaxOut, MapFeeExpense, MapConsignmentPayable, MapCommissionIncome}},
 	{"purchases", []string{SourcePurchasesDaily, SourcePurchaseReturnsDaily}, []string{MapPayable, MapTaxIn}},
 	{"stock_counts", []string{SourceStockCountsDaily}, nil},
@@ -134,6 +135,14 @@ func (b *jb) drRole(key string, amount decimal.Decimal, memo string) {
 }
 func (b *jb) crRole(key string, amount decimal.Decimal, memo string) {
 	b.drRole(key, amount.Neg(), memo)
+}
+
+// serviceRole = akun biaya layanan. Selama tenant belum memetakannya, nominalnya masuk pendapatan lain supaya jurnal tidak tertahan.
+func (b *jb) serviceRole() string {
+	if b.acc[MapServiceIncome] == "" {
+		return MapOtherIncome
+	}
+	return MapServiceIncome
 }
 
 // drMethod/crMethod: akun dari metode bayar.

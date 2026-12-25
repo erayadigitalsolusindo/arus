@@ -41,13 +41,14 @@ var dailySources = []dailySource{
 	{SourceOwnerPayoutsDaily, "Setoran ke pemilik barang titipan", "transaksi", computeOwnerPayouts},
 }
 
-// Penjualan (urutan hitung nota PRD §7.4; total = subtotal − diskon + pajak + biaya lain):
+// Penjualan (urutan hitung nota PRD §7.4; total = subtotal − diskon + layanan + pajak + biaya lain):
 //
 //	D kas/bank/QRIS per metode = dibayar + biaya tambahan pelanggan − MDR (tunai dikurangi kembalian)
 //	D beban admin metode       = MDR (ditanggung toko maupun pelanggan)
 //	D piutang usaha            = sisa nota kredit
 //	D HPP / K persediaan       = Σ harga pokok baris
 //	K penjualan = Σ(subtotal − diskon); K PPN keluaran = pajak toko + negara; K pendapatan lain = biaya lain + biaya tambahan
+//	K pendapatan layanan = biaya layanan (ikut pendapatan lain selama akunnya belum dipetakan)
 func computeSales(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID, w dayWindow, b *jb) (int64, error) {
 	p := gen.IasSalesTotalsParams{TenantID: tenant, OutletID: outlet, CreatedAt: w.t0, CreatedAt_2: w.t1}
 	tot, err := q.IasSalesTotals(ctx, p)
@@ -86,10 +87,11 @@ func computeSales(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID,
 	b.crRole(MapSalesRevenue, tot.Revenue.Sub(cons.Commission).Sub(cons.Share), "Penjualan")
 	b.crRole(MapConsignmentPayable, cons.Share, "Hutang konsinyasi (bagian pemilik barang)")
 	b.crRole(MapCommissionIncome, cons.Commission, "Pendapatan komisi barang titipan")
+	b.crRole(b.serviceRole(), tot.Service, "Biaya layanan")
 	b.crRole(MapTaxOut, tot.Tax, "PPN / pajak penjualan")
 	// Pembayaran dicatat bulat rupiah, total nota bersen: selisih (maks Rp1 per nota) masuk pendapatan lain.
 	// Selisih lebih besar dibiarkan agar jurnal gagal seimbang dan data yang salah tetap terlihat.
-	rounding := paid.Sub(tot.ChangeGiven).Add(recv).Sub(tot.Revenue.Add(tot.Tax).Add(tot.OtherCost))
+	rounding := paid.Sub(tot.ChangeGiven).Add(recv).Sub(tot.Revenue.Add(tot.Service).Add(tot.Tax).Add(tot.OtherCost))
 	if rounding.Abs().GreaterThan(decimal.NewFromInt(tot.N)) {
 		rounding = decimal.Zero
 	}
@@ -100,7 +102,7 @@ func computeSales(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID,
 
 // Retur penjualan (biaya tambahan metode dan biaya lain tidak dikembalikan, keputusan 2026-10-10):
 //
-//	D penjualan = Σ(subtotal − diskon); D PPN keluaran; K piutang (potong piutang); K metode refund (kas/bank/deposit)
+//	D penjualan = Σ(subtotal − diskon); D pendapatan layanan; D PPN keluaran; K piutang (potong piutang); K metode refund (kas/bank/deposit)
 //	D persediaan / K HPP = harga pokok baris yang dikembalikan
 func computeSalesReturns(ctx context.Context, q *gen.Queries, tenant, outlet uuid.UUID, w dayWindow, b *jb) (int64, error) {
 	p := gen.IasSalesReturnTotalsParams{TenantID: tenant, OutletID: outlet, ReturnDate: w.date}
@@ -123,6 +125,7 @@ func computeSalesReturns(ctx context.Context, q *gen.Queries, tenant, outlet uui
 	b.drRole(MapSalesRevenue, tot.Revenue.Sub(cons.Commission).Sub(cons.Share), "Retur penjualan")
 	b.drRole(MapConsignmentPayable, cons.Share, "Pengurangan hutang konsinyasi oleh retur")
 	b.drRole(MapCommissionIncome, cons.Commission, "Pembalikan komisi barang titipan")
+	b.drRole(b.serviceRole(), tot.Service, "Biaya layanan retur penjualan")
 	b.drRole(MapTaxOut, tot.Tax, "PPN retur penjualan")
 	b.crRole(MapReceivable, tot.ReceivableCut, "Pemotongan piutang oleh retur")
 	for _, r := range refunds {

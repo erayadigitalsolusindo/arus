@@ -22,6 +22,7 @@ func (h *Handler) OrderRoutes(r chi.Router) {
 		r.With(create).Post("/", h.CreateOrder)
 		r.With(create).Post("/{id}/items", h.AddOrderLines)
 		r.With(create).Post("/{id}/quote", h.QuoteOrder)
+		r.With(create).Post("/{id}/bill", h.OrderBill)
 		r.With(create).Post("/{id}/pay", h.PayOrder)
 		r.With(create).Post("/{id}/move", h.MoveOrder)
 		r.With(create).Post("/{id}/merge", h.MergeOrder)
@@ -152,6 +153,24 @@ func (h *Handler) QuoteOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, o)
+}
+
+// OrderBill: isi struk tagihan sementara; body = isian kasir seperti quote, tanpa lines.
+func (h *Handler) OrderBill(w http.ResponseWriter, r *http.Request) {
+	id, ok := saleReturnPathID(w, r)
+	if !ok {
+		return
+	}
+	var req Request
+	if !httpx.DecodeJSONLimit(w, r, &req, 256<<10) {
+		return
+	}
+	b, err := h.svc.OrderBill(r.Context(), actor(r), id, req)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, b)
 }
 
 func (h *Handler) PayOrder(w http.ResponseWriter, r *http.Request) {

@@ -30,11 +30,11 @@ var zeroCashier = uuid.MustParse("00000000-0000-0000-0000-000000000000")
 
 // saleAgg = agregat satu nota completed untuk ringkasan.
 type saleAgg struct {
-	outlet                                                           uuid.UUID
-	day                                                              pgtype.Date
-	cashier                                                          uuid.UUID
-	subtotal, discount, taxStore, taxGov, total, paidNet, receivable decimal.Decimal
-	methods                                                          []methodAgg
+	outlet                                                                    uuid.UUID
+	day                                                                       pgtype.Date
+	cashier                                                                   uuid.UUID
+	subtotal, discount, taxStore, taxGov, service, total, paidNet, receivable decimal.Decimal
+	methods                                                                   []methodAgg
 }
 
 type methodAgg struct {
@@ -48,17 +48,17 @@ type methodAgg struct {
 // (pemanggil membalik/menerapkan hanya nota completed).
 func loadSaleAgg(ctx context.Context, tx pgx.Tx, tenant, saleID uuid.UUID, completedOnly bool) (a saleAgg, completed bool, err error) {
 	var status string
-	var subtotal, discount, taxStore, taxGov, total, paid, change, receivable decimal.Decimal
+	var subtotal, discount, taxStore, taxGov, service, total, paid, change, receivable decimal.Decimal
 	var outletID, cashierID pgtype.UUID
 	var localDay pgtype.Date
 	err = tx.QueryRow(ctx, `
-		SELECT s.status, s.subtotal, s.discount, s.tax_store, s.tax_gov, s.total,
+		SELECT s.status, s.subtotal, s.discount, s.tax_store, s.tax_gov, s.service_charge, s.total,
 		       s.paid, s.change, s.receivable, s.outlet_id, s.cashier_id,
 		       (s.created_at AT TIME ZONE o.timezone)::date AS day
 		FROM sales s
 		JOIN outlets o ON o.tenant_id = s.tenant_id AND o.id = s.outlet_id
 		WHERE s.tenant_id = $1 AND s.id = $2`,
-		tenant, saleID).Scan(&status, &subtotal, &discount, &taxStore, &taxGov, &total,
+		tenant, saleID).Scan(&status, &subtotal, &discount, &taxStore, &taxGov, &service, &total,
 		&paid, &change, &receivable, &outletID, &cashierID, &localDay)
 	if err != nil {
 		return saleAgg{}, false, err
@@ -68,7 +68,7 @@ func loadSaleAgg(ctx context.Context, tx pgx.Tx, tenant, saleID uuid.UUID, compl
 	}
 	a = saleAgg{
 		outlet: outletID.Bytes, day: localDay, cashier: uuid.UUID(cashierID.Bytes),
-		subtotal: subtotal, discount: discount, taxStore: taxStore, taxGov: taxGov,
+		subtotal: subtotal, discount: discount, taxStore: taxStore, taxGov: taxGov, service: service,
 		total: total, paidNet: paid.Sub(change), receivable: receivable,
 	}
 	rows, err := tx.Query(ctx, `
@@ -104,17 +104,17 @@ func adjustDaily(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a saleAgg, si
 	_, err := tx.Exec(ctx, `
 		INSERT INTO sales_daily_summary AS d
 		    (tenant_id, outlet_id, day, cashier_id, sale_count, subtotal, discount,
-		     tax_store, tax_gov, total, paid_net, receivable)
-		VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11)
+		     tax_store, tax_gov, total, paid_net, receivable, service_charge)
+		VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $13)
 		ON CONFLICT (tenant_id, outlet_id, day, cashier_id) DO UPDATE SET
 		    sale_count = d.sale_count + $12,
 		    subtotal   = d.subtotal   + $5 * $12, discount = d.discount + $6 * $12,
 		    tax_store  = d.tax_store  + $7 * $12, tax_gov = d.tax_gov + $8 * $12,
 		    total      = d.total      + $9 * $12, paid_net = d.paid_net + $10 * $12,
-		    receivable = d.receivable + $11 * $12`,
+		    receivable = d.receivable + $11 * $12, service_charge = d.service_charge + $13 * $12`,
 		tenant, a.outlet, a.day.Time, a.cashier,
 		a.subtotal, a.discount, a.taxStore, a.taxGov, a.total, a.paidNet, a.receivable,
-		sign)
+		sign, a.service)
 	if err != nil {
 		return err
 	}

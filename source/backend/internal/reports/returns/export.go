@@ -85,19 +85,19 @@ func InvoiceTable(k Kind, res Result) table {
 	if k == KindSale {
 		t.Cols = []xtable.Column{
 			xtable.Col("Tanggal", 20, 12, false), xtable.Col("No Retur", 32, 22, false), xtable.Col(l.ref, 32, 22, false),
-			xtable.Col(l.party, 36, 24, false), xtable.Col(l.user, 24, 16, false), xtable.Col("Status", 12, 8, false),
-			xtable.Col("Subtotal", 26, 16, true), xtable.Col("Diskon", 22, 14, true), xtable.Col("PPN", 20, 14, true),
-			xtable.Col("Biaya Lain", 20, 14, true), xtable.Col("Total", 26, 16, true), xtable.Col(l.offset, 26, 16, true),
+			xtable.Col(l.party, 26, 24, false), xtable.Col(l.user, 20, 16, false), xtable.Col("Status", 12, 8, false),
+			xtable.Col("Subtotal", 26, 16, true), xtable.Col("Diskon", 20, 14, true), xtable.Col("Layanan", 20, 14, true), xtable.Col("PPN", 20, 14, true),
+			xtable.Col("Biaya Lain", 16, 14, true), xtable.Col("Total", 26, 16, true), xtable.Col(l.offset, 26, 16, true),
 			xtable.Col("Dikembalikan", 26, 16, true), xtable.Col("Metode", 17, 14, false),
 		}
 		for _, x := range res.Data {
 			t.Rows = append(t.Rows, []string{xtable.PDFDate(x.Date), x.DocNo, x.RefDocNo, x.PartyName, x.UserName,
-				statusMark(x.Status), x.Subtotal, x.Discount, x.TaxAmount, x.Surcharge, x.Total, x.Offset, x.Refund, x.RefundMethod})
+				statusMark(x.Status), x.Subtotal, x.Discount, x.ServiceCharge, x.TaxAmount, x.Surcharge, x.Total, x.Offset, x.Refund, x.RefundMethod})
 		}
 		if res.HasSummary {
 			s := res.Summary
 			t.Total = []string{"GRAND TOTAL", fmt.Sprintf("%d retur", s.ReturnCount), "", "", "",
-				fmt.Sprintf("batal %d", s.VoidCount), s.Subtotal, s.Discount, s.TaxAmount, s.Surcharge, s.Total, s.Offset, s.Refund, ""}
+				fmt.Sprintf("batal %d", s.VoidCount), s.Subtotal, s.Discount, s.ServiceCharge, s.TaxAmount, s.Surcharge, s.Total, s.Offset, s.Refund, ""}
 		}
 		return t
 	}
@@ -133,20 +133,20 @@ func DetailTable(k Kind, res Result) table {
 	if k == KindSale {
 		t.Cols = []xtable.Column{
 			xtable.Col("Tanggal", 20, 12, false), xtable.Col("No Retur", 32, 22, false), xtable.Col(l.ref, 32, 22, false),
-			xtable.Col(l.party, 36, 24, false), xtable.Col("SKU", 24, 14, false), xtable.Col("Barang", 56, 36, false),
+			xtable.Col(l.party, 36, 24, false), xtable.Col("SKU", 24, 14, false), xtable.Col("Barang", 36, 36, false),
 			xtable.Col("Satuan", 14, 9, false), xtable.Col("Qty", 18, 10, false), xtable.Col("Nilai", 26, 14, true),
-			xtable.Col("Diskon", 22, 14, true), xtable.Col("PPN", 20, 14, true), xtable.Col("Jumlah", 29, 16, true),
+			xtable.Col("Diskon", 22, 14, true), xtable.Col("Layanan", 20, 14, true), xtable.Col("PPN", 20, 14, true), xtable.Col("Jumlah", 29, 16, true),
 		}
 		for _, x := range res.Data {
 			for _, ln := range x.Lines {
 				t.Rows = append(t.Rows, []string{xtable.PDFDate(x.Date), docLabel(x), x.RefDocNo, x.PartyName,
-					ln.SKU, ln.Name, ln.Unit, ln.Qty, ln.Value, ln.Discount, ln.TaxAmount, ln.Net})
+					ln.SKU, ln.Name, ln.Unit, ln.Qty, ln.Value, ln.Discount, ln.ServiceCharge, ln.TaxAmount, ln.Net})
 			}
 		}
 		if res.HasSummary {
 			s := res.Summary
 			t.Total = []string{"GRAND TOTAL", fmt.Sprintf("%d retur", s.ReturnCount), "", "", "", "", "", "",
-				s.Subtotal, s.Discount, s.TaxAmount, sumMoney(s.Subtotal, "-"+s.Discount, s.TaxAmount)}
+				s.Subtotal, s.Discount, s.ServiceCharge, s.TaxAmount, sumMoney(s.Subtotal, "-"+s.Discount, s.ServiceCharge, s.TaxAmount)}
 		}
 		return t
 	}

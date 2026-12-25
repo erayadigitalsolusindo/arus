@@ -77,17 +77,18 @@ type AllRow struct {
 	PointsEarned   int      `json:"points_earned"`
 	PriceOverrides int      `json:"price_overrides"` // jumlah baris yang harganya diubah (disetujui PIN)
 
-	TaxStore   string            `json:"tax_store"`
-	TaxGov     string            `json:"tax_gov"`
-	OtherCost  string            `json:"other_cost"`
-	Total      string            `json:"total"`
-	Receivable string            `json:"receivable"` // bagian yang dikreditkan (piutang member)
-	Methods    map[string]string `json:"methods"`
+	TaxStore      string            `json:"tax_store"`
+	TaxGov        string            `json:"tax_gov"`
+	ServiceCharge string            `json:"service_charge"`
+	OtherCost     string            `json:"other_cost"`
+	Total         string            `json:"total"`
+	Receivable    string            `json:"receivable"` // bagian yang dikreditkan (piutang member)
+	Methods       map[string]string `json:"methods"`
 
 	Returned string `json:"returned"` // Σ nilai retur aktif nota ini
 
 	Cost   *string `json:"cost,omitempty"`   // Σ HPP × qty (snapshot saat transaksi)
-	Profit *string `json:"profit,omitempty"` // Subtotal − Discount − Cost (sebelum pajak & biaya lain)
+	Profit *string `json:"profit,omitempty"` // Subtotal − Discount − Cost (sebelum biaya layanan, pajak & biaya lain)
 }
 
 // AllSummary = ringkasan atas SELURUH hasil filter. Uang hanya dari nota completed.
@@ -374,7 +375,7 @@ func allRow(r gen.SalesListAllRow, canCost bool) AllRow {
 		ManualDiscount: manual.StringFixed(2), VoucherAmount: r.VoucherAmount.StringFixed(2), VoucherCodes: codes,
 		RedeemAmount: r.RedeemAmount.StringFixed(2), PointsRedeemed: int(r.PointsRedeemed), PointsEarned: int(r.PointsEarned),
 		PriceOverrides: int(r.OverrideCount),
-		TaxStore:       r.TaxStore.StringFixed(2), TaxGov: r.TaxGov.StringFixed(2), OtherCost: r.OtherCost.StringFixed(2),
+		TaxStore:       r.TaxStore.StringFixed(2), TaxGov: r.TaxGov.StringFixed(2), ServiceCharge: r.ServiceCharge.StringFixed(2), OtherCost: r.OtherCost.StringFixed(2),
 		Total: r.Total.StringFixed(2), Receivable: r.Receivable.StringFixed(2), Methods: methods}
 	if canCost {
 		cost, profit := r.Cost.StringFixed(2), r.Subtotal.Sub(r.Discount).Sub(r.Cost).StringFixed(2)

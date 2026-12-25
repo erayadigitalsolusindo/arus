@@ -60,8 +60,8 @@ func DetailToXLSX(res DetailResult) ([]byte, error) {
 		return nil, err
 	}
 
-	// Kolom uang sheet Detail (1-based): Qty(14) … Piutang(26). Sisanya teks.
-	isMoney := func(col int) bool { return col >= 14 && col <= 26 }
+	// Kolom uang sheet Detail (1-based): Qty(14) … Piutang(27). Sisanya teks.
+	isMoney := func(col int) bool { return col >= 14 && col <= 27 }
 
 	// writeRow menulis satu baris; moneyStyle menentukan kolom uang, bold menebalkan.
 	writeRow := func(sheet string, row int, vals []any, bold bool) error {
@@ -87,7 +87,7 @@ func DetailToXLSX(res DetailResult) ([]byte, error) {
 
 	headers := []any{"Tanggal", "Jam", "Nota", "Status", "Outlet", "Kasir", "Member", "Salesperson",
 		"No", "SKU", "Nama Barang", "Kategori", "Satuan", "Qty", "Harga", "Diskon", "Total Baris",
-		"Subtotal", "Diskon Nota", "Pajak Toko", "Pajak Negara", "Biaya Lain", "Total", "Diterima",
+		"Subtotal", "Diskon Nota", "Biaya Layanan", "Pajak Toko", "Pajak Negara", "Biaya Lain", "Total", "Diterima",
 		"Kembalian", "Piutang", "Metode Bayar"}
 	if err := writeRow(detail, 1, headers, true); err != nil {
 		return nil, err
@@ -106,7 +106,7 @@ func DetailToXLSX(res DetailResult) ([]byte, error) {
 	}
 	saleMoney := func(s DetailSale) []any {
 		return []any{
-			moneyFloat(s.Subtotal), moneyFloat(s.Discount), moneyFloat(s.TaxStore),
+			moneyFloat(s.Subtotal), moneyFloat(s.Discount), moneyFloat(s.ServiceCharge), moneyFloat(s.TaxStore),
 			moneyFloat(s.TaxGov), moneyFloat(s.OtherCost), moneyFloat(s.Total),
 			moneyFloat(s.Paid), moneyFloat(s.Change), moneyFloat(s.Receivable),
 		}
@@ -155,7 +155,7 @@ func DetailToXLSX(res DetailResult) ([]byte, error) {
 	f.SetColWidth(detail, "I", "I", 5)
 	f.SetColWidth(detail, "J", "L", 26)
 	f.SetColWidth(detail, "M", "M", 10)
-	f.SetColWidth(detail, "N", "Z", 15)
+	f.SetColWidth(detail, "N", "AA", 15)
 	f.SetActiveSheet(0)
 
 	// ── Sheet Ringkasan ───────────────────────────────────────────────────
@@ -163,8 +163,8 @@ func DetailToXLSX(res DetailResult) ([]byte, error) {
 	if _, err := f.NewSheet(summary); err != nil {
 		return nil, err
 	}
-	// Kolom uang sheet Ringkasan (1-based): D(4) … J(10).
-	isMoneySum := func(col int) bool { return col >= 4 && col <= 10 }
+	// Kolom uang sheet Ringkasan (1-based): D(4) … K(11).
+	isMoneySum := func(col int) bool { return col >= 4 && col <= 11 }
 	writeSum := func(row int, vals []any, bold bool) error {
 		for i, v := range vals {
 			cell, _ := excelize.CoordinatesToCellName(i+1, row)
@@ -212,13 +212,13 @@ func DetailToXLSX(res DetailResult) ([]byte, error) {
 
 	start := len(meta) + 2
 	if err := writeSum(start, []any{"Tanggal", "Nota", "Batal", "Subtotal", "Diskon",
-		"Pajak Toko", "Pajak Negara", "Total", "Diterima", "Piutang"}, true); err != nil {
+		"Biaya Layanan", "Pajak Toko", "Pajak Negara", "Total", "Diterima", "Piutang"}, true); err != nil {
 		return nil, err
 	}
 	rr := start + 1
 	for _, day := range res.Data {
 		if err := writeSum(rr, []any{day.Date, day.SaleCount, day.VoidCount,
-			moneyFloat(day.Subtotal), moneyFloat(day.Discount), moneyFloat(day.TaxStore),
+			moneyFloat(day.Subtotal), moneyFloat(day.Discount), moneyFloat(day.ServiceCharge), moneyFloat(day.TaxStore),
 			moneyFloat(day.TaxGov), moneyFloat(day.Total), moneyFloat(day.Paid),
 			moneyFloat(day.Receivable)}, false); err != nil {
 			return nil, err
@@ -226,14 +226,14 @@ func DetailToXLSX(res DetailResult) ([]byte, error) {
 		rr++
 	}
 	if err := writeSum(rr, []any{"GRAND TOTAL", res.Summary.SaleCount, res.Summary.VoidCount,
-		moneyFloat(res.Summary.Subtotal), moneyFloat(res.Summary.Discount),
+		moneyFloat(res.Summary.Subtotal), moneyFloat(res.Summary.Discount), moneyFloat(res.Summary.ServiceCharge),
 		moneyFloat(res.Summary.TaxStore), moneyFloat(res.Summary.TaxGov),
 		moneyFloat(res.Summary.Total), moneyFloat(res.Summary.Paid),
 		moneyFloat(res.Summary.Receivable)}, true); err != nil {
 		return nil, err
 	}
 	f.SetColWidth(summary, "A", "A", 26)
-	f.SetColWidth(summary, "B", "J", 16)
+	f.SetColWidth(summary, "B", "K", 16)
 
 	var buf bytes.Buffer
 	if err := f.Write(&buf); err != nil {
@@ -296,6 +296,7 @@ func DetailToPDF(res DetailResult) ([]byte, error) {
 		{"Total Nota", fmt.Sprintf("%d", res.Summary.SaleCount)},
 		{"Total Belanja", pdfMoney(res.Summary.Total)},
 		{"Diskon", pdfMoney(res.Summary.Discount)},
+		{"Biaya Layanan", pdfMoney(res.Summary.ServiceCharge)},
 		{"Pajak Toko", pdfMoney(res.Summary.TaxStore)},
 		{"Pajak Negara", pdfMoney(res.Summary.TaxGov)},
 		{"Total Diterima", pdfMoney(res.Summary.Paid)},
@@ -372,9 +373,9 @@ func DetailToPDF(res DetailResult) ([]byte, error) {
 		needPage(6)
 		pdf.SetFont("Helvetica", "B", 8)
 		pdf.SetFillColor(225, 232, 240)
-		banner := fmt.Sprintf("%s   —   %d Nota (Batal: %d)      Subtotal: %s   Diskon: %s   Pajak Toko: %s   Pajak Negara: %s   Total: %s   Diterima: %s   Piutang: %s",
+		banner := fmt.Sprintf("%s   —   %d Nota (Batal: %d)      Subtotal: %s   Diskon: %s   Layanan: %s   Pajak Toko: %s   Pajak Negara: %s   Total: %s   Diterima: %s   Piutang: %s",
 			pdfDate(day.Date), day.SaleCount, day.VoidCount,
-			pdfMoney(day.Subtotal), pdfMoney(day.Discount), pdfMoney(day.TaxStore),
+			pdfMoney(day.Subtotal), pdfMoney(day.Discount), pdfMoney(day.ServiceCharge), pdfMoney(day.TaxStore),
 			pdfMoney(day.TaxGov), pdfMoney(day.Total), pdfMoney(day.Paid), pdfMoney(day.Receivable))
 		pdf.CellFormat(0, 6, banner, "1", 1, "L", true, 0, "")
 		pdf.SetFont("Helvetica", "", 7.5)

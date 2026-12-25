@@ -122,7 +122,7 @@
       ],
       "request": { "body": { "lines": [{ "item_id": "0b1f…", "qty": "2", "discount": "0" }], "payments": [{ "method_id": "7d3a…", "amount": "50000" }], "apply_tax": false, "note": "" } },
       "responses": [
-        { "status": 201, "description": "Nota baru tersimpan", "body": { "id": "9c4e…", "doc_no": "INV-20261016-0001", "status": "completed", "outlet_id": "a7c2…", "cashier": "Rina", "created_at": "2026-10-16T03:12:44Z", "note": "", "lines": [{ "item_id": "0b1f…", "sku": "KOP-001", "name": "Kopi Susu", "unit_id": "4be1…", "unit": "Gelas", "factor": "1", "qty": "2.000", "unit_price": "18000.00", "discount": "0.00", "line_total": "36000.00", "note": "" }], "payments": [{ "method": "cash", "method_id": "7d3a…", "method_name": "Tunai", "amount": "50000.00", "ref_no": "", "fee_pct": "0", "fee": "0.00", "fee_bearer": "store" }], "subtotal": "36000.00", "discount": "0.00", "tax_store_pct": "0", "tax_gov_pct": "0", "tax_store": "0.00", "tax_gov": "0.00", "other_cost": "0.00", "total": "36000.00", "paid": "36000.00", "change": "14000.00", "surcharge": "0.00", "receivable": "0.00", "points_earned": 0, "points_redeemed": 0, "redeem_amount": "0.00", "vouchers": [], "other_costs": [], "revision": 1, "root_id": "9c4e…", "erapay_pending": false } },
+        { "status": 201, "description": "Nota baru tersimpan", "body": { "id": "9c4e…", "doc_no": "INV-20261016-0001", "status": "completed", "outlet_id": "a7c2…", "cashier": "Rina", "created_at": "2026-10-16T03:12:44Z", "note": "", "lines": [{ "item_id": "0b1f…", "sku": "KOP-001", "name": "Kopi Susu", "unit_id": "4be1…", "unit": "Gelas", "factor": "1", "qty": "2.000", "unit_price": "18000.00", "discount": "0.00", "line_total": "36000.00", "note": "" }], "payments": [{ "method": "cash", "method_id": "7d3a…", "method_name": "Tunai", "amount": "50000.00", "ref_no": "", "fee_pct": "0", "fee": "0.00", "fee_bearer": "store" }], "subtotal": "36000.00", "discount": "0.00", "tax_store_pct": "0", "tax_gov_pct": "0", "service_charge": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "other_cost": "0.00", "total": "36000.00", "paid": "36000.00", "change": "14000.00", "surcharge": "0.00", "receivable": "0.00", "points_earned": 0, "points_redeemed": 0, "redeem_amount": "0.00", "vouchers": [], "other_costs": [], "revision": 1, "root_id": "9c4e…", "erapay_pending": false } },
         { "status": 200, "description": "Replay: Idempotency-Key yang sama sudah pernah menyimpan; nota yang sama dikembalikan dan header Idempotent-Replay: true dikirim.", "body": { "id": "9c4e…", "doc_no": "INV-20261016-0001", "status": "completed" } }
       ],
       "errors": [
@@ -158,7 +158,7 @@
         { "name": "approval", "type": "object", "description": "{ user_id, pin } bila memakai unit_price pengganti." }
       ],
       "request": { "body": { "lines": [{ "item_id": "0b1f…", "qty": "2" }], "apply_tax": true } },
-      "responses": [{ "status": 200, "body": { "lines": [{ "item_id": "0b1f…", "name": "Kopi Susu", "qty": "2.000", "unit_price": "18000.00", "discount": "0.00", "line_total": "36000.00", "list_price": "18000.00" }], "subtotal": "36000.00", "discount": "0.00", "tax_store_pct": "0", "tax_gov_pct": "11", "tax_store": "0.00", "tax_gov": "3960.00", "other_cost": "0.00", "total": "39960.00", "redeem_amount": "0.00", "points_earn": 0, "vouchers": [], "voucher_amount": "0.00" } }],
+      "responses": [{ "status": 200, "body": { "lines": [{ "item_id": "0b1f…", "name": "Kopi Susu", "qty": "2.000", "unit_price": "18000.00", "discount": "0.00", "line_total": "36000.00", "list_price": "18000.00" }], "subtotal": "36000.00", "discount": "0.00", "tax_store_pct": "0", "tax_gov_pct": "11", "service_charge": "0.00", "tax_store": "0.00", "tax_gov": "3960.00", "other_cost": "0.00", "total": "39960.00", "redeem_amount": "0.00", "points_earn": 0, "vouchers": [], "voucher_amount": "0.00" } }],
       "errors": [
         { "status": 422, "code": "VALIDATION", "description": "Isian tidak valid (lihat error.fields, kunci seperti POST /sales)." },
         { "status": 409, "code": "OUTLET_NOT_FOUND", "description": "Outlet aktif tidak ditemukan atau tidak aktif." },
@@ -193,7 +193,7 @@
         { "name": "cursor", "type": "string", "description": "Nilai next_cursor dari respons sebelumnya." },
         { "name": "limit", "type": "integer", "description": "Baris per halaman (default 50, maks. 200)." }
       ],
-      "responses": [{ "status": 200, "body": { "data": [{ "id": "9c4e…", "doc_no": "INV-20261016-0001", "status": "completed", "created_at": "2026-10-16T03:12:44Z", "outlet": { "id": "a7c2…", "code": "PST", "name": "Pusat" }, "cashier": "Rina", "line_count": 1, "revision": 1, "subtotal": "36000.00", "line_discount": "0.00", "discount": "0.00", "manual_discount": "0.00", "voucher_amount": "0.00", "voucher_codes": [], "redeem_amount": "0.00", "points_redeemed": 0, "points_earned": 0, "price_overrides": 0, "tax_store": "0.00", "tax_gov": "0.00", "other_cost": "0.00", "total": "36000.00", "receivable": "0.00", "methods": { "cash": "36000.00" }, "returned": "0.00" }], "summary": { "count": 1, "completed_count": 1, "total": "36000.00", "receivable": "0.00", "discount": "0.00", "methods": { "cash": "36000.00" }, "by_method": [{ "method_id": "7d3a…", "name": "Tunai", "kind": "cash", "amount": "36000.00", "fee": "0.00", "surcharge": "0.00" }] }, "from": "2026-10-16", "to": "2026-10-16", "all_outlets": false, "next_cursor": "" } }],
+      "responses": [{ "status": 200, "body": { "data": [{ "id": "9c4e…", "doc_no": "INV-20261016-0001", "status": "completed", "created_at": "2026-10-16T03:12:44Z", "outlet": { "id": "a7c2…", "code": "PST", "name": "Pusat" }, "cashier": "Rina", "line_count": 1, "revision": 1, "subtotal": "36000.00", "line_discount": "0.00", "discount": "0.00", "manual_discount": "0.00", "voucher_amount": "0.00", "voucher_codes": [], "redeem_amount": "0.00", "points_redeemed": 0, "points_earned": 0, "price_overrides": 0, "service_charge": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "other_cost": "0.00", "total": "36000.00", "receivable": "0.00", "methods": { "cash": "36000.00" }, "returned": "0.00" }], "summary": { "count": 1, "completed_count": 1, "total": "36000.00", "receivable": "0.00", "discount": "0.00", "methods": { "cash": "36000.00" }, "by_method": [{ "method_id": "7d3a…", "name": "Tunai", "kind": "cash", "amount": "36000.00", "fee": "0.00", "surcharge": "0.00" }] }, "from": "2026-10-16", "to": "2026-10-16", "all_outlets": false, "next_cursor": "" } }],
       "errors": [
         { "status": 422, "code": "VALIDATION", "description": "Tanggal/status/metode/cursor/cashier_id tidak valid atau rentang melebihi 366 hari (rincian di error.fields)." },
         { "status": 409, "code": "OUTLET_NOT_FOUND", "description": "Outlet aktif tidak ditemukan atau tidak aktif." }
@@ -1209,7 +1209,7 @@
         { "name": "lines", "type": "array", "description": "{ position (nomor baris nota), qty (> 0, maks. 3 desimal) } tanpa position ganda." }
       ],
       "request": { "body": { "sale_id": "9c4e…", "lines": [{ "position": 0, "qty": "1" }] } },
-      "responses": [{ "status": 200, "body": { "lines": [{ "position": 0, "item_id": "0b1f…", "sku": "KOP-001", "name": "Kopi Susu", "unit": "Gelas", "qty": "1.000", "value": "18000.00" }], "subtotal": "18000.00", "discount": "0.00", "tax_amount": "0.00", "surcharge": "0.00", "total": "18000.00", "receivable_balance": "0.00", "receivable_cut": "0.00", "refund": "18000.00", "points_earned_reversed": 0, "points_redeemed_restored": 0 } }],
+      "responses": [{ "status": 200, "body": { "lines": [{ "position": 0, "item_id": "0b1f…", "sku": "KOP-001", "name": "Kopi Susu", "unit": "Gelas", "qty": "1.000", "value": "18000.00" }], "subtotal": "18000.00", "discount": "0.00", "service_charge": "0.00", "tax_amount": "0.00", "surcharge": "0.00", "total": "18000.00", "receivable_balance": "0.00", "receivable_cut": "0.00", "refund": "18000.00", "points_earned_reversed": 0, "points_redeemed_restored": 0 } }],
       "errors": [
         { "status": 422, "code": "VALIDATION", "description": "sale_id REQUIRED; lines (TOO_MANY), lines.N.position (INVALID), lines.N.qty (INVALID | REQUIRED | melebihi sisa)." },
         { "status": 404, "code": "NOT_FOUND", "description": "Nota tidak ditemukan." },
@@ -1243,7 +1243,7 @@
     },
     "GET /sales-returns/{id}": {
       "summary": "Detail retur penjualan",
-      "responses": [{ "status": 200, "body": { "id": "6c10…", "doc_no": "RJ-20261016-0001", "outlet_name": "Pusat", "sale_id": "9c4e…", "sale_doc_no": "INV-20261016-0001", "member_name": "Budi", "return_date": "2026-10-16", "note": "", "subtotal": "18000.00", "discount": "0.00", "tax_amount": "0.00", "surcharge": "0.00", "total": "18000.00", "receivable_cut": "0.00", "refund": "18000.00", "refund_method": "cash", "refund_method_name": "Tunai", "refund_ref": "", "points_earned_reversed": 0, "points_redeemed_restored": 0, "created_at": "2026-10-16T05:00:00Z", "created_by": "Rina", "status": "completed", "void_reason": "", "voided_at": null, "voided_by": "", "lines": [{ "position": 1, "sale_position": 0, "item_id": "0b1f…", "sku": "KOP-001", "name": "Kopi Susu", "unit": "Gelas", "qty": "1.000", "value": "18000.00", "discount": "0.00", "tax_amount": "0.00", "unit_cost": "9000.00" }] } }],
+      "responses": [{ "status": 200, "body": { "id": "6c10…", "doc_no": "RJ-20261016-0001", "outlet_name": "Pusat", "sale_id": "9c4e…", "sale_doc_no": "INV-20261016-0001", "member_name": "Budi", "return_date": "2026-10-16", "note": "", "subtotal": "18000.00", "discount": "0.00", "service_charge": "0.00", "tax_amount": "0.00", "surcharge": "0.00", "total": "18000.00", "receivable_cut": "0.00", "refund": "18000.00", "refund_method": "cash", "refund_method_name": "Tunai", "refund_ref": "", "points_earned_reversed": 0, "points_redeemed_restored": 0, "created_at": "2026-10-16T05:00:00Z", "created_by": "Rina", "status": "completed", "void_reason": "", "voided_at": null, "voided_by": "", "lines": [{ "position": 1, "sale_position": 0, "item_id": "0b1f…", "sku": "KOP-001", "name": "Kopi Susu", "unit": "Gelas", "qty": "1.000", "value": "18000.00", "discount": "0.00", "tax_amount": "0.00", "unit_cost": "9000.00" }] } }],
       "errors": [{ "status": 404, "code": "NOT_FOUND", "description": "Retur tidak ditemukan." }, { "status": 403, "code": "OUTLET_FORBIDDEN", "description": "Outlet retur tidak boleh diakses." }]
     },
     "POST /sales-returns/{id}/void": {
@@ -1370,7 +1370,7 @@
         { "name": "limit", "type": "integer", "description": "Default 100, maks. 300." },
         { "name": "format", "type": "string", "description": "xlsx | pdf (kosong = JSON)." }
       ],
-      "responses": [{ "status": 200, "body": { "from": "2026-10-16", "to": "2026-10-16", "tenant_name": "Toko Kopi", "outlet_name": "Pusat", "outlet_code": "PST", "data": [{ "date": "2026-10-16", "sale_count": 1, "void_count": 0, "subtotal": "36000.00", "discount": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "total": "36000.00", "paid": "36000.00", "receivable": "0.00", "sales": [{ "id": "9c4e…", "doc_no": "INV-20261016-0001", "time": "10:12", "status": "completed", "outlet_code": "PST", "outlet_name": "Pusat", "cashier_name": "Rina", "member_name": "", "salesperson_name": "", "subtotal": "36000.00", "discount": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "other_cost": "0.00", "total": "36000.00", "paid": "50000.00", "change": "14000.00", "receivable": "0.00", "lines_total": "36000.00", "lines": [{ "position": 1, "sku": "KOP-001", "name": "Kopi Susu", "unit_name": "Gelas", "category_name": "Minuman", "qty": "2.000", "unit_price": "18000.00", "discount": "0.00", "line_total": "36000.00" }], "methods": [{ "name": "Tunai", "kind": "cash", "amount": "36000.00" }] }] }], "summary": { "sale_count": 1, "void_count": 0, "subtotal": "36000.00", "discount": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "total": "36000.00", "paid": "36000.00", "receivable": "0.00" }, "next_cursor": "" } }],
+      "responses": [{ "status": 200, "body": { "from": "2026-10-16", "to": "2026-10-16", "tenant_name": "Toko Kopi", "outlet_name": "Pusat", "outlet_code": "PST", "data": [{ "date": "2026-10-16", "sale_count": 1, "void_count": 0, "subtotal": "36000.00", "discount": "0.00", "service_charge": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "total": "36000.00", "paid": "36000.00", "receivable": "0.00", "sales": [{ "id": "9c4e…", "doc_no": "INV-20261016-0001", "time": "10:12", "status": "completed", "outlet_code": "PST", "outlet_name": "Pusat", "cashier_name": "Rina", "member_name": "", "salesperson_name": "", "subtotal": "36000.00", "discount": "0.00", "service_charge": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "other_cost": "0.00", "total": "36000.00", "paid": "50000.00", "change": "14000.00", "receivable": "0.00", "lines_total": "36000.00", "lines": [{ "position": 1, "sku": "KOP-001", "name": "Kopi Susu", "unit_name": "Gelas", "category_name": "Minuman", "qty": "2.000", "unit_price": "18000.00", "discount": "0.00", "line_total": "36000.00" }], "methods": [{ "name": "Tunai", "kind": "cash", "amount": "36000.00" }] }] }], "summary": { "sale_count": 1, "void_count": 0, "subtotal": "36000.00", "discount": "0.00", "service_charge": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "total": "36000.00", "paid": "36000.00", "receivable": "0.00" }, "next_cursor": "" } }],
       "errors": [
         { "status": 400, "code": "VALIDATION_ERROR", "description": "Parameter tidak valid; message memuat nama parameter dan kode, mis. \"to: MAX_366_DAYS\" (juga from/to INVALID, to MUST_BE_AFTER_FROM, outlet_id/cashier_id/category_id/status/cursor INVALID)." },
         { "status": 403, "code": "OUTLET_FORBIDDEN", "description": "outlet_id bukan outlet yang boleh diakses." },
@@ -1393,7 +1393,7 @@
         { "name": "limit", "type": "integer", "description": "Default 100, maks. 300." },
         { "name": "format", "type": "string", "description": "xlsx | pdf" }
       ],
-      "responses": [{ "status": 200, "body": { "from": "2026-10-16", "to": "2026-10-16", "tenant_name": "Toko Kopi", "outlet_name": "Pusat", "outlet_code": "PST", "data": [{ "id": "9c4e…", "doc_no": "INV-20261016-0001", "date": "2026-10-16", "time": "10:12", "status": "completed", "outlet_code": "PST", "outlet_name": "Pusat", "cashier_name": "Rina", "member_name": "", "salesperson_name": "", "subtotal": "36000.00", "discount": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "other_cost": "0.00", "total": "36000.00", "paid": "36000.00", "change": "0.00", "receivable": "0.00", "methods": [{ "name": "Tunai", "kind": "cash", "amount": "36000.00" }] }], "summary": { "sale_count": 1, "void_count": 0, "total": "36000.00" }, "has_summary": true, "next_cursor": "" } }],
+      "responses": [{ "status": 200, "body": { "from": "2026-10-16", "to": "2026-10-16", "tenant_name": "Toko Kopi", "outlet_name": "Pusat", "outlet_code": "PST", "data": [{ "id": "9c4e…", "doc_no": "INV-20261016-0001", "date": "2026-10-16", "time": "10:12", "status": "completed", "outlet_code": "PST", "outlet_name": "Pusat", "cashier_name": "Rina", "member_name": "", "salesperson_name": "", "subtotal": "36000.00", "discount": "0.00", "service_charge": "0.00", "tax_store": "0.00", "tax_gov": "0.00", "other_cost": "0.00", "total": "36000.00", "paid": "36000.00", "change": "0.00", "receivable": "0.00", "methods": [{ "name": "Tunai", "kind": "cash", "amount": "36000.00" }] }], "summary": { "sale_count": 1, "void_count": 0, "total": "36000.00" }, "has_summary": true, "next_cursor": "" } }],
       "errors": [
         { "status": 400, "code": "VALIDATION_ERROR", "description": "Parameter tidak valid (message memuat nama parameter dan kode)." },
         { "status": 403, "code": "OUTLET_FORBIDDEN", "description": "Outlet tidak boleh diakses." }
@@ -4617,6 +4617,8 @@
                 "name": "Pusat",
                 "tax_store_pct": "0",
                 "tax_gov_pct": "11",
+                "service_pct": "0",
+                "service_taxable": true,
                 "timezone": "Asia/Jakarta",
                 "active": true,
                 "created_at": "2026-09-01T02:00:00Z",
@@ -4644,6 +4646,8 @@
                 "name": "Pusat",
                 "tax_store_pct": "0",
                 "tax_gov_pct": "11",
+                "service_pct": "0",
+                "service_taxable": true,
                 "timezone": "Asia/Jakarta",
                 "active": true,
                 "created_at": "2026-09-01T02:00:00Z",
@@ -4689,6 +4693,16 @@
           "description": "Pajak negara/PPN (%); kosong = 0."
         },
         {
+          "name": "service_pct",
+          "type": "decimal",
+          "description": "Biaya layanan (%) untuk makan di tempat di outlet Mode Restoran; kosong = tidak diubah (outlet baru: 0)."
+        },
+        {
+          "name": "service_taxable",
+          "type": "boolean",
+          "description": "true = biaya layanan ikut dasar pajak; tidak dikirim = tidak diubah (outlet baru: true)."
+        },
+        {
           "name": "active",
           "type": "boolean",
           "description": "Hanya saat mengubah."
@@ -4727,6 +4741,8 @@
             "name": "Pusat",
             "tax_store_pct": "0",
             "tax_gov_pct": "11",
+            "service_pct": "0",
+            "service_taxable": true,
             "timezone": "Asia/Jakarta",
             "active": true,
             "created_at": "2026-09-01T02:00:00Z",
@@ -4741,7 +4757,7 @@
         {
           "status": 422,
           "code": "VALIDATION",
-          "description": "name, code (INVALID), timezone INVALID, tax_store_pct/tax_gov_pct INVALID, phone INVALID | TOO_LONG."
+          "description": "name, code (INVALID), timezone INVALID, tax_store_pct/tax_gov_pct/service_pct INVALID, phone INVALID | TOO_LONG."
         },
         {
           "status": 409,
@@ -4774,6 +4790,16 @@
           "name": "tax_gov_pct",
           "type": "decimal",
           "description": "Pajak negara/PPN (%); kosong = 0."
+        },
+        {
+          "name": "service_pct",
+          "type": "decimal",
+          "description": "Biaya layanan (%) untuk makan di tempat di outlet Mode Restoran; kosong = tidak diubah (outlet baru: 0)."
+        },
+        {
+          "name": "service_taxable",
+          "type": "boolean",
+          "description": "true = biaya layanan ikut dasar pajak; tidak dikirim = tidak diubah (outlet baru: true)."
         },
         {
           "name": "active",
@@ -4813,6 +4839,8 @@
             "name": "Pusat",
             "tax_store_pct": "0",
             "tax_gov_pct": "11",
+            "service_pct": "0",
+            "service_taxable": true,
             "timezone": "Asia/Jakarta",
             "active": true,
             "created_at": "2026-09-01T02:00:00Z",
@@ -4827,7 +4855,7 @@
         {
           "status": 422,
           "code": "VALIDATION",
-          "description": "name, code (INVALID), timezone INVALID, tax_store_pct/tax_gov_pct INVALID, phone INVALID | TOO_LONG."
+          "description": "name, code (INVALID), timezone INVALID, tax_store_pct/tax_gov_pct/service_pct INVALID, phone INVALID | TOO_LONG."
         },
         {
           "status": 404,

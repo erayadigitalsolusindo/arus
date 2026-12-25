@@ -39,8 +39,8 @@ import (
 	"aciraba/internal/paymentmethod"
 	"aciraba/internal/platform/db"
 	"aciraba/internal/platform/sanitize"
-	reportsales "aciraba/internal/reports/sales"
 	"aciraba/internal/receivable"
+	reportsales "aciraba/internal/reports/sales"
 	"aciraba/internal/shift"
 	"aciraba/internal/stock"
 	"aciraba/internal/voucher"
@@ -229,8 +229,8 @@ type Payment struct {
 	Gateway    string    `json:"gateway,omitempty"`     // "doku" | "ids" (kosong = tagihan lama)
 	GatewayRef string    `json:"gateway_ref,omitempty"` // pembayaran EraPay: ID pembayaran EraPay = partnerReferenceNo di DOKU
 	FeePct     string    `json:"fee_pct"`
-	Fee        string    `json:"fee"`        // biaya metode (MDR)
-	FeeBearer  string    `json:"fee_bearer"` // "store" = ditanggung toko; "customer" = ditagihkan ke pelanggan
+	Fee        string    `json:"fee"`                   // biaya metode (MDR)
+	FeeBearer  string    `json:"fee_bearer"`            // "store" = ditanggung toko; "customer" = ditagihkan ke pelanggan
 	UniqueCode string    `json:"unique_code,omitempty"` // QRISGate: kode unik di atas harga (nominal QR = Amount + UniqueCode); kosong = tidak ada
 }
 
@@ -251,10 +251,14 @@ type Sale struct {
 	TaxGovPct   string    `json:"tax_gov_pct"`
 	TaxStore    string    `json:"tax_store"`
 	TaxGov      string    `json:"tax_gov"`
-	OtherCost   string    `json:"other_cost"`
-	Total       string    `json:"total"`
-	Paid        string    `json:"paid"`
-	Change      string    `json:"change"`
+	// Biaya layanan (Mode Restoran, makan di tempat): salinan tarif outlet saat dibayar dan nominalnya, sebelum pajak.
+	ServicePct     string `json:"service_pct"`
+	ServiceTaxable bool   `json:"service_taxable"`
+	ServiceCharge  string `json:"service_charge"`
+	OtherCost      string `json:"other_cost"`
+	Total          string `json:"total"`
+	Paid           string `json:"paid"`
+	Change         string `json:"change"`
 	// Surcharge = biaya metode yang ditagihkan ke pelanggan (di luar Total). Ditagih = Total + Surcharge.
 	Surcharge string `json:"surcharge"`
 	// Receivable = sisa yang belum dibayar saat nota dibuat (nota kredit); Credit = keadaan piutangnya sekarang.
@@ -409,9 +413,24 @@ type norm struct {
 	offline     bool
 	service     string // jenis pesanan jualan langsung ("" = tidak dikirim)
 	table       *uuid.UUID
+	// rate = tarif biaya layanan; nil = belum ditentukan (useServiceRate mengisinya dari outlet). Revisi memakai tarif nota aslinya.
+	rate *serviceRate
 	// keep (hanya edit nota): baris nota asli per item|satuan|pilihan. Baris yang cocok mempertahankan harga, harga normal, dan HPP
 	// saat transaksi awal (tidak dihitung ulang dari master); hanya baris baru yang memakai harga/HPP sekarang.
 	keep map[string][]gen.SalesLinesRow
+}
+
+type serviceRate struct {
+	pct     dec
+	taxable bool
+}
+
+// useServiceRate memasang biaya layanan outlet. Hanya untuk makan di tempat: bawa pulang dan penjualan langsung tanpa jenis
+// pesanan (klien lama, ARUS Mobile, nota offline) tidak dikenai.
+func (n *norm) useServiceRate(o gen.SalesOutletInfoRow) {
+	if n.rate == nil && o.FnbEnabled && n.service == "dine_in" {
+		n.rate = &serviceRate{pct: o.ServicePct, taxable: o.ServiceTaxable}
+	}
 }
 
 func normalize(in Request) (norm, FieldErrors) {
@@ -689,6 +708,8 @@ func splitOwnerShare(owned bool, total, pct dec) (commission, share dec) {
 type totals struct {
 	subtotal, discount, taxStore, taxGov, other, total, paid, change, receivable dec
 	taxStorePct, taxGovPct                                                       dec
+	service, servicePct                                                          dec
+	serviceTaxable                                                               bool
 	surcharge                                                                    dec // biaya metode yang ditagihkan ke pelanggan (di luar total)
 }
 
@@ -868,13 +889,21 @@ func price(n norm, infos map[uuid.UUID]*itemInfo, taxStorePct, taxGovPct dec) ([
 		return nil, totals{}, f
 	}
 	base := t.subtotal.Sub(t.discount)
+	taxed := base
+	if n.rate != nil && n.rate.pct.IsPositive() {
+		t.servicePct, t.serviceTaxable = n.rate.pct, n.rate.taxable
+		t.service = base.Mul(t.servicePct).Div(hundred).Round(2)
+		if t.serviceTaxable {
+			taxed = base.Add(t.service)
+		}
+	}
 	if n.applyTax {
 		t.taxStorePct, t.taxGovPct = taxStorePct, taxGovPct
-		t.taxStore = base.Mul(taxStorePct).Div(hundred).Round(2)
-		t.taxGov = base.Mul(taxGovPct).Div(hundred).Round(2)
+		t.taxStore = taxed.Mul(taxStorePct).Div(hundred).Round(2)
+		t.taxGov = taxed.Mul(taxGovPct).Div(hundred).Round(2)
 	}
 	t.other = n.otherCost
-	t.total = base.Add(t.taxStore).Add(t.taxGov).Add(t.other)
+	t.total = base.Add(t.service).Add(t.taxStore).Add(t.taxGov).Add(t.other)
 
 	if t.total.GreaterThanOrEqual(maxMoney) {
 		f["lines"] = sanitize.Invalid
@@ -1093,6 +1122,7 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 	if err != nil {
 		return err
 	}
+	n.useServiceRate(out)
 	lines, t, fe := price(n, infos, out.TaxStorePct, out.TaxGovPct)
 	if len(fe) > 0 {
 		return fe
@@ -1212,7 +1242,7 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 			TenantID: a.TenantID, OutletID: a.OutletID, DocNo: docNo, IdempotencyKey: key, RequestHash: h,
 			CashierID: cashier, ApprovedBy: approvedBy, Note: n.note,
 			Subtotal: t.subtotal, Discount: t.discount, TaxStorePct: t.taxStorePct, TaxGovPct: t.taxGovPct,
-			TaxStore: t.taxStore, TaxGov: t.taxGov, OtherCost: t.other, Total: t.total, Paid: t.paid, Change: t.change, Surcharge: t.surcharge, Receivable: t.receivable,
+			TaxStore: t.taxStore, TaxGov: t.taxGov, ServicePct: t.servicePct, ServiceTaxable: t.serviceTaxable, ServiceCharge: t.service, OtherCost: t.other, Total: t.total, Paid: t.paid, Change: t.change, Surcharge: t.surcharge, Receivable: t.receivable,
 			MemberID: pgtype.UUID{Bytes: mc.id(), Valid: mc.sm != nil}, PointsEarned: int32(mc.earn), PointsRedeemed: int32(n.redeemApplied(mc)), RedeemAmount: mc.redeemAmt,
 			SalespersonID: pgtype.UUID{Bytes: n.salespersonBytes(), Valid: n.salesperson != nil},
 			ErapayPending: eraPending,
@@ -1225,7 +1255,7 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 			TenantID: a.TenantID, OutletID: a.OutletID, DocNo: docNo, IdempotencyKey: key, RequestHash: h,
 			CashierID: ed.orig.CashierID, ApprovedBy: approvedBy, Note: n.note,
 			Subtotal: t.subtotal, Discount: t.discount, TaxStorePct: t.taxStorePct, TaxGovPct: t.taxGovPct,
-			TaxStore: t.taxStore, TaxGov: t.taxGov, OtherCost: t.other, Total: t.total, Paid: t.paid, Change: t.change, Surcharge: t.surcharge, Receivable: t.receivable,
+			TaxStore: t.taxStore, TaxGov: t.taxGov, ServicePct: t.servicePct, ServiceTaxable: t.serviceTaxable, ServiceCharge: t.service, OtherCost: t.other, Total: t.total, Paid: t.paid, Change: t.change, Surcharge: t.surcharge, Receivable: t.receivable,
 			MemberID: pgtype.UUID{Bytes: mc.id(), Valid: mc.sm != nil}, PointsEarned: int32(mc.earn), PointsRedeemed: int32(n.redeemApplied(mc)), RedeemAmount: mc.redeemAmt,
 			SalespersonID: pgtype.UUID{Bytes: n.salespersonBytes(), Valid: n.salesperson != nil},
 			ErapayPending: eraPending,
@@ -1380,6 +1410,9 @@ func (s *Service) save(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm, ke
 	details := map[string]any{"doc_no": docNo, "outlet_id": a.OutletID.String(), "lines": len(lines),
 		"total": t.total.String(), "paid": t.paid.String(), "discount": t.discount.String(),
 		"member": mc.code(), "points_earned": mc.earn, "points_redeemed": n.redeemApplied(mc), "vouchers": vc.codes()}
+	if t.service.IsPositive() {
+		details["service_charge"], details["service_pct"] = t.service.String(), t.servicePct.String()
+	}
 	if t.receivable.IsPositive() {
 		details["receivable"] = t.receivable.String()
 		if creditApprover.ID != uuid.Nil {
@@ -1501,7 +1534,7 @@ func (s *Service) Get(ctx context.Context, a authz.Actor, id uuid.UUID) (Sale, e
 		out = Sale{ID: h.ID, DocNo: h.DocNo, Status: h.Status, OutletID: h.OutletID, CashierName: h.CashierName, CreatedAt: h.CreatedAt.Time,
 			ApprovedBy: h.ApproverName, Note: h.Note, Subtotal: h.Subtotal.StringFixed(2), Discount: h.Discount.StringFixed(2),
 			TaxStorePct: h.TaxStorePct.StringFixed(2), TaxGovPct: h.TaxGovPct.StringFixed(2),
-			TaxStore: h.TaxStore.StringFixed(2), TaxGov: h.TaxGov.StringFixed(2), OtherCost: h.OtherCost.StringFixed(2),
+			TaxStore: h.TaxStore.StringFixed(2), TaxGov: h.TaxGov.StringFixed(2), ServicePct: h.ServicePct.StringFixed(2), ServiceTaxable: h.ServiceTaxable, ServiceCharge: h.ServiceCharge.StringFixed(2), OtherCost: h.OtherCost.StringFixed(2),
 			Total: h.Total.StringFixed(2), Paid: h.Paid.StringFixed(2), Change: h.Change.StringFixed(2), Surcharge: h.Surcharge.StringFixed(2), Receivable: h.Receivable.StringFixed(2),
 			Salesperson: spi, Member: mi, PointsEarned: int(h.PointsEarned), PointsRedeemed: int(h.PointsRedeemed), RedeemAmount: h.RedeemAmount.StringFixed(2),
 			Lines: make([]Line, 0, len(ls)), Payments: make([]Payment, 0, len(ps)),
@@ -1562,8 +1595,12 @@ type Quote struct {
 	TaxGovPct   string `json:"tax_gov_pct"`
 	TaxStore    string `json:"tax_store"`
 	TaxGov      string `json:"tax_gov"`
-	OtherCost   string `json:"other_cost"`
-	Total       string `json:"total"`
+	// Biaya layanan; "0.00" bila tidak berlaku (lihat norm.rate).
+	ServicePct     string `json:"service_pct"`
+	ServiceTaxable bool   `json:"service_taxable"`
+	ServiceCharge  string `json:"service_charge"`
+	OtherCost      string `json:"other_cost"`
+	Total          string `json:"total"`
 	// Member (bila dipilih): potongan dari tukar poin (sudah termasuk di Discount) dan poin yang akan diperoleh.
 	Member       *MemberInfo `json:"member,omitempty"`
 	RedeemAmount string      `json:"redeem_amount"`
@@ -1621,6 +1658,7 @@ func (s *Service) QuoteEdit(ctx context.Context, a authz.Actor, id uuid.UUID, in
 			return err
 		}
 		n.keep = keepLines(olds)
+		n.rate = &serviceRate{pct: orig.ServicePct, taxable: orig.ServiceTaxable}
 		if err := reverseEffects(ctx, tx, q, a, orig); err != nil {
 			return err
 		}
@@ -1662,6 +1700,7 @@ func (s *Service) quoteTx(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm,
 	if err != nil {
 		return Quote{}, err
 	}
+	n.useServiceRate(o)
 	lines, t, fe := price(n, infos, o.TaxStorePct, o.TaxGovPct)
 	if len(fe) > 0 {
 		return Quote{}, fe
@@ -1685,6 +1724,7 @@ func (s *Service) quoteTx(ctx context.Context, tx pgx.Tx, a authz.Actor, n norm,
 	}
 	out := Quote{RedeemAmount: mc.redeemAmt.StringFixed(2), PointsEarn: mc.earn, Subtotal: t.subtotal.StringFixed(2), Discount: t.discount.StringFixed(2), TaxStorePct: t.taxStorePct.StringFixed(2),
 		TaxGovPct: t.taxGovPct.StringFixed(2), TaxStore: t.taxStore.StringFixed(2), TaxGov: t.taxGov.StringFixed(2),
+		ServicePct: t.servicePct.StringFixed(2), ServiceTaxable: t.serviceTaxable, ServiceCharge: t.service.StringFixed(2),
 		OtherCost: t.other.StringFixed(2), Total: t.total.StringFixed(2), Lines: make([]Line, 0, len(lines))}
 	out.Vouchers, out.VoucherAmount = vc.infos(), vc.total().StringFixed(2)
 	if mc.sm != nil {

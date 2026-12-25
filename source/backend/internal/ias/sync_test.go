@@ -68,7 +68,7 @@ func (f *fakeIAS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/api/v1/accounts" {
 		accs := []map[string]any{{"code": "1-GRUP", "name": "Induk", "is_group": true, "active": true}}
-		for _, c := range []string{"1110", "1130", "1210", "1310", "1320", "1330", "1400", "2110", "2400", "2130", "4100", "4200", "5100", "5200", "6160"} {
+		for _, c := range []string{"1110", "1130", "1210", "1310", "1320", "1330", "1400", "2110", "2400", "2130", "4100", "4200", "4300", "5100", "5200", "6160"} {
 			accs = append(accs, map[string]any{"code": c, "name": "Akun " + c, "class": "asset", "active": true})
 		}
 		out(200, map[string]any{"accounts": accs})
@@ -348,6 +348,24 @@ func TestDailyJournal(t *testing.T) {
 		t.Fatalf("draf diperbarui: %+v", e.ias.j)
 	}
 	e.void(t, extra)
+	e.sync(t, day, map[string]int{"updated": 1})
+	e.wantNet(t, ref, full)
+
+	// Biaya layanan: ikut pendapatan lain sampai akunnya dipetakan, lalu berdiri sendiri; jurnal seimbang di keduanya.
+	svc := e.sale(t, day+" 16:00+07", "completed", "1000", "0", "0", "0", "1000", "1000", "0", "0", "1", "400", "0", cash("1000"))
+	e.exec(t, `UPDATE sales SET service_pct = 5, service_charge = 50, total = 1050, paid = 1050 WHERE id = $1`, svc)
+	e.exec(t, `UPDATE sale_payments SET amount = 1050 WHERE sale_id = $1`, svc)
+	withSvc := maps.Clone(full)
+	withSvc["1110"], withSvc["5100"], withSvc["4100"], withSvc["1310"], withSvc["4200"] = "27050", "21400", "-43000", "-21400", "-1100"
+	e.sync(t, day, map[string]int{"updated": 1})
+	e.wantNet(t, ref, withSvc)
+	if err := e.svc.SaveMap(ctx, e.a, company, map[string]string{MapServiceIncome: "4300"}); err != nil {
+		t.Fatal(err)
+	}
+	withSvc["4200"], withSvc["4300"] = "-1050", "-50"
+	e.sync(t, day, map[string]int{"updated": 1})
+	e.wantNet(t, ref, withSvc)
+	e.void(t, svc)
 	e.sync(t, day, map[string]int{"updated": 1})
 	e.wantNet(t, ref, full)
 

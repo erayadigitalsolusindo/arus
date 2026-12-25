@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
 
 	"aciraba/internal/audit"
 	"aciraba/internal/authz"
@@ -490,7 +491,9 @@ func (s *Service) OpenOrders(ctx context.Context, a authz.Actor) ([]Order, error
 		for _, r := range rows {
 			o := Order{ID: r.ID, QueueNo: int(r.QueueNo), Day: r.Day.Time.Format("2006-01-02"), ServiceType: r.ServiceType, Label: r.Label,
 				Status: "open", CreatedAt: r.CreatedAt.Time, LineCount: len(byOrder[r.ID]), TableID: uuidPtr(r.TableID), TableName: r.TableName}
-			if _, t, fe := price(norm{lines: byOrder[r.ID]}, infos, outlet.TaxStorePct, outlet.TaxGovPct); len(fe) == 0 {
+			n := norm{lines: byOrder[r.ID], service: r.ServiceType}
+			n.useServiceRate(outlet)
+			if _, t, fe := price(n, infos, outlet.TaxStorePct, outlet.TaxGovPct); len(fe) == 0 {
 				o.Total = t.total.StringFixed(2)
 			}
 			out = append(out, o)
@@ -565,6 +568,7 @@ func (s *Service) quoteOrder(ctx context.Context, a authz.Actor, id uuid.UUID, n
 		if o.Status != "open" {
 			return nil
 		}
+		n.service = o.ServiceType
 		next := len(n.lines)
 		n.lines = append(n.lines, sent...)
 		quote, err := s.quoteTx(ctx, tx, a, n, nil, uuid.Nil)
@@ -584,6 +588,51 @@ func (s *Service) quoteOrder(ctx context.Context, a authz.Actor, id uuid.UUID, n
 		return Order{}, err
 	}
 	return out, nil
+}
+
+// OrderBill = tagihan sementara (belum dibayar) dalam bentuk struk, dari hitungan yang sama dengan QuoteOrder. Hanya membaca.
+// in.Lines ditolak: item yang belum dikirim belum dipesan. Pesanan yang sudah digabung menghasilkan tagihan pesanan tujuannya.
+func (s *Service) OrderBill(ctx context.Context, a authz.Actor, id uuid.UUID, in Request) (Receipt, error) {
+	in.Payments = nil
+	n, f := normalizeOrder(in)
+	if len(in.Lines) > 0 {
+		f["lines"] = sanitize.Invalid
+	}
+	if len(f) > 0 {
+		return Receipt{}, f
+	}
+	o, err := s.quoteOrder(ctx, a, id, n)
+	for err == nil && o.MergedInto != nil {
+		o, err = s.quoteOrder(ctx, a, *o.MergedInto, n)
+	}
+	if err != nil {
+		return Receipt{}, err
+	}
+	if o.Quote == nil {
+		return Receipt{}, ErrOrderClosed
+	}
+	q, zero := o.Quote, decimal.Zero.StringFixed(2)
+	out := Receipt{Bill: true, TableName: o.TableName, Sale: Sale{Status: o.Status, OutletID: a.OutletID, CreatedAt: time.Now(), Note: n.note, QueueNo: o.QueueNo, Revision: 1,
+		Lines: q.Lines, Payments: []Payment{}, Vouchers: q.Vouchers, RedeemAmount: q.RedeemAmount, OtherCosts: []CostInfo{},
+		Subtotal: q.Subtotal, Discount: q.Discount, ServicePct: q.ServicePct, ServiceTaxable: q.ServiceTaxable, ServiceCharge: q.ServiceCharge,
+		TaxStorePct: q.TaxStorePct, TaxGovPct: q.TaxGovPct, TaxStore: q.TaxStore, TaxGov: q.TaxGov, OtherCost: q.OtherCost, Total: q.Total,
+		Paid: zero, Change: zero, Surcharge: zero, Receivable: zero}}
+	for _, c := range n.costs {
+		out.Sale.OtherCosts = append(out.Sale.OtherCosts, CostInfo{Name: c.name, Amount: c.amount.StringFixed(2)})
+	}
+	if q.Member != nil {
+		out.Sale.Member = &MemberInfo{ID: q.Member.ID, Code: q.Member.Code, Name: q.Member.Name}
+	}
+	err = db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
+		var tz string
+		var err error
+		if out.Store, tz, err = receiptStore(ctx, tx, a.TenantID, a.OutletID); err != nil {
+			return err
+		}
+		out.LocalTime = localTime(out.Sale.CreatedAt, tz)
+		return tx.QueryRow(ctx, `SELECT coalesce((SELECT name FROM users WHERE tenant_id = $1 AND id = $2), '')`, a.TenantID, a.UserID).Scan(&out.Sale.CashierName)
+	})
+	return out, err
 }
 
 // PayOrder menjadikan pesanan satu nota dan menutupnya dalam satu transaksi. Item diambil dari pesanan; in.Lines ditolak.
@@ -617,6 +666,7 @@ func (s *Service) PayOrder(ctx context.Context, a authz.Actor, id uuid.UUID, key
 		if o.Status != "open" {
 			return ErrOrderClosed
 		}
+		n.service = o.ServiceType // sesudah hash: jenis dari pesanan, bukan dari isian kasir
 		if err := s.save(ctx, tx, a, n, key, h, in.Approval, nil); err != nil {
 			return err
 		}

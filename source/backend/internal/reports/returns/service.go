@@ -99,53 +99,56 @@ type Header struct {
 
 // Line = satu baris barang pada dokumen retur.
 type Line struct {
-	Position  int    `json:"position"`
-	SKU       string `json:"sku"`
-	Name      string `json:"name"`
-	Unit      string `json:"unit"`
-	Qty       string `json:"qty"`
-	UnitPrice string `json:"unit_price"` // nilai ÷ qty (sebelum diskon)
-	Value     string `json:"value"`
-	Discount  string `json:"discount"`
-	TaxAmount string `json:"tax_amount"`
-	Net       string `json:"net"` // nilai − diskon + PPN
+	Position      int    `json:"position"`
+	SKU           string `json:"sku"`
+	Name          string `json:"name"`
+	Unit          string `json:"unit"`
+	Qty           string `json:"qty"`
+	UnitPrice     string `json:"unit_price"` // nilai ÷ qty (sebelum diskon)
+	Value         string `json:"value"`
+	Discount      string `json:"discount"`
+	ServiceCharge string `json:"service_charge"`
+	TaxAmount     string `json:"tax_amount"`
+	Net           string `json:"net"` // nilai − diskon + layanan + PPN
 }
 
 // Row = satu dokumen retur.
 type Row struct {
-	ID           string `json:"id"`
-	DocNo        string `json:"doc_no"`
-	RefDocNo     string `json:"ref_doc_no"` // nota (penjualan) / faktur (pembelian) asal
-	Date         string `json:"date"`
-	Status       string `json:"status"`
-	OutletCode   string `json:"outlet_code"`
-	OutletName   string `json:"outlet_name"`
-	PartyName    string `json:"party_name"`
-	UserName     string `json:"user_name"`
-	Note         string `json:"note"`
-	VoidReason   string `json:"void_reason"`
-	Subtotal     string `json:"subtotal"`
-	Discount     string `json:"discount"`
-	TaxAmount    string `json:"tax_amount"`
-	Surcharge    string `json:"surcharge"`
-	Total        string `json:"total"`
-	Offset       string `json:"offset"` // memotong piutang / hutang
-	Refund       string `json:"refund"` // uang dikembalikan
-	RefundMethod string `json:"refund_method"`
-	Lines        []Line `json:"lines,omitempty"`
+	ID            string `json:"id"`
+	DocNo         string `json:"doc_no"`
+	RefDocNo      string `json:"ref_doc_no"` // nota (penjualan) / faktur (pembelian) asal
+	Date          string `json:"date"`
+	Status        string `json:"status"`
+	OutletCode    string `json:"outlet_code"`
+	OutletName    string `json:"outlet_name"`
+	PartyName     string `json:"party_name"`
+	UserName      string `json:"user_name"`
+	Note          string `json:"note"`
+	VoidReason    string `json:"void_reason"`
+	Subtotal      string `json:"subtotal"`
+	Discount      string `json:"discount"`
+	ServiceCharge string `json:"service_charge"`
+	TaxAmount     string `json:"tax_amount"`
+	Surcharge     string `json:"surcharge"`
+	Total         string `json:"total"`
+	Offset        string `json:"offset"` // memotong piutang / hutang
+	Refund        string `json:"refund"` // uang dikembalikan
+	RefundMethod  string `json:"refund_method"`
+	Lines         []Line `json:"lines,omitempty"`
 }
 
 // Summary total seluruh hasil filter (uang hanya dokumen completed).
 type Summary struct {
-	ReturnCount int    `json:"return_count"`
-	VoidCount   int    `json:"void_count"`
-	Subtotal    string `json:"subtotal"`
-	Discount    string `json:"discount"`
-	TaxAmount   string `json:"tax_amount"`
-	Surcharge   string `json:"surcharge"`
-	Total       string `json:"total"`
-	Offset      string `json:"offset"`
-	Refund      string `json:"refund"`
+	ReturnCount   int    `json:"return_count"`
+	VoidCount     int    `json:"void_count"`
+	Subtotal      string `json:"subtotal"`
+	Discount      string `json:"discount"`
+	ServiceCharge string `json:"service_charge"`
+	TaxAmount     string `json:"tax_amount"`
+	Surcharge     string `json:"surcharge"`
+	Total         string `json:"total"`
+	Offset        string `json:"offset"`
+	Refund        string `json:"refund"`
 	// BaseTotal = total penjualan/pembelian completed pada periode, outlet, dan pihak yang sama;
 	// RatioPct = Total ÷ BaseTotal × 100 (rasio retur).
 	BaseTotal string `json:"base_total"`
@@ -175,7 +178,8 @@ type sqlSet struct {
 	offsetCol string
 	discount  string // ekspresi diskon header
 	surcharge string
-	lineExtra string // diskon & PPN baris
+	service   string // ekspresi biaya layanan header
+	lineExtra string // diskon, layanan & PPN baris
 	partyName string // SELECT name … untuk kop
 	base      string // SQL total dasar rasio ($1 tenant, $2 outlet, $3 from, $4 to, $5 pihak)
 }
@@ -184,7 +188,7 @@ var sets = map[Kind]sqlSet{
 	KindSale: {
 		ret: "sales_returns", retLines: "sales_return_lines", ref: "sales", refCol: "sale_id",
 		party: "members", partyCol: "member_id", offsetCol: "receivable_cut",
-		discount: "r.discount", surcharge: "r.surcharge", lineExtra: "discount, tax_amount",
+		discount: "r.discount", surcharge: "r.surcharge", service: "r.service_charge", lineExtra: "discount, service_charge, tax_amount",
 		partyName: `SELECT name FROM members WHERE tenant_id = $1 AND id = $2`,
 		base: outletsCTE + `
 SELECT coalesce(sum(s.total), 0)
@@ -196,7 +200,7 @@ WHERE s.status = 'completed'
 	KindPurchase: {
 		ret: "purchase_returns", retLines: "purchase_return_lines", ref: "purchases", refCol: "purchase_id",
 		party: "suppliers", partyCol: "supplier_id", offsetCol: "payable_cut",
-		discount: "0::numeric", surcharge: "0::numeric", lineExtra: "0::numeric, 0::numeric",
+		discount: "0::numeric", surcharge: "0::numeric", service: "0::numeric", lineExtra: "0::numeric, 0::numeric, 0::numeric",
 		partyName: `SELECT name FROM suppliers WHERE tenant_id = $1 AND id = $2`,
 		base: outletsCTE + `
 SELECT coalesce(sum(p.total), 0)
@@ -247,9 +251,9 @@ const cursorCond = `
 // innerCols = kolom dokumen retur dengan nama seragam untuk kedua jenis.
 func (k sqlSet) innerCols() string {
 	r := strings.NewReplacer("{REFCOL}", k.refCol, "{PARTY}", k.partyCol, "{OFFSET}", k.offsetCol,
-		"{DISC}", k.discount, "{SURCH}", k.surcharge)
+		"{DISC}", k.discount, "{SURCH}", k.surcharge, "{SVC}", k.service)
 	return r.Replace(`r.id, r.outlet_id, r.{REFCOL} AS ref_id, r.{PARTY} AS party_id, r.doc_no, r.return_date, r.status,
-           r.note, r.void_reason, r.subtotal, {DISC} AS discount, r.tax_amount, {SURCH} AS surcharge, r.total,
+           r.note, r.void_reason, r.subtotal, {DISC} AS discount, {SVC} AS service_charge, r.tax_amount, {SURCH} AS surcharge, r.total,
            r.{OFFSET} AS offset_amt, r.refund, r.refund_method_name, r.refund_method, r.created_by, r.created_at`)
 }
 
@@ -285,7 +289,7 @@ func (k sqlSet) rowsSQL(flat bool) string {
 	return outletsCTE + `
 SELECT r.id, r.doc_no, coalesce(ref.doc_no, ''), r.return_date, r.status, r.created_at, ol.code, ol.name,
        coalesce(pt.name, ''), coalesce(u.name, ''), r.note, r.void_reason,
-       r.subtotal, r.discount, r.tax_amount, r.surcharge, r.total, r.offset_amt, r.refund,
+       r.subtotal, r.discount, r.service_charge, r.tax_amount, r.surcharge, r.total, r.offset_amt, r.refund,
        coalesce(nullif(r.refund_method_name, ''), coalesce(r.refund_method, ''))
 FROM (` + inner + `
 ) r
@@ -304,12 +308,13 @@ func (k sqlSet) summarySQL(withSearch bool) string {
 		join = `LEFT JOIN ` + k.ref + ` ref ON ref.tenant_id = $1 AND ref.id = r.` + k.refCol
 		cond = searchCond
 	}
-	disc, surch := k.discount, k.surcharge
+	disc, surch, svc := k.discount, k.surcharge, k.service
 	return outletsCTE + `
 SELECT count(*) FILTER (WHERE r.status = 'completed')::int,
        count(*) FILTER (WHERE r.status = 'void')::int,
        coalesce(sum(r.subtotal) FILTER (WHERE r.status = 'completed'), 0),
        coalesce(sum(` + disc + `) FILTER (WHERE r.status = 'completed'), 0),
+       coalesce(sum(` + svc + `) FILTER (WHERE r.status = 'completed'), 0),
        coalesce(sum(r.tax_amount) FILTER (WHERE r.status = 'completed'), 0),
        coalesce(sum(` + surch + `) FILTER (WHERE r.status = 'completed'), 0),
        coalesce(sum(r.total) FILTER (WHERE r.status = 'completed'), 0),
@@ -532,15 +537,16 @@ func (s *Service) Invoices(ctx context.Context, a authz.Actor, k Kind, p Params)
 
 		if !hasCursor {
 			var sm Summary
-			var sub, disc, tax, sur, tot, off, ref, base decimal.Decimal
+			var sub, disc, svc, tax, sur, tot, off, ref, base decimal.Decimal
 			if err := tx.QueryRow(ctx, set.summarySQL(rs.search != ""),
 				a.TenantID, rs.outlets, rs.from, rs.to, rs.party, rs.status, rs.settle, rs.search).
-				Scan(&sm.ReturnCount, &sm.VoidCount, &sub, &disc, &tax, &sur, &tot, &off, &ref); err != nil {
+				Scan(&sm.ReturnCount, &sm.VoidCount, &sub, &disc, &svc, &tax, &sur, &tot, &off, &ref); err != nil {
 				return err
 			}
 			if err := tx.QueryRow(ctx, set.base, a.TenantID, rs.outlets, rs.from, rs.to, rs.party).Scan(&base); err != nil {
 				return err
 			}
+			sm.ServiceCharge = money(svc)
 			sm.Subtotal, sm.Discount, sm.TaxAmount, sm.Surcharge = money(sub), money(disc), money(tax), money(sur)
 			sm.Total, sm.Offset, sm.Refund = money(tot), money(off), money(ref)
 			sm.BaseTotal, sm.RatioPct = money(base), ratioPct(tot, base)
@@ -562,14 +568,15 @@ func (s *Service) Invoices(ctx context.Context, a authz.Actor, k Kind, p Params)
 			var id uuid.UUID
 			var day pgtype.Date
 			var at time.Time
-			var sub, disc, tax, sur, tot, off, ref decimal.Decimal
+			var sub, disc, svc, tax, sur, tot, off, ref decimal.Decimal
 			if err := rows.Scan(&id, &r.DocNo, &r.RefDocNo, &day, &r.Status, &at, &r.OutletCode, &r.OutletName,
 				&r.PartyName, &r.UserName, &r.Note, &r.VoidReason,
-				&sub, &disc, &tax, &sur, &tot, &off, &ref, &r.RefundMethod); err != nil {
+				&sub, &disc, &svc, &tax, &sur, &tot, &off, &ref, &r.RefundMethod); err != nil {
 				rows.Close()
 				return err
 			}
 			r.ID, r.Date = id.String(), day.Time.Format("2006-01-02")
+			r.ServiceCharge = money(svc)
 			r.Subtotal, r.Discount, r.TaxAmount, r.Surcharge = money(sub), money(disc), money(tax), money(sur)
 			r.Total, r.Offset, r.Refund = money(tot), money(off), money(ref)
 			list = append(list, r)
@@ -607,13 +614,14 @@ func (s *Service) Invoices(ctx context.Context, a authz.Actor, k Kind, p Params)
 				for lrows.Next() {
 					var rid uuid.UUID
 					var l Line
-					var qty, value, disc, tax decimal.Decimal
-					if err := lrows.Scan(&rid, &l.Position, &l.SKU, &l.Name, &l.Unit, &qty, &value, &disc, &tax); err != nil {
+					var qty, value, disc, svc, tax decimal.Decimal
+					if err := lrows.Scan(&rid, &l.Position, &l.SKU, &l.Name, &l.Unit, &qty, &value, &disc, &svc, &tax); err != nil {
 						lrows.Close()
 						return err
 					}
 					l.Qty, l.Value, l.Discount, l.TaxAmount = qty.String(), money(value), money(disc), money(tax)
-					l.Net = money(value.Sub(disc).Add(tax))
+					l.Net = money(value.Sub(disc).Add(svc).Add(tax))
+					l.ServiceCharge = money(svc)
 					l.UnitPrice = "0.00"
 					if qty.IsPositive() {
 						l.UnitPrice = money(value.Div(qty).Round(2))

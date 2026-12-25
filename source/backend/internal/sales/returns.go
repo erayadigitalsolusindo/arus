@@ -137,6 +137,7 @@ type saleReturnSale struct {
 	redeemAmount      dec
 	taxStore          dec
 	taxGov            dec
+	service           dec
 	surcharge         dec
 	pointsEarned      int
 	pointsRedeemed    int
@@ -144,6 +145,7 @@ type saleReturnSale struct {
 	returnedSubtotal  dec
 	returnedDiscount  dec
 	returnedTax       dec
+	returnedService   dec
 	returnedSurcharge dec
 	returnedEarned    int
 	returnedRedeemed  int
@@ -164,7 +166,7 @@ type saleReturnSourceLine struct {
 
 func loadSaleReturnSale(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, lock bool) (saleReturnSale, error) {
 	query := `SELECT s.id, s.outlet_id, o.code, o.name, o.active, s.status, s.doc_no, s.member_id,
-	                 coalesce(m.name, ''), s.subtotal, s.discount, s.redeem_amount, s.tax_store, s.tax_gov, s.surcharge,
+	                 coalesce(m.name, ''), s.subtotal, s.discount, s.redeem_amount, s.tax_store, s.tax_gov, s.service_charge, s.surcharge,
 	                 s.points_earned, s.points_redeemed, (now() AT TIME ZONE o.timezone)::date
 	          FROM sales s JOIN outlets o ON o.tenant_id = s.tenant_id AND o.id = s.outlet_id
 	          LEFT JOIN members m ON m.tenant_id = s.tenant_id AND m.id = s.member_id
@@ -176,7 +178,7 @@ func loadSaleReturnSale(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, lo
 	var memberID pgtype.UUID
 	err := tx.QueryRow(ctx, query, tenant, id).Scan(&sale.id, &sale.outletID, &sale.outletCode, &sale.outletName, &sale.outletActive,
 		&sale.status, &sale.docNo, &memberID, &sale.memberName, &sale.subtotal, &sale.discount, &sale.redeemAmount,
-		&sale.taxStore, &sale.taxGov, &sale.surcharge, &sale.pointsEarned, &sale.pointsRedeemed, &sale.today)
+		&sale.taxStore, &sale.taxGov, &sale.service, &sale.surcharge, &sale.pointsEarned, &sale.pointsRedeemed, &sale.today)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sale, ErrNotFound
 	}
@@ -238,9 +240,9 @@ func loadSaleReturnLines(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, sale 
 
 func loadSaleReturnTotals(ctx context.Context, tx pgx.Tx, tenant, saleID uuid.UUID, sale *saleReturnSale) error {
 	return tx.QueryRow(ctx, `SELECT coalesce(sum(subtotal), 0), coalesce(sum(discount), 0), coalesce(sum(tax_amount), 0),
-		coalesce(sum(surcharge), 0), coalesce(sum(points_earned_reversed), 0), coalesce(sum(points_redeemed_restored), 0)
+		coalesce(sum(service_charge), 0), coalesce(sum(surcharge), 0), coalesce(sum(points_earned_reversed), 0), coalesce(sum(points_redeemed_restored), 0)
 		FROM sales_returns WHERE tenant_id = $1 AND sale_id = $2 AND status = 'completed'`, tenant, saleID).Scan(&sale.returnedSubtotal, &sale.returnedDiscount,
-		&sale.returnedTax, &sale.returnedSurcharge, &sale.returnedEarned, &sale.returnedRedeemed)
+		&sale.returnedTax, &sale.returnedService, &sale.returnedSurcharge, &sale.returnedEarned, &sale.returnedRedeemed)
 }
 
 func saleReceivableBalance(ctx context.Context, tx pgx.Tx, tenant, saleID uuid.UUID) (dec, bool, error) {
@@ -344,6 +346,7 @@ type SaleReturnQuote struct {
 	Lines                  []SaleReturnQuoteLine `json:"lines"`
 	Subtotal               string                `json:"subtotal"`
 	Discount               string                `json:"discount"`
+	ServiceCharge          string                `json:"service_charge"`
 	TaxAmount              string                `json:"tax_amount"`
 	Surcharge              string                `json:"surcharge"`
 	Total                  string                `json:"total"`
@@ -358,11 +361,13 @@ type saleReturnCalcLine struct {
 	source              saleReturnSourceLine
 	qty, baseQty, value dec
 	discount, tax       dec
+	service             dec
 }
 
 type saleReturnCalc struct {
 	lines                              []saleReturnCalcLine
 	subtotal, discount, tax, surcharge dec
+	service                            dec // bagian biaya layanan yang ikut kembali, sebanding nilai bersih barang seperti pajak
 	total, receivableCut, refund       dec
 	receivableBalance                  dec
 	pointsEarned, pointsRedeemed       int
@@ -441,21 +446,23 @@ func calcSaleReturn(ctx context.Context, tx pgx.Tx, a authz.Actor, sale saleRetu
 	calc.discount = cumulativeAmount(sale.discount, cumulative, sale.subtotal, sale.returnedDiscount)
 	netReturned := cumulative.Sub(sale.returnedDiscount).Sub(calc.discount)
 	netSale := sale.subtotal.Sub(sale.discount)
+	calc.service = cumulativeAmount(sale.service, netReturned, netSale, sale.returnedService)
 	calc.tax = cumulativeAmount(sale.taxStore.Add(sale.taxGov), netReturned, netSale, sale.returnedTax)
 	// Biaya metode yang ditagihkan ke pelanggan (surcharge) dan biaya lain-lain nota TIDAK dikembalikan (keputusan pengguna
 	// 2026-10-10): MDR sudah dibayar toko ke penyedia pembayaran. Kolom sales_returns.surcharge tetap ada dan selalu 0.
 	calc.surcharge = decimal.Zero
-	for _, amount := range []*dec{&calc.discount, &calc.tax} {
+	for _, amount := range []*dec{&calc.discount, &calc.tax, &calc.service} {
 		if amount.IsNegative() {
 			*amount = decimal.Zero
 		}
 	}
 	discounts := allocateReturnAmount(calc.discount, calc.lines)
 	taxes := allocateReturnAmount(calc.tax, calc.lines)
+	services := allocateReturnAmount(calc.service, calc.lines)
 	for i := range calc.lines {
-		calc.lines[i].discount, calc.lines[i].tax = discounts[i], taxes[i]
+		calc.lines[i].discount, calc.lines[i].tax, calc.lines[i].service = discounts[i], taxes[i], services[i]
 	}
-	calc.total = calc.subtotal.Sub(calc.discount).Add(calc.tax).Add(calc.surcharge)
+	calc.total = calc.subtotal.Sub(calc.discount).Add(calc.service).Add(calc.tax).Add(calc.surcharge)
 	if calc.total.IsNegative() {
 		calc.total = decimal.Zero
 	}
@@ -470,12 +477,12 @@ func calcSaleReturn(ctx context.Context, tx pgx.Tx, a authz.Actor, sale saleRetu
 
 func (c saleReturnCalc) quote() SaleReturnQuote {
 	out := SaleReturnQuote{Lines: []SaleReturnQuoteLine{}, Subtotal: c.subtotal.StringFixed(2), Discount: c.discount.StringFixed(2),
-		TaxAmount: c.tax.StringFixed(2), Surcharge: c.surcharge.StringFixed(2), Total: c.total.StringFixed(2),
+		ServiceCharge: c.service.StringFixed(2), TaxAmount: c.tax.StringFixed(2), Surcharge: c.surcharge.StringFixed(2), Total: c.total.StringFixed(2),
 		ReceivableBalance: c.receivableBalance.StringFixed(2), ReceivableCut: c.receivableCut.StringFixed(2), Refund: c.refund.StringFixed(2),
 		PointsEarnedReversed: c.pointsEarned, PointsRedeemedRestored: c.pointsRedeemed}
 	for _, line := range c.lines {
 		q := SaleReturnQuoteLine{Position: line.source.position, ItemID: line.source.itemID, SKU: line.source.sku, Name: line.source.name,
-			Unit: line.source.unit, Qty: line.qty.String(), Value: line.value.Sub(line.discount).Add(line.tax).StringFixed(2)}
+			Unit: line.source.unit, Qty: line.qty.String(), Value: line.value.Sub(line.discount).Add(line.service).Add(line.tax).StringFixed(2)}
 		out.Lines = append(out.Lines, q)
 	}
 	return out
@@ -517,6 +524,7 @@ type SaleReturn struct {
 	Note                   string                 `json:"note"`
 	Subtotal               string                 `json:"subtotal"`
 	Discount               string                 `json:"discount"`
+	ServiceCharge          string                 `json:"service_charge"`
 	TaxAmount              string                 `json:"tax_amount"`
 	Surcharge              string                 `json:"surcharge"`
 	Total                  string                 `json:"total"`
@@ -537,17 +545,18 @@ type SaleReturn struct {
 }
 
 type SaleReturnDetailLine struct {
-	Position     int       `json:"position"`
-	SalePosition int       `json:"sale_position"`
-	ItemID       uuid.UUID `json:"item_id"`
-	SKU          string    `json:"sku"`
-	Name         string    `json:"name"`
-	Unit         string    `json:"unit"`
-	Qty          string    `json:"qty"`
-	Value        string    `json:"value"`
-	Discount     string    `json:"discount"`
-	TaxAmount    string    `json:"tax_amount"`
-	UnitCost     string    `json:"unit_cost"`
+	Position      int       `json:"position"`
+	SalePosition  int       `json:"sale_position"`
+	ItemID        uuid.UUID `json:"item_id"`
+	SKU           string    `json:"sku"`
+	Name          string    `json:"name"`
+	Unit          string    `json:"unit"`
+	Qty           string    `json:"qty"`
+	Value         string    `json:"value"`
+	Discount      string    `json:"discount"`
+	ServiceCharge string    `json:"service_charge"`
+	TaxAmount     string    `json:"tax_amount"`
+	UnitCost      string    `json:"unit_cost"`
 }
 
 type saleReturnReplay struct{ id uuid.UUID }
@@ -641,20 +650,20 @@ func (s *Service) CreateSaleReturn(ctx context.Context, a authz.Actor, key strin
 		returnID = uuid.New()
 		_, err = tx.Exec(ctx, `INSERT INTO sales_returns (id, tenant_id, outlet_id, sale_id, member_id, doc_no, idempotency_key, request_hash,
 			return_date, note, subtotal, discount, tax_amount, surcharge, total, receivable_cut, refund, refund_method, refund_method_id,
-			refund_method_name, refund_ref, points_earned_reversed, points_redeemed_restored, created_by)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+			refund_method_name, refund_ref, points_earned_reversed, points_redeemed_restored, created_by, service_charge)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
 			returnID, a.TenantID, sale.outletID, sale.id, optionalUUID(sale.memberID), docNo, key, hash, sale.today, n.note, calc.subtotal,
 			calc.discount, calc.tax, calc.surcharge, calc.total, calc.receivableCut, calc.refund, nullableString(methodKind), methodID,
-			methodName, refundRef, calc.pointsEarned, calc.pointsRedeemed, optionalUUID(a.UserID))
+			methodName, refundRef, calc.pointsEarned, calc.pointsRedeemed, optionalUUID(a.UserID), calc.service)
 		if err != nil {
 			return err
 		}
 		for i, line := range calc.lines {
 			if _, err := tx.Exec(ctx, `INSERT INTO sales_return_lines (tenant_id, return_id, position, sale_position, item_id, item_sku, item_name,
-				unit_name, factor, qty, base_qty, value, discount, tax_amount, unit_cost)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, a.TenantID, returnID, i, line.source.position,
+				unit_name, factor, qty, base_qty, value, discount, tax_amount, unit_cost, service_charge)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, a.TenantID, returnID, i, line.source.position,
 				line.source.itemID, line.source.sku, line.source.name, line.source.unit, line.source.factor, line.qty, line.baseQty,
-				line.value, line.discount, line.tax, line.source.unitCost); err != nil {
+				line.value, line.discount, line.tax, line.source.unitCost, line.service); err != nil {
 				return err
 			}
 		}
@@ -1018,9 +1027,9 @@ func (s *Service) GetSaleReturn(ctx context.Context, a authz.Actor, id uuid.UUID
 	err := db.WithTenant(ctx, s.pool, a.TenantID, func(tx pgx.Tx) error {
 		var date pgtype.Date
 		var createdAt, voidedAt pgtype.Timestamptz
-		var sub, disc, tax, sur, total, cut, refund dec
+		var sub, disc, svc, tax, sur, total, cut, refund dec
 		err := tx.QueryRow(ctx, `SELECT r.id,r.doc_no,r.outlet_id,o.name,r.sale_id,s.doc_no,coalesce(m.name,''),r.return_date,r.note,
-			r.subtotal,r.discount,r.tax_amount,r.surcharge,r.total,r.receivable_cut,r.refund,r.refund_method_name,r.refund_ref,
+			r.subtotal,r.discount,r.service_charge,r.tax_amount,r.surcharge,r.total,r.receivable_cut,r.refund,r.refund_method_name,r.refund_ref,
 			r.points_earned_reversed,r.points_redeemed_restored,r.created_at,coalesce(u.name,''),
 			r.status,coalesce(r.refund_method,''),r.void_reason,r.voided_at,coalesce(vu.name,'')
 			FROM sales_returns r JOIN outlets o ON o.tenant_id=r.tenant_id AND o.id=r.outlet_id
@@ -1028,7 +1037,7 @@ func (s *Service) GetSaleReturn(ctx context.Context, a authz.Actor, id uuid.UUID
 			LEFT JOIN users u ON u.tenant_id=r.tenant_id AND u.id=r.created_by
 			LEFT JOIN users vu ON vu.tenant_id=r.tenant_id AND vu.id=r.voided_by WHERE r.tenant_id=$1 AND r.id=$2`, a.TenantID, id).Scan(
 			&out.ID, &out.DocNo, &out.OutletID, &out.OutletName, &out.SaleID, &out.SaleDocNo, &out.MemberName, &date, &out.Note,
-			&sub, &disc, &tax, &sur, &total, &cut, &refund,
+			&sub, &disc, &svc, &tax, &sur, &total, &cut, &refund,
 			&out.RefundMethodName, &out.RefundRef, &out.PointsEarnedReversed, &out.PointsRedeemedRestored, &createdAt, &out.CreatedBy,
 			&out.Status, &out.RefundMethod, &out.VoidReason, &voidedAt, &out.VoidedBy)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1042,13 +1051,14 @@ func (s *Service) GetSaleReturn(ctx context.Context, a authz.Actor, id uuid.UUID
 		}
 		out.ReturnDate, out.CreatedAt = date.Time.Format("2006-01-02"), createdAt.Time
 		out.Subtotal, out.Discount, out.TaxAmount, out.Surcharge = sub.StringFixed(2), disc.StringFixed(2), tax.StringFixed(2), sur.StringFixed(2)
+		out.ServiceCharge = svc.StringFixed(2)
 		out.Total, out.ReceivableCut, out.Refund = total.StringFixed(2), cut.StringFixed(2), refund.StringFixed(2)
 		if voidedAt.Valid {
 			t := voidedAt.Time
 			out.VoidedAt = &t
 		}
 		out.Lines = []SaleReturnDetailLine{}
-		rows, err := tx.Query(ctx, `SELECT position,sale_position,item_id,item_sku,item_name,unit_name,qty,value,discount,tax_amount,unit_cost
+		rows, err := tx.Query(ctx, `SELECT position,sale_position,item_id,item_sku,item_name,unit_name,qty,value,discount,service_charge,tax_amount,unit_cost
 			FROM sales_return_lines WHERE tenant_id=$1 AND return_id=$2 ORDER BY position`, a.TenantID, id)
 		if err != nil {
 			return err
@@ -1057,12 +1067,13 @@ func (s *Service) GetSaleReturn(ctx context.Context, a authz.Actor, id uuid.UUID
 		for rows.Next() {
 			var line SaleReturnDetailLine
 			var pos, sourcePos int32
-			var qty, value, discount, tax, cost dec
-			if err := rows.Scan(&pos, &sourcePos, &line.ItemID, &line.SKU, &line.Name, &line.Unit, &qty, &value, &discount, &tax, &cost); err != nil {
+			var qty, value, discount, svc, tax, cost dec
+			if err := rows.Scan(&pos, &sourcePos, &line.ItemID, &line.SKU, &line.Name, &line.Unit, &qty, &value, &discount, &svc, &tax, &cost); err != nil {
 				return err
 			}
 			line.Position, line.SalePosition = int(pos), int(sourcePos)
 			line.Qty, line.Value, line.Discount, line.TaxAmount, line.UnitCost = qty.String(), value.StringFixed(2), discount.StringFixed(2), tax.StringFixed(2), cost.StringFixed(2)
+			line.ServiceCharge = svc.StringFixed(2)
 			out.Lines = append(out.Lines, line)
 		}
 		return rows.Err()

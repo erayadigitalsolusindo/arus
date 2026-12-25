@@ -154,3 +154,40 @@ func TestFnbModePermission(t *testing.T) {
 		t.Errorf("status mode bagi kasir: %v/%s, want true/%s", o.FnbEnabled, o.FnbService, FnbPayFirst)
 	}
 }
+
+// Biaya layanan (11.8): bawaan 0% kena pajak, klien lama yang tidak mengirimnya tidak mengubah nilai, mode mati tetap menyimpannya.
+func TestServiceChargeSetting(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	on, off := true, false
+	for _, c := range []struct {
+		name    string
+		in      Input
+		pct     string
+		taxable bool
+	}{
+		{"bawaan", Input{}, "0", true},
+		{"diisi", Input{FnbEnabled: &on, ServicePct: "7.5", ServiceTaxable: &off}, "7.5", false},
+		{"klien lama", Input{}, "7.5", false},
+		{"mode mati", Input{FnbEnabled: &off}, "7.5", false},
+		{"nol", Input{ServicePct: "0", ServiceTaxable: &on}, "0", true},
+	} {
+		c.in.Name, c.in.Active = "Pusat", true
+		o, err := e.svc.Update(ctx, e.owner, e.first, c.in)
+		if err != nil || o.ServicePct.String() != c.pct || o.ServiceTaxable != c.taxable {
+			t.Errorf("%s: %v %s/%v, ingin %s/%v", c.name, err, o.ServicePct, o.ServiceTaxable, c.pct, c.taxable)
+		}
+	}
+	for _, bad := range []string{"-1", "101", "abc"} {
+		_, err := e.svc.Update(ctx, e.owner, e.first, Input{Name: "Pusat", Active: true, ServicePct: bad})
+		var f FieldErrors
+		if !errors.As(err, &f) || f["service_pct"] != "INVALID" {
+			t.Errorf("persen %s: %v", bad, err)
+		}
+	}
+	var after string
+	if err := e.admin.QueryRow(ctx, `SELECT (details->'after'->>'service_pct') || '/' || (details->'after'->>'service_taxable') FROM audit_log
+		WHERE tenant_id = $1 AND action = 'outlet.update' ORDER BY created_at OFFSET 1 LIMIT 1`, e.tenant).Scan(&after); err != nil || after != "7.5/false" {
+		t.Errorf("audit: %q %v", after, err)
+	}
+}

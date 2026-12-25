@@ -54,26 +54,27 @@ type InvoiceParams struct {
 
 // InvoiceRow satu faktur.
 type InvoiceRow struct {
-	ID          string         `json:"id"`
-	DocNo       string         `json:"doc_no"`
-	Date        string         `json:"date"`
-	Time        string         `json:"time"`
-	Status      string         `json:"status"`
-	OutletCode  string         `json:"outlet_code"`
-	OutletName  string         `json:"outlet_name"`
-	CashierName string         `json:"cashier_name"`
-	MemberName  string         `json:"member_name"`
-	Salesperson string         `json:"salesperson_name"`
-	Subtotal    string         `json:"subtotal"`
-	Discount    string         `json:"discount"`
-	TaxStore    string         `json:"tax_store"`
-	TaxGov      string         `json:"tax_gov"`
-	OtherCost   string         `json:"other_cost"`
-	Total       string         `json:"total"`
-	Paid        string         `json:"paid"`
-	Change      string         `json:"change"`
-	Receivable  string         `json:"receivable"`
-	Methods     []DetailMethod `json:"methods"` // satu entri per pembayaran (tampil satu baris per metode)
+	ID            string         `json:"id"`
+	DocNo         string         `json:"doc_no"`
+	Date          string         `json:"date"`
+	Time          string         `json:"time"`
+	Status        string         `json:"status"`
+	OutletCode    string         `json:"outlet_code"`
+	OutletName    string         `json:"outlet_name"`
+	CashierName   string         `json:"cashier_name"`
+	MemberName    string         `json:"member_name"`
+	Salesperson   string         `json:"salesperson_name"`
+	Subtotal      string         `json:"subtotal"`
+	Discount      string         `json:"discount"`
+	TaxStore      string         `json:"tax_store"`
+	TaxGov        string         `json:"tax_gov"`
+	ServiceCharge string         `json:"service_charge"`
+	OtherCost     string         `json:"other_cost"`
+	Total         string         `json:"total"`
+	Paid          string         `json:"paid"`
+	Change        string         `json:"change"`
+	Receivable    string         `json:"receivable"`
+	Methods       []DetailMethod `json:"methods"` // satu entri per pembayaran (tampil satu baris per metode)
 }
 
 // InvoiceResult hasil laporan per faktur.
@@ -128,7 +129,7 @@ SELECT s.id, s.doc_no, s.status, s.created_at,
        to_char(s.created_at AT TIME ZONE ol.timezone, 'HH24:MI'),
        ol.code, ol.name,
        coalesce(u.name, ''), coalesce(mb.name, ''), coalesce(sp.name, ''),
-       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.other_cost,
+       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.service_charge, s.other_cost,
        s.total, s.paid, s.change, s.receivable
 FROM (
   SELECT l.*
@@ -136,7 +137,7 @@ FROM (
   CROSS JOIN LATERAL (
     SELECT s.id, s.outlet_id, s.doc_no, s.status, s.created_at,
            s.cashier_id, s.member_id, s.salesperson_id,
-           s.subtotal, s.discount, s.tax_store, s.tax_gov, s.other_cost,
+           s.subtotal, s.discount, s.tax_store, s.tax_gov, s.service_charge, s.other_cost,
            s.total, s.paid, s.change, s.receivable
     FROM sales s
     WHERE s.tenant_id = $1 AND s.outlet_id = ol.id
@@ -165,7 +166,7 @@ SELECT s.id, s.doc_no, s.status, s.created_at,
        to_char(s.created_at AT TIME ZONE ol.timezone, 'HH24:MI'),
        ol.code, ol.name,
        coalesce(u.name, ''), coalesce(mb.name, ''), coalesce(sp.name, ''),
-       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.other_cost,
+       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.service_charge, s.other_cost,
        s.total, s.paid, s.change, s.receivable
 FROM sales s
 JOIN ol ON ol.id = s.outlet_id
@@ -189,6 +190,7 @@ SELECT count(*) FILTER (WHERE s.status = 'completed')::int,
        coalesce(sum(s.discount) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')), 0),
        coalesce(sum(s.tax_store) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')), 0),
        coalesce(sum(s.tax_gov) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')), 0),
+       coalesce(sum(s.service_charge) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')), 0),
        coalesce(sum(s.total) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')), 0),
        coalesce(sum(s.paid - s.change) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')), 0),
        coalesce(sum(s.receivable) FILTER (WHERE s.status = coalesce(nullif($6::text, ''), 'completed')), 0)
@@ -336,17 +338,17 @@ func (s *Service) Invoices(ctx context.Context, a authz.Actor, p InvoiceParams) 
 		// Ringkasan hanya pada halaman pertama / ekspor.
 		if !hasCursor {
 			var sc, vc int
-			var sub, disc, taxS, taxG, tot, paid, recv decimal.Decimal
+			var sub, disc, taxS, taxG, svc, tot, paid, recv decimal.Decimal
 			if err := tx.QueryRow(ctx, invoiceSummarySQL,
 				a.TenantID, outlets, fd, td, cashier, status, search, owner).
-				Scan(&sc, &vc, &sub, &disc, &taxS, &taxG, &tot, &paid, &recv); err != nil {
+				Scan(&sc, &vc, &sub, &disc, &taxS, &taxG, &svc, &tot, &paid, &recv); err != nil {
 				return err
 			}
 			result.HasSummary = true
 			result.Summary = DetailSummary{
 				SaleCount: sc, VoidCount: vc,
 				Subtotal: sub.StringFixed(2), Discount: disc.StringFixed(2),
-				TaxStore: taxS.StringFixed(2), TaxGov: taxG.StringFixed(2),
+				TaxStore: taxS.StringFixed(2), TaxGov: taxG.StringFixed(2), ServiceCharge: svc.StringFixed(2),
 				Total: tot.StringFixed(2), Paid: paid.StringFixed(2),
 				Receivable: recv.StringFixed(2),
 			}
@@ -368,16 +370,17 @@ func (s *Service) Invoices(ctx context.Context, a authz.Actor, p InvoiceParams) 
 			var r InvoiceRow
 			var id uuid.UUID
 			var at time.Time
-			var sub, disc, taxS, taxG, oc, tot, paid, chg, recv decimal.Decimal
+			var sub, disc, taxS, taxG, svc, oc, tot, paid, chg, recv decimal.Decimal
 			if err := rows.Scan(&id, &r.DocNo, &r.Status, &at, &r.Date, &r.Time,
 				&r.OutletCode, &r.OutletName, &r.CashierName, &r.MemberName, &r.Salesperson,
-				&sub, &disc, &taxS, &taxG, &oc, &tot, &paid, &chg, &recv); err != nil {
+				&sub, &disc, &taxS, &taxG, &svc, &oc, &tot, &paid, &chg, &recv); err != nil {
 				rows.Close()
 				return err
 			}
 			r.ID = id.String()
 			r.Methods = []DetailMethod{}
 			r.Subtotal, r.Discount = sub.StringFixed(2), disc.StringFixed(2)
+			r.ServiceCharge = svc.StringFixed(2)
 			r.TaxStore, r.TaxGov, r.OtherCost = taxS.StringFixed(2), taxG.StringFixed(2), oc.StringFixed(2)
 			r.Total, r.Paid, r.Change, r.Receivable = tot.StringFixed(2), paid.StringFixed(2), chg.StringFixed(2), recv.StringFixed(2)
 			list = append(list, r)

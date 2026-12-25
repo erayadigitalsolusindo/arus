@@ -85,7 +85,7 @@ func InvoiceToXLSX(res InvoiceResult) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	widths := []float64{12, 7, 22, 9, 10, 16, 16, 16, 15, 13, 13, 13, 12, 16, 16, 13, 15, 28}
+	widths := []float64{12, 7, 22, 9, 10, 16, 16, 16, 15, 13, 13, 13, 13, 12, 16, 16, 13, 15, 28}
 	for i, w := range widths {
 		if err := sw.SetColWidth(i+1, i+1, w); err != nil {
 			return nil, err
@@ -122,7 +122,7 @@ func InvoiceToXLSX(res InvoiceResult) ([]byte, error) {
 	}
 
 	headers := []string{"Tanggal", "Jam", "Faktur", "Status", "Outlet", "Kasir", "Member", "Salesperson",
-		"Subtotal", "Diskon", "Pajak Toko", "Pajak Negara", "Biaya Lain", "Total", "Diterima",
+		"Subtotal", "Diskon", "Biaya Layanan", "Pajak Toko", "Pajak Negara", "Biaya Lain", "Total", "Diterima",
 		"Kembalian", "Piutang", "Pembayaran"}
 	hrow := make([]any, len(headers))
 	for i, h := range headers {
@@ -139,7 +139,7 @@ func InvoiceToXLSX(res InvoiceResult) ([]byte, error) {
 		}
 		if err := put(
 			x.Date, x.Time, x.DocNo, status, x.OutletCode, x.CashierName, x.MemberName, x.Salesperson,
-			money(x.Subtotal), money(x.Discount), money(x.TaxStore), money(x.TaxGov), money(x.OtherCost),
+			money(x.Subtotal), money(x.Discount), money(x.ServiceCharge), money(x.TaxStore), money(x.TaxGov), money(x.OtherCost),
 			money(x.Total), money(x.Paid), money(x.Change), money(x.Receivable),
 			excelize.Cell{StyleID: wrap, Value: invoiceMethodsText(x.Methods)},
 		); err != nil {
@@ -151,7 +151,7 @@ func InvoiceToXLSX(res InvoiceResult) ([]byte, error) {
 			return nil, err
 		}
 		if err := put(excelize.Cell{StyleID: bold, Value: "GRAND TOTAL"}, "", "", "", "", "", "", "",
-			money(res.Summary.Subtotal), money(res.Summary.Discount), money(res.Summary.TaxStore),
+			money(res.Summary.Subtotal), money(res.Summary.Discount), money(res.Summary.ServiceCharge), money(res.Summary.TaxStore),
 			money(res.Summary.TaxGov), "", money(res.Summary.Total), money(res.Summary.Paid), "",
 			money(res.Summary.Receivable)); err != nil {
 			return nil, err
@@ -198,6 +198,7 @@ func InvoiceToPDF(res InvoiceResult) ([]byte, error) {
 			{"Total Faktur", fmt.Sprintf("%d", res.Summary.SaleCount)},
 			{"Total Belanja", pdfMoney(res.Summary.Total)},
 			{"Diskon", pdfMoney(res.Summary.Discount)},
+			{"Biaya Layanan", pdfMoney(res.Summary.ServiceCharge)},
 			{"Pajak Toko", pdfMoney(res.Summary.TaxStore)},
 			{"Pajak Negara", pdfMoney(res.Summary.TaxGov)},
 			{"Total Diterima", pdfMoney(res.Summary.Paid)},
@@ -222,8 +223,8 @@ func InvoiceToPDF(res InvoiceResult) ([]byte, error) {
 	}
 	cols := []col{
 		{"Tanggal", 26, "L"}, {"Faktur", 36, "L"}, {"Kasir", 30, "L"}, {"Member", 30, "L"},
-		{"Subtotal", 30, "R"}, {"Diskon", 24, "R"}, {"Pajak", 26, "R"}, {"Total", 32, "R"},
-		{"Piutang", 28, "R"}, {"Pembayaran", 77, "L"},
+		{"Subtotal", 30, "R"}, {"Diskon", 24, "R"}, {"Layanan", 22, "R"}, {"Pajak", 26, "R"}, {"Total", 32, "R"},
+		{"Piutang", 28, "R"}, {"Pembayaran", 55, "L"},
 	}
 	header := func() {
 		pdf.SetFont("Helvetica", "B", 7.5)
@@ -254,7 +255,7 @@ func InvoiceToPDF(res InvoiceResult) ([]byte, error) {
 			doc += " (BATAL)"
 		}
 		cells := []string{pdfDate(x.Date) + " " + x.Time, doc, x.CashierName, x.MemberName,
-			pdfMoney(x.Subtotal), pdfMoney(x.Discount), pdfMoney(sumStr(x.TaxStore, x.TaxGov)),
+			pdfMoney(x.Subtotal), pdfMoney(x.Discount), pdfMoney(x.ServiceCharge), pdfMoney(sumStr(x.TaxStore, x.TaxGov)),
 			pdfMoney(x.Total), pdfMoney(x.Receivable)}
 		for j, txt := range cells {
 			pdf.CellFormat(cols[j].w, h, txt, "1", 0, cols[j].align, false, 0, "")

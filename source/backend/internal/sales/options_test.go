@@ -9,7 +9,7 @@ import (
 	"aciraba/internal/menuoption"
 )
 
-// Kasus R03 (source/tests/spec/restaurant_bill.yaml) sebelum biaya layanan (11.8): tambahan berbayar + pilihan wajib gratis.
+// Kasus R03 (source/tests/spec/restaurant_bill.yaml) untuk pilihan menu; biaya layanannya diuji di TestRestaurantBillSpec: tambahan berbayar + pilihan wajib gratis.
 func TestMenuOptions(t *testing.T) {
 	e := newEnv(t)
 	ctx, a := context.Background(), e.actor(e.tenant)

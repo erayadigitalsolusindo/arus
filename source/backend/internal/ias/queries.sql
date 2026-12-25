@@ -11,6 +11,7 @@ FROM outlets o WHERE o.tenant_id = sqlc.arg(tenant_id) AND o.id = sqlc.arg(outle
 SELECT count(*)::bigint AS n,
        coalesce(sum(subtotal - discount), 0)::numeric(18,2) AS revenue,
        coalesce(sum(tax_store + tax_gov), 0)::numeric(18,2) AS tax,
+       coalesce(sum(service_charge), 0)::numeric(18,2) AS service,
        coalesce(sum(other_cost), 0)::numeric(18,2) AS other_cost,
        coalesce(sum(change), 0)::numeric(18,2) AS change_given
 FROM sales
@@ -57,6 +58,7 @@ SELECT id, name FROM payment_methods WHERE tenant_id = $1 AND kind = 'cash' LIMI
 SELECT count(*)::bigint AS n,
        coalesce(sum(subtotal - discount), 0)::numeric(18,2) AS revenue,
        coalesce(sum(tax_amount), 0)::numeric(18,2) AS tax,
+       coalesce(sum(service_charge), 0)::numeric(18,2) AS service,
        coalesce(sum(receivable_cut), 0)::numeric(18,2) AS receivable_cut
 FROM sales_returns WHERE tenant_id = $1 AND outlet_id = $2 AND status = 'completed' AND return_date = $3;
 

@@ -73,8 +73,8 @@ type pdfCol struct {
 
 // GrandTotal menjumlahkan baris harian (dipakai layar/export agar konsisten).
 type GrandTotal struct {
-	SaleCount, VoidCount, ReturnCount                                                               int
-	Subtotal, Discount, TaxStore, TaxGov, Total, Paid, Receivable, VoidTotal, ReturnTotal, NetTotal decimal.Decimal
+	SaleCount, VoidCount, ReturnCount                                                                              int
+	Subtotal, Discount, TaxStore, TaxGov, ServiceCharge, Total, Paid, Receivable, VoidTotal, ReturnTotal, NetTotal decimal.Decimal
 }
 
 // SumTotal menghitung grand total dari baris hasil (sudah termasuk filter hide_empty pemanggil).
@@ -94,6 +94,7 @@ func SumTotal(rows []DayRow) GrandTotal {
 		add(&g.Discount, r.Discount)
 		add(&g.TaxStore, r.TaxStore)
 		add(&g.TaxGov, r.TaxGov)
+		add(&g.ServiceCharge, r.ServiceCharge)
 		add(&g.Total, r.Total)
 		add(&g.Paid, r.Paid)
 		add(&g.Receivable, r.Receivable)
@@ -110,9 +111,9 @@ func FileName(from, to, ext string) string {
 }
 
 // toXLSXCols = header sheet harian (tanggal + agregat harian). Kolom uang =
-// possi 5..15 (1-based) sesuai isMoneyXLSX.
+// posisi 5..16 (1-based) sesuai isMoneyXLSX.
 var toXLSXCols = []string{
-	"No", "Tanggal", "Nota", "Batal", "Subtotal", "Diskon", "Pajak Toko", "Pajak Negara",
+	"No", "Tanggal", "Nota", "Batal", "Subtotal", "Diskon", "Layanan", "Pajak Toko", "Pajak Negara",
 	"Total", "Diterima", "Piutang", "Total Batal", "Jml Retur", "Total Retur", "Bersih",
 }
 
@@ -135,8 +136,8 @@ func ToXLSX(res ByDateResult) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Kolom uang sheet Harian (1-based): Subtotal(5) … Bersih(15).
-	isMoney := func(col int) bool { return col >= 5 && col <= 15 }
+	// Kolom uang sheet Harian (1-based): Subtotal(5) … Bersih(16).
+	isMoney := func(col int) bool { return col >= 5 && col <= 16 }
 
 	writeRow := func(row int, vals []any, bold bool) error {
 		for i, v := range vals {
@@ -193,7 +194,7 @@ func ToXLSX(res ByDateResult) ([]byte, error) {
 	for i, d := range res.Data {
 		if err := writeRow(row, []any{
 			i + 1, d.Date, d.SaleCount, d.VoidCount,
-			moneyFloat(d.Subtotal), moneyFloat(d.Discount), moneyFloat(d.TaxStore), moneyFloat(d.TaxGov),
+			moneyFloat(d.Subtotal), moneyFloat(d.Discount), moneyFloat(d.ServiceCharge), moneyFloat(d.TaxStore), moneyFloat(d.TaxGov),
 			moneyFloat(d.Total), moneyFloat(d.Paid), moneyFloat(d.Receivable), moneyFloat(d.VoidTotal),
 			d.ReturnCount, moneyFloat(d.ReturnTotal), moneyFloat(d.NetTotal),
 		}, false); err != nil {
@@ -203,7 +204,7 @@ func ToXLSX(res ByDateResult) ([]byte, error) {
 	}
 	if err := writeRow(row, []any{
 		"", "GRAND TOTAL", g.SaleCount, g.VoidCount,
-		moneyFloat(g.Subtotal.StringFixed(2)), moneyFloat(g.Discount.StringFixed(2)),
+		moneyFloat(g.Subtotal.StringFixed(2)), moneyFloat(g.Discount.StringFixed(2)), moneyFloat(g.ServiceCharge.StringFixed(2)),
 		moneyFloat(g.TaxStore.StringFixed(2)), moneyFloat(g.TaxGov.StringFixed(2)),
 		moneyFloat(g.Total.StringFixed(2)), moneyFloat(g.Paid.StringFixed(2)),
 		moneyFloat(g.Receivable.StringFixed(2)), moneyFloat(g.VoidTotal.StringFixed(2)),
@@ -215,7 +216,7 @@ func ToXLSX(res ByDateResult) ([]byte, error) {
 	f.SetColWidth(sheet, "A", "A", 5)
 	f.SetColWidth(sheet, "B", "B", 12)
 	f.SetColWidth(sheet, "C", "D", 8)
-	f.SetColWidth(sheet, "E", "O", 15)
+	f.SetColWidth(sheet, "E", "P", 15)
 	f.SetActiveSheet(0)
 
 	var buf bytes.Buffer
@@ -226,14 +227,14 @@ func ToXLSX(res ByDateResult) ([]byte, error) {
 }
 
 // byDatePDFCols return the column definitions for the by-date PDF report.
-// Total width = 8 + 22 + 14 + 14 + 28 + 20 + 24 + 24 + 28 + 28 + 28 + 29 + 14 + 29 + 29 = 338 mm,
+// Total width = 7 + 20 + 14 + 14 + 26 + 20 + 22 + 22 + 22 + 26 + 26 + 26 + 26 + 14 + 26 + 28 = 339 mm,
 // which fits the LEGAL landscape width of 339.6 mm (355.6 − 8 − 8).
 func byDatePDFCols() []pdfCol {
 	return []pdfCol{
-		{"No", 8, "C"}, {"Tanggal", 22, "C"}, {"Nota", 14, "R"}, {"Batal", 14, "R"},
-		{"Subtotal", 28, "R"}, {"Diskon", 20, "R"}, {"Pajak Toko", 24, "R"}, {"Pajak Negara", 24, "R"},
-		{"Total", 28, "R"}, {"Diterima", 28, "R"}, {"Piutang", 28, "R"}, {"Total Batal", 29, "R"},
-		{"Jml Retur", 14, "R"}, {"Total Retur", 29, "R"}, {"Bersih", 29, "R"},
+		{"No", 7, "C"}, {"Tanggal", 20, "C"}, {"Nota", 14, "R"}, {"Batal", 14, "R"},
+		{"Subtotal", 26, "R"}, {"Diskon", 20, "R"}, {"Layanan", 22, "R"}, {"Pajak Toko", 22, "R"}, {"Pajak Negara", 22, "R"},
+		{"Total", 26, "R"}, {"Diterima", 26, "R"}, {"Piutang", 26, "R"}, {"Total Batal", 26, "R"},
+		{"Jml Retur", 14, "R"}, {"Total Retur", 26, "R"}, {"Bersih", 28, "R"},
 	}
 }
 
@@ -284,6 +285,7 @@ func ToPDF(res ByDateResult) ([]byte, error) {
 	for _, line := range [][2]string{
 		{"Total Nota", fmt.Sprintf("%d", totalNota)},
 		{"Total Belanja", pdfMoney(g.Total.StringFixed(2))},
+		{"Total Biaya Layanan", pdfMoney(g.ServiceCharge.StringFixed(2))},
 		{"Total Pajak Toko", pdfMoney(g.TaxStore.StringFixed(2))},
 		{"Total Pajak Negara", pdfMoney(g.TaxGov.StringFixed(2))},
 		{"Total Diterima", pdfMoney(g.Paid.StringFixed(2))},
@@ -319,7 +321,7 @@ func ToPDF(res ByDateResult) ([]byte, error) {
 	for i, d := range res.Data {
 		needPage(6)
 		vals := []string{fmt.Sprintf("%d", i+1), pdfDate(d.Date), fmt.Sprintf("%d", d.SaleCount),
-			fmt.Sprintf("%d", d.VoidCount), pdfMoney(d.Subtotal), pdfMoney(d.Discount),
+			fmt.Sprintf("%d", d.VoidCount), pdfMoney(d.Subtotal), pdfMoney(d.Discount), pdfMoney(d.ServiceCharge),
 			pdfMoney(d.TaxStore), pdfMoney(d.TaxGov), pdfMoney(d.Total), pdfMoney(d.Paid),
 			pdfMoney(d.Receivable), pdfMoney(d.VoidTotal), fmt.Sprintf("%d", d.ReturnCount),
 			pdfMoney(d.ReturnTotal), pdfMoney(d.NetTotal)}
@@ -336,7 +338,7 @@ func ToPDF(res ByDateResult) ([]byte, error) {
 	pdf.SetFont("Helvetica", "B", 7.5)
 	pdf.SetFillColor(235, 235, 235)
 	gt := []string{"", "Grand Total", fmt.Sprintf("%d", g.SaleCount), fmt.Sprintf("%d", g.VoidCount),
-		pdfMoney(g.Subtotal.StringFixed(2)), pdfMoney(g.Discount.StringFixed(2)),
+		pdfMoney(g.Subtotal.StringFixed(2)), pdfMoney(g.Discount.StringFixed(2)), pdfMoney(g.ServiceCharge.StringFixed(2)),
 		pdfMoney(g.TaxStore.StringFixed(2)), pdfMoney(g.TaxGov.StringFixed(2)),
 		pdfMoney(g.Total.StringFixed(2)), pdfMoney(g.Paid.StringFixed(2)),
 		pdfMoney(g.Receivable.StringFixed(2)), pdfMoney(g.VoidTotal.StringFixed(2)),

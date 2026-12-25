@@ -62,21 +62,22 @@ type ByDateParams struct {
 
 // DayRow satu baris tanggal pada laporan.
 type DayRow struct {
-	Date        string       `json:"date"` // YYYY-MM-DD (zona waktu outlet)
-	SaleCount   int          `json:"sale_count"`
-	VoidCount   int          `json:"void_count"`
-	Subtotal    string       `json:"subtotal"`
-	Discount    string       `json:"discount"`
-	TaxStore    string       `json:"tax_store"`
-	TaxGov      string       `json:"tax_gov"`
-	Total       string       `json:"total"`
-	Paid        string       `json:"paid"`     // uang masuk netto (tunai sudah bersih kembalian)
-	Receivable  string       `json:"receivable"`
-	VoidTotal   string       `json:"void_total"` // Σ nota void (positif)
-	Methods     []MethodRow  `json:"methods,omitempty"`
-	ReturnCount int          `json:"return_count"`
-	ReturnTotal string       `json:"return_total"`
-	NetTotal    string       `json:"net_total"` // total − return (void tidak ikut total)
+	Date          string      `json:"date"` // YYYY-MM-DD (zona waktu outlet)
+	SaleCount     int         `json:"sale_count"`
+	VoidCount     int         `json:"void_count"`
+	Subtotal      string      `json:"subtotal"`
+	Discount      string      `json:"discount"`
+	TaxStore      string      `json:"tax_store"`
+	TaxGov        string      `json:"tax_gov"`
+	ServiceCharge string      `json:"service_charge"`
+	Total         string      `json:"total"`
+	Paid          string      `json:"paid"` // uang masuk netto (tunai sudah bersih kembalian)
+	Receivable    string      `json:"receivable"`
+	VoidTotal     string      `json:"void_total"` // Σ nota void (positif)
+	Methods       []MethodRow `json:"methods,omitempty"`
+	ReturnCount   int         `json:"return_count"`
+	ReturnTotal   string      `json:"return_total"`
+	NetTotal      string      `json:"net_total"` // total − return (void tidak ikut total)
 }
 
 // MethodRow breakdown satu metode.
@@ -91,12 +92,12 @@ type MethodRow struct {
 
 // ByDateResult hasil laporan per tanggal.
 type ByDateResult struct {
-	From    string `json:"from"`
-	To      string `json:"to"`
-	Tenant  string `json:"tenant_name"`
-	Outlet  string `json:"outlet_name"`
-	OutletCode string `json:"outlet_code"`
-	Data    []DayRow `json:"data"`
+	From       string   `json:"from"`
+	To         string   `json:"to"`
+	Tenant     string   `json:"tenant_name"`
+	Outlet     string   `json:"outlet_name"`
+	OutletCode string   `json:"outlet_code"`
+	Data       []DayRow `json:"data"`
 }
 
 // ByDate laporan penjualan agregat per tanggal (zona waktu outlet), dengan breakdown
@@ -206,36 +207,36 @@ func (s *Service) ByDate(ctx context.Context, a authz.Actor, p ByDateParams) (By
 
 		result.From, result.To = fd.Format("2006-01-02"), td.Format("2006-01-02")
 
-	// Ambil nama tenant untuk ringkasan PDF.
-	// Gunakan query ringan karena sudah ada tenant_id dari actor.
-	var tenantName string
-	err = tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, a.TenantID).Scan(&tenantName)
-	if err == nil && tenantName != "" {
-		result.Tenant = tenantName
-	}
-
-	// Ambil nama outlet (atau "Semua Outlet" jika semua outlet).
-	if p.AllOutlets && len(a.Outlets) > 0 {
-		result.Outlet = "Semua Outlet"
-	} else {
-		var outletName string
-		err := tx.QueryRow(ctx, `SELECT name FROM outlets WHERE tenant_id = $1 AND id = $2`, a.TenantID, a.OutletID).Scan(&outletName)
-		if err == nil && outletName != "" {
-			result.Outlet = outletName
+		// Ambil nama tenant untuk ringkasan PDF.
+		// Gunakan query ringan karena sudah ada tenant_id dari actor.
+		var tenantName string
+		err = tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, a.TenantID).Scan(&tenantName)
+		if err == nil && tenantName != "" {
+			result.Tenant = tenantName
 		}
-		if result.Outlet == "" {
+
+		// Ambil nama outlet (atau "Semua Outlet" jika semua outlet).
+		if p.AllOutlets && len(a.Outlets) > 0 {
 			result.Outlet = "Semua Outlet"
+		} else {
+			var outletName string
+			err := tx.QueryRow(ctx, `SELECT name FROM outlets WHERE tenant_id = $1 AND id = $2`, a.TenantID, a.OutletID).Scan(&outletName)
+			if err == nil && outletName != "" {
+				result.Outlet = outletName
+			}
+			if result.Outlet == "" {
+				result.Outlet = "Semua Outlet"
+			}
 		}
-	}
 
-	// Ambil kode outlet untuk footer PDF.
-	if p.AllOutlets && len(a.Outlets) > 0 {
-		result.OutletCode = ""
-	} else {
-		result.OutletCode = a.OutletID.String()
-	}
+		// Ambil kode outlet untuk footer PDF.
+		if p.AllOutlets && len(a.Outlets) > 0 {
+			result.OutletCode = ""
+		} else {
+			result.OutletCode = a.OutletID.String()
+		}
 
-	// Laporan 1 tahun menyentuh ratusan ribu baris untuk agregasi + sort;
+		// Laporan 1 tahun menyentuh ratusan ribu baris untuk agregasi + sort;
 		// beri ruang sort/hash transaksi ini agar tidak tumpah ke disk.
 		// SET LOCAL hanya berlaku di transaksi ini (aman untuk pooler).
 		if _, err := tx.Exec(ctx, "SET LOCAL work_mem = '64MB'"); err != nil {
@@ -259,14 +260,14 @@ func (s *Service) ByDate(ctx context.Context, a authz.Actor, p ByDateParams) (By
 		for rows.Next() {
 			var date string
 			var sc, vc int
-			var subtotal, discount, taxStore, taxGov, total, paid, receivable, voidTotal decimal.Decimal
+			var subtotal, discount, taxStore, taxGov, service, total, paid, receivable, voidTotal decimal.Decimal
 			var methodID pgtype.UUID
 			var methodName, methodKind pgtype.Text
 			var mAmt, mFee, mSurch decimal.Decimal
 
 			if err := rows.Scan(
 				&date, &sc, &vc,
-				&subtotal, &discount, &taxStore, &taxGov,
+				&subtotal, &discount, &taxStore, &taxGov, &service,
 				&total, &paid, &receivable, &voidTotal,
 				&methodID, &methodName, &methodKind,
 				&mAmt, &mFee, &mSurch,
@@ -289,6 +290,7 @@ func (s *Service) ByDate(ctx context.Context, a authz.Actor, p ByDateParams) (By
 				row.Discount = discount.StringFixed(2)
 				row.TaxStore = taxStore.StringFixed(2)
 				row.TaxGov = taxGov.StringFixed(2)
+				row.ServiceCharge = service.StringFixed(2)
 				row.Total = total.StringFixed(2)
 				row.Paid = paid.StringFixed(2)
 				row.Receivable = receivable.StringFixed(2)
@@ -389,6 +391,7 @@ sales_hdr AS (
         coalesce(sum(s.discount) FILTER (WHERE s.status = 'completed'), 0) AS discount,
         coalesce(sum(s.tax_store) FILTER (WHERE s.status = 'completed'), 0) AS tax_store,
         coalesce(sum(s.tax_gov) FILTER (WHERE s.status = 'completed'), 0) AS tax_gov,
+        coalesce(sum(s.service_charge) FILTER (WHERE s.status = 'completed'), 0) AS service_charge,
         coalesce(sum(s.total) FILTER (WHERE s.status = 'completed'), 0) AS total,
             -- paid netto: Σ(paid − change) per completed sale (change hanya ada di transaksi tunai).
         coalesce(sum(s.paid - s.change) FILTER (WHERE s.status = 'completed'), 0) AS paid,
@@ -470,6 +473,7 @@ SELECT
     coalesce(h.discount, 0)            AS discount,
     coalesce(h.tax_store, 0)           AS tax_store,
     coalesce(h.tax_gov, 0)             AS tax_gov,
+    coalesce(h.service_charge, 0)      AS service_charge,
     coalesce(h.total, 0)               AS total,
     coalesce(h.paid, 0)                AS paid,
     coalesce(h.receivable, 0)          AS receivable,
@@ -498,7 +502,7 @@ sales_hdr AS (
     SELECT x.day AS sale_date,
         sum(x.sale_count) AS sale_count, sum(x.void_count) AS void_count,
         sum(x.subtotal) AS subtotal, sum(x.discount) AS discount,
-        sum(x.tax_store) AS tax_store, sum(x.tax_gov) AS tax_gov, sum(x.total) AS total,
+        sum(x.tax_store) AS tax_store, sum(x.tax_gov) AS tax_gov, sum(x.service_charge) AS service_charge, sum(x.total) AS total,
         sum(x.paid_net) AS paid, sum(x.receivable) AS receivable, sum(x.void_total) AS void_total
     FROM sales_daily_summary x
     WHERE x.tenant_id = $1 AND x.outlet_id = ANY($2::uuid[])

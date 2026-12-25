@@ -256,6 +256,7 @@ func (s *Service) Edit(ctx context.Context, a authz.Actor, id uuid.UUID, key str
 			return e
 		}
 		n.keep = keepLines(olds)
+		n.rate = &serviceRate{pct: orig.ServicePct, taxable: orig.ServiceTaxable}
 		root := orig.ID
 		if orig.RootID.Valid {
 			root = uuid.UUID(orig.RootID.Bytes)

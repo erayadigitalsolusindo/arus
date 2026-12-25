@@ -762,6 +762,8 @@ type Outlet struct {
 	ReceiptTemplate string
 	FnbEnabled      bool
 	FnbService      string
+	ServicePct      decimal.Decimal
+	ServiceTaxable  bool
 }
 
 type OwnerPayout struct {
@@ -1249,6 +1251,9 @@ type Sale struct {
 	Receivable     decimal.Decimal
 	ErapayPending  bool
 	Offline        bool
+	ServicePct     decimal.Decimal
+	ServiceTaxable bool
+	ServiceCharge  decimal.Decimal
 }
 
 type SaleCost struct {
@@ -1344,22 +1349,23 @@ type SalesDailyOwnerSummary struct {
 }
 
 type SalesDailySummary struct {
-	TenantID    uuid.UUID
-	OutletID    uuid.UUID
-	Day         pgtype.Date
-	CashierID   uuid.UUID
-	SaleCount   int32
-	VoidCount   int32
-	Subtotal    decimal.Decimal
-	Discount    decimal.Decimal
-	TaxStore    decimal.Decimal
-	TaxGov      decimal.Decimal
-	Total       decimal.Decimal
-	PaidNet     decimal.Decimal
-	Receivable  decimal.Decimal
-	VoidTotal   decimal.Decimal
-	ReturnCount int32
-	ReturnTotal decimal.Decimal
+	TenantID      uuid.UUID
+	OutletID      uuid.UUID
+	Day           pgtype.Date
+	CashierID     uuid.UUID
+	SaleCount     int32
+	VoidCount     int32
+	Subtotal      decimal.Decimal
+	Discount      decimal.Decimal
+	TaxStore      decimal.Decimal
+	TaxGov        decimal.Decimal
+	Total         decimal.Decimal
+	PaidNet       decimal.Decimal
+	Receivable    decimal.Decimal
+	VoidTotal     decimal.Decimal
+	ReturnCount   int32
+	ReturnTotal   decimal.Decimal
+	ServiceCharge decimal.Decimal
 }
 
 type SalesReturn struct {
@@ -1392,6 +1398,7 @@ type SalesReturn struct {
 	VoidReason             string
 	VoidedAt               pgtype.Timestamptz
 	VoidedBy               pgtype.UUID
+	ServiceCharge          decimal.Decimal
 }
 
 type SalesReturnCounter struct {
@@ -1402,21 +1409,22 @@ type SalesReturnCounter struct {
 }
 
 type SalesReturnLine struct {
-	TenantID     uuid.UUID
-	ReturnID     uuid.UUID
-	Position     int32
-	SalePosition int32
-	ItemID       uuid.UUID
-	ItemSku      string
-	ItemName     string
-	UnitName     string
-	Factor       decimal.Decimal
-	Qty          decimal.Decimal
-	BaseQty      decimal.Decimal
-	Value        decimal.Decimal
-	Discount     decimal.Decimal
-	TaxAmount    decimal.Decimal
-	UnitCost     decimal.Decimal
+	TenantID      uuid.UUID
+	ReturnID      uuid.UUID
+	Position      int32
+	SalePosition  int32
+	ItemID        uuid.UUID
+	ItemSku       string
+	ItemName      string
+	UnitName      string
+	Factor        decimal.Decimal
+	Qty           decimal.Decimal
+	BaseQty       decimal.Decimal
+	Value         decimal.Decimal
+	Discount      decimal.Decimal
+	TaxAmount     decimal.Decimal
+	UnitCost      decimal.Decimal
+	ServiceCharge decimal.Decimal
 }
 
 type Salesperson struct {

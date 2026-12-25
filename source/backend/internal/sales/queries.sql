@@ -1,5 +1,5 @@
 -- name: SalesOutletInfo :one
-SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone, fnb_enabled,
+SELECT code, name, tax_store_pct, tax_gov_pct, active, timezone, fnb_enabled, service_pct, service_taxable,
        (now() AT TIME ZONE timezone)::date AS local_day
 FROM outlets WHERE tenant_id = $1 AND id = $2;
 
@@ -38,10 +38,10 @@ RETURNING last_no;
 -- name: SalesInsert :one
 -- DO NOTHING pada kunci idempotensi: pengiriman ulang tidak membuat nota ganda (pemanggil lalu membaca nota lama).
 INSERT INTO sales (tenant_id, outlet_id, doc_no, idempotency_key, request_hash, cashier_id, approved_by, note, subtotal, discount,
-                   tax_store_pct, tax_gov_pct, tax_store, tax_gov, other_cost, total, paid, change, surcharge, receivable,
+                   tax_store_pct, tax_gov_pct, tax_store, tax_gov, service_pct, service_taxable, service_charge, other_cost, total, paid, change, surcharge, receivable,
                    member_id, points_earned, points_redeemed, redeem_amount, salesperson_id, erapay_pending)
 VALUES (@tenant_id, @outlet_id, @doc_no, @idempotency_key, @request_hash, sqlc.narg('cashier_id'), sqlc.narg('approved_by'), @note, @subtotal, @discount,
-        @tax_store_pct, @tax_gov_pct, @tax_store, @tax_gov, @other_cost, @total, @paid, @change, @surcharge, @receivable,
+        @tax_store_pct, @tax_gov_pct, @tax_store, @tax_gov, @service_pct, @service_taxable, @service_charge, @other_cost, @total, @paid, @change, @surcharge, @receivable,
         sqlc.narg('member_id'), @points_earned, @points_redeemed, @redeem_amount, sqlc.narg('salesperson_id'), @erapay_pending)
 ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
 RETURNING id, created_at;
@@ -70,7 +70,7 @@ ORDER BY is_system DESC, created_at, id LIMIT 1;
 
 -- name: SalesGet :one
 SELECT s.id, s.outlet_id, s.doc_no, s.status, s.note, s.subtotal, s.discount, s.tax_store_pct, s.tax_gov_pct,
-       s.tax_store, s.tax_gov, s.other_cost, s.total, s.paid, s.change, s.surcharge, s.receivable, s.created_at,
+       s.tax_store, s.tax_gov, s.service_pct, s.service_taxable, s.service_charge, s.other_cost, s.total, s.paid, s.change, s.surcharge, s.receivable, s.created_at,
        s.cashier_id, coalesce(u.name, '')::text AS cashier_name, coalesce(ap.name, '')::text AS approver_name,
        s.member_id, coalesce(mb.code, '')::text AS member_code, coalesce(mb.name, '')::text AS member_name,
        s.points_earned, s.points_redeemed, s.redeem_amount,
@@ -144,7 +144,7 @@ SELECT s.id, s.doc_no, s.status, s.created_at, s.revision, s.outlet_id, o.code A
        coalesce(u.name, '')::text AS cashier_name,
        coalesce(mb.name, '')::text AS member_name,
        coalesce(sp.name, '')::text AS salesperson_name,
-       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.other_cost, s.total, s.change, s.receivable,
+       s.subtotal, s.discount, s.tax_store, s.tax_gov, s.service_charge, s.other_cost, s.total, s.change, s.receivable,
        s.points_earned, s.points_redeemed, s.redeem_amount,
        lc.line_count, lc.line_discount, lc.cost, lc.override_count,
        vc.voucher_amount, vc.voucher_codes,
@@ -281,7 +281,7 @@ SELECT name, amount FROM sale_costs WHERE tenant_id = @tenant_id AND sale_id = @
 -- Mengunci satu nota untuk edit/batal sekaligus membaca konteks aturannya: hari lokal nota, hari ini (zona waktu outlet),
 -- dan batas hari edit tenant (diatur operator platform).
 SELECT s.id, s.outlet_id, s.doc_no, s.status, s.cashier_id, s.created_at, s.revision, s.root_id, s.note,
-       s.member_id, s.salesperson_id, s.total,
+       s.member_id, s.salesperson_id, s.total, s.service_pct, s.service_taxable,
        (s.created_at AT TIME ZONE o.timezone)::date AS local_day,
        (now() AT TIME ZONE o.timezone)::date AS today,
        t.sale_edit_window_days
@@ -307,11 +307,11 @@ SELECT voucher_id FROM sale_vouchers WHERE tenant_id = @tenant_id AND sale_id = 
 -- Revisi nota (hasil edit): sama dengan SalesInsert + tautan ke nota yang digantikan. created_at dibawa dari nota asli
 -- (tanggal bisnis tidak bergeser), revised_at = saat edit.
 INSERT INTO sales (tenant_id, outlet_id, doc_no, idempotency_key, request_hash, cashier_id, approved_by, note, subtotal, discount,
-                   tax_store_pct, tax_gov_pct, tax_store, tax_gov, other_cost, total, paid, change, surcharge, receivable,
+                   tax_store_pct, tax_gov_pct, tax_store, tax_gov, service_pct, service_taxable, service_charge, other_cost, total, paid, change, surcharge, receivable,
                    member_id, points_earned, points_redeemed, redeem_amount, salesperson_id, erapay_pending,
                    created_at, root_id, revision, supersedes_id, revision_reason, revised_at, revised_by)
 VALUES (@tenant_id, @outlet_id, @doc_no, @idempotency_key, @request_hash, sqlc.narg('cashier_id'), sqlc.narg('approved_by'), @note, @subtotal, @discount,
-        @tax_store_pct, @tax_gov_pct, @tax_store, @tax_gov, @other_cost, @total, @paid, @change, @surcharge, @receivable,
+        @tax_store_pct, @tax_gov_pct, @tax_store, @tax_gov, @service_pct, @service_taxable, @service_charge, @other_cost, @total, @paid, @change, @surcharge, @receivable,
         sqlc.narg('member_id'), @points_earned, @points_redeemed, @redeem_amount, sqlc.narg('salesperson_id'), @erapay_pending,
         @created_at, @root_id, @revision, @supersedes_id, @revision_reason, now(), @revised_by)
 ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
